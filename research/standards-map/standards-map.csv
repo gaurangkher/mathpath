@@ -1,0 +1,149 @@
+standard,grade,domain,in_book,book_activities,app_topics,topic_count,status
+K.CC.1,K,Counting and Cardinality,yes,Reading a Counting Book; Counting Floor Tiles; Pass the Critter and Count,"k9, k11",2,covered
+K.CC.2,K,Counting and Cardinality,yes,Pick a Number and Count; A Random Number Generator,k11,1,thin
+K.CC.3,K,Counting and Cardinality,yes,Miniature Math Bingo; Numbers and Objects,k1,1,thin
+K.CC.4,K,Counting and Cardinality,yes,Pairing Numbers and Objects; Filling in Numbers and Objects,"k1, k3",2,covered
+K.CC.5,K,Counting and Cardinality,yes,Counting Out; Toss the Die,"k1, k3, k9",3,covered
+K.CC.6,K,Counting and Cardinality,yes,Comparing Objects and Numbers,"k2, k4",2,covered
+K.CC.7,K,Counting and Cardinality,yes,Comparing Numbers,"k2, k4",2,covered
+K.OA.1,K,Operations and Algebraic Thinking,yes,Representing Addition and Subtraction; Mini-Math Skit,"k6, k7",2,covered
+K.OA.2,K,Operations and Algebraic Thinking,yes,Addition and Subtraction Word Problems,"k6, k7",2,covered
+K.OA.3,K,Operations and Algebraic Thinking,yes,Getting to 11; Decomposing Numbers,k8,1,thin
+K.OA.4,K,Operations and Algebraic Thinking,yes,Making 10,k8,1,thin
+K.OA.5,K,Operations and Algebraic Thinking,yes,Piles of Cards; Coloring Sums and Differences,k8,1,thin
+K.NBT.1,K,Number and Operations in Base Ten,yes,Tens and Ones,k10,1,thin
+K.MD.1,K,Measurement and Data,yes,"Draw, Show, and Tell",k14,1,thin
+K.MD.2,K,Measurement and Data,yes,Comparing Attributes of Objects,k14,1,thin
+K.MD.3,K,Measurement and Data,yes,"Sorting, Classifying, and Counting Objects",k5,1,thin
+K.G.1,K,Geometry,yes,Finding Shapes,k12,1,thin
+K.G.2,K,Geometry,yes,Identifying and Matching; A Virtual Geoboard,k12,1,thin
+K.G.3,K,Geometry,yes,Flat or Solid,k12,1,thin
+K.G.4,K,Geometry,yes,Analyzing and Comparing Two-Dimensional Shapes; Virtual Two-Dimensional Shapes; Analyzing and Comparing Three-Dimensional Shapes,k13,1,thin
+K.G.5,K,Geometry,yes,Making Models,k13,1,thin
+K.G.6,K,Geometry,yes,Combining Shapes,k13,1,thin
+1.OA.1,1,Operations and Algebraic Thinking,yes,"Word Problems—Adding To and Taking From; Word Problems—Putting Together, Taking Apart, and Comparing; Adding When Both Addends Are Unknown","g1_1, g1_2, g1_4",3,covered
+1.OA.2,1,Operations and Algebraic Thinking,yes,Word Problems with Three Addends,,0,gap
+1.OA.3,1,Operations and Algebraic Thinking,yes,Spin and Add,g1_4,1,thin
+1.OA.4,1,Operations and Algebraic Thinking,yes,Finding Unknown Addends,g1_4,1,thin
+1.OA.5,1,Operations and Algebraic Thinking,yes,Counting Forward and Backward,,0,gap
+1.OA.6,1,Operations and Algebraic Thinking,yes,Addition and Subtraction Bingo; Addition and Subtraction Using Tens,"g1_1, g1_2, g1_3, g1_5, g1_6",5,covered
+1.OA.7,1,Operations and Algebraic Thinking,yes,True or False Equations Game,g1_6,1,thin
+1.OA.8,1,Operations and Algebraic Thinking,yes,Addition and Subtraction Equations Game,g1_6,1,thin
+1.NBT.1,1,Number and Operations in Base Ten,yes,Spin and Count; Call Out; Draw and Count,g1_7,1,thin
+1.NBT.2,1,Number and Operations in Base Ten,yes,Numbers and Grids; Virtual Base Blocks and Place Value,g1_8,1,thin
+1.NBT.3,1,Number and Operations in Base Ten,yes,Numbers War Game,g1_9,1,thin
+1.NBT.4,1,Number and Operations in Base Ten,yes,Reading about Addition; Adding and Verifying Sums,g1_10,1,thin
+1.NBT.5,1,Number and Operations in Base Ten,yes,The Game of Finding 10 More or 10 Less,"g1_10, g1_11",2,covered
+1.NBT.6,1,Number and Operations in Base Ten,yes,Solving and Modeling Subtraction Problems,g1_11,1,thin
+1.MD.1,1,Measurement and Data,yes,Ordering and Comparing Objects by Length,g1_12,1,thin
+1.MD.2,1,Measurement and Data,yes,Measuring String in Length Units,g1_12,1,thin
+1.MD.3,1,Measurement and Data,yes,A Book about Telling Time; Practicing Telling Time on a Web Site,g1_13,1,thin
+1.MD.4,1,Measurement and Data,yes,Working with Data,g1_14,1,thin
+1.G.1,1,Geometry,yes,A Book about Lines and Shapes; Drawing Shapes; Virtual Shapes and Attributes,g1_15,1,thin
+1.G.2,1,Geometry,yes,Making Two-Dimensional Shapes; Making a Three-Dimensional Shape,g1_15,1,thin
+1.G.3,1,Geometry,yes,Partitioning Circles; Partitioning Rectangles,g1_16,1,thin
+2.OA.1,2,Operations and Algebraic Thinking,yes,"Word Problems Involving Adding To and Taking From; Word Problems Involving Putting Together, Taking Apart, and Comparing",g2_1,1,thin
+2.OA.2,2,Operations and Algebraic Thinking,yes,Mental Math Game for Adding and Subtracting within 20,"g2_1, g2_2, g2_3",3,covered
+2.OA.3,2,Operations and Algebraic Thinking,yes,A Book about an Even-Numbered Day; Spilling Objects,g2_4,1,thin
+2.OA.4,2,Operations and Algebraic Thinking,yes,Rectangular Arrays and Equations,g2_4,1,thin
+2.NBT.1,2,Number and Operations in Base Ten,yes,Creating Numbers of up to Three Digits; Place Value in Cyberspace,"g2_5, g2_10",2,covered
+2.NBT.2,2,Number and Operations in Base Ten,yes,The Counting Game,"g2_5, g2_10",2,covered
+2.NBT.3,2,Number and Operations in Base Ten,yes,Puzzles and Expanding Numbers,g2_10,1,thin
+2.NBT.4,2,Number and Operations in Base Ten,yes,Comparing Numbers through 999,g2_10,1,thin
+2.NBT.5,2,Number and Operations in Base Ten,yes,Addition and Subtraction Bingo within 100,"g2_6, g2_7, g2_8, g2_9",4,covered
+2.NBT.6,2,Number and Operations in Base Ten,yes,Making Addition Problems,,0,gap
+2.NBT.7,2,Number and Operations in Base Ten,yes,Creating Drawings That Represent Addition and Subtraction,g2_11,1,thin
+2.NBT.8,2,Number and Operations in Base Ten,yes,Mental Math Go Around,"g2_6, g2_7, g2_10",3,covered
+2.NBT.9,2,Number and Operations in Base Ten,yes,Explaining Addition and Subtraction Operations,g2_11,1,thin
+2.MD.1,2,Measurement and Data,yes,Measuring Objects with the Appropriate Tools,g2_15,1,thin
+2.MD.2,2,Measurement and Data,yes,Measurements and Length Units,g2_15,1,thin
+2.MD.3,2,Measurement and Data,yes,Estimating Lengths,g2_15,1,thin
+2.MD.4,2,Measurement and Data,yes,Expressing Differences in Lengths,g2_15,1,thin
+2.MD.5,2,Measurement and Data,yes,Solving Measurement Word Problems,,0,gap
+2.MD.6,2,Measurement and Data,yes,Constructing Number Line Diagramsto Show Addition and Subtraction,,0,gap
+2.MD.7,2,Measurement and Data,yes,Time on the Internet; Matching Time Cards,g2_16,1,thin
+2.MD.8,2,Measurement and Data,yes,A Book about Math and Money; The Money Quiz Game,"g2_13, g2_14",2,covered
+2.MD.9,2,Measurement and Data,yes,Measurement and Line Plots,,0,gap
+2.MD.10,2,Measurement and Data,yes,Constructing Picture Graphs and Bar Graphs,g2_16,1,thin
+2.G.1,2,Geometry,yes,Identifying and Classifying Shapes; Drawing and Naming Shapes,g2_12,1,thin
+2.G.2,2,Geometry,yes,Partitioning Rectangles into Squares,g2_12,1,thin
+2.G.3,2,Geometry,yes,Partitioning and Describing Parts of Rectangles; Partitioning and Describing Parts of Circles,g2_12,1,thin
+3.OA.1,3,Operations and Algebraic Thinking,yes,Combining Groups,g3_4,1,thin
+3.OA.2,3,Operations and Algebraic Thinking,yes,Breaking into Groups,g3_7,1,thin
+3.OA.3,3,Operations and Algebraic Thinking,yes,It's a Match,g3_7,1,thin
+3.OA.4,3,Operations and Algebraic Thinking,yes,Equation Tic-Tac-Toe,g3_7,1,thin
+3.OA.5,3,Operations and Algebraic Thinking,yes,Applying Properties,"g3_4, g3_6",2,covered
+3.OA.6,3,Operations and Algebraic Thinking,yes,Number Scramble,g3_8,1,thin
+3.OA.7,3,Operations and Algebraic Thinking,yes,Multiplication and Division Bingo,"g3_5, g3_6, g3_8",3,covered
+3.OA.8,3,Operations and Algebraic Thinking,yes,Which Equation?,,0,gap
+3.OA.9,3,Operations and Algebraic Thinking,yes,Color the Multiples,g3_5,1,thin
+3.NBT.1,3,Number and Operations in Base Ten,yes,It's Around …,"g3_1, g3_2",2,covered
+3.NBT.2,3,Number and Operations in Base Ten,yes,Helping Zero Find a Place; Finding Sums and Differences,"g3_2, g3_3",2,covered
+3.NBT.3,3,Number and Operations in Base Ten,yes,What Does It Equal?,,0,gap
+3.NF.1,3,Number and Operations—Fractions,yes,Making Fraction Bars,g3_9,1,thin
+3.NF.2,3,Number and Operations—Fractions,yes,Placing Fractions on the Number Line,g3_9,1,thin
+3.NF.3,3,Number and Operations—Fractions,yes,Squares and Fractions; Balancing Fractions,g3_10,1,thin
+3.MD.1,3,Measurement and Data,yes,Time to Read; What Time Is It?,g3_12,1,thin
+3.MD.2,3,Measurement and Data,yes,Make a Metric Monster; A Lot of Water,g3_15,1,thin
+3.MD.3,3,Measurement and Data,yes,Picture Graphs and Bar Graphs,g3_16,1,thin
+3.MD.4,3,Measurement and Data,yes,Hand Spans,g3_16,1,thin
+3.MD.5,3,Measurement and Data,yes,Covering the Area,g3_14,1,thin
+3.MD.6,3,Measurement and Data,yes,Measuring Areas; Measuring Areas with Appropriate Tools,g3_14,1,thin
+3.MD.7,3,Measurement and Data,yes,Tiling and Finding Area; Decomposing Areas,g3_14,1,thin
+3.MD.8,3,Measurement and Data,yes,Area and Finding Perimeter; Perimeter and Finding Area; Designing a Vegetable Garden,g3_13,1,thin
+3.G.1,3,Geometry,yes,Classifying Quadrilaterals,g3_11,1,thin
+3.G.2,3,Geometry,yes,Decomposing Figures,,0,gap
+4.OA.1,4,Operations and Algebraic Thinking,yes,Multiplication Tic-Tac-Toe,g4_3,1,thin
+4.OA.2,4,Operations and Algebraic Thinking,yes,What's the Problem?,g4_6,1,thin
+4.OA.3,4,Operations and Algebraic Thinking,yes,Equations and Problems,g4_6,1,thin
+4.OA.4,4,Operations and Algebraic Thinking,yes,The Prime Challenge,g4_7,1,thin
+4.OA.5,4,Operations and Algebraic Thinking,yes,Number Generator,g4_14,1,thin
+4.NBT.1,4,Number and Operations in Base Ten,yes,Making Models of Place Value,g4_1,1,thin
+4.NBT.2,4,Number and Operations in Base Ten,yes,Expressing Numbers,g4_1,1,thin
+4.NBT.3,4,Number and Operations in Base Ten,yes,Rounding Numbers,g4_1,1,thin
+4.NBT.4,4,Number and Operations in Base Ten,yes,A Numbers Chain,g4_2,1,thin
+4.NBT.5,4,Number and Operations in Base Ten,yes,Finding Errors in Multiplication; Stepping Forward with Multiplication,"g4_3, g4_4",2,covered
+4.NBT.6,4,Number and Operations in Base Ten,yes,Demonstrating Division; Division Puzzles,g4_5,1,thin
+4.NF.1,4,Number and Operations—Fractions,yes,Finding Equivalent Fractions,g4_8,1,thin
+4.NF.2,4,Number and Operations—Fractions,yes,Comparing Fractions,g4_8,1,thin
+4.NF.3,4,Number and Operations—Fractions,yes,"Decomposing a Fraction; Mixed Number Game; Problems, Models, and Equations",g4_9,1,thin
+4.NF.4,4,Number and Operations—Fractions,yes,Complete the Rows,g4_10,1,thin
+4.NF.5,4,Number and Operations—Fractions,yes,Fraction Bingo,g4_12,1,thin
+4.NF.6,4,Number and Operations—Fractions,yes,Matching Fractions and Decimals; Locating Decimals on a Number Line,g4_12,1,thin
+4.NF.7,4,Number and Operations—Fractions,yes,Decimal Battle,g4_12,1,thin
+4.MD.1,4,Measurement and Data,yes,Our Two Units of Measurement,g4_13,1,thin
+4.MD.2,4,Measurement and Data,yes,Word Problems with Measurement,g4_13,1,thin
+4.MD.3,4,Measurement and Data,yes,Measuring Rectangles,,0,gap
+4.MD.4,4,Measurement and Data,yes,Pencils and Line Plots,g4_11,1,thin
+4.MD.5,4,Measurement and Data,yes,Making an Angle,g4_15,1,thin
+4.MD.6,4,Measurement and Data,yes,Measuring Angles Virtually; Angle Estimate and Measure Game,g4_15,1,thin
+4.MD.7,4,Measurement and Data,yes,Decomposing Angles,g4_15,1,thin
+4.G.1,4,Geometry,yes,Drawing Geometric Figures; Shapes and Structures,g4_16,1,thin
+4.G.2,4,Geometry,yes,Drawing Two-Dimensional Figures,g4_16,1,thin
+4.G.3,4,Geometry,yes,Line Symmetry; Classroom Line Symmetry,g4_16,1,thin
+5.OA.1,5,Operations and Algebraic Thinking,yes,Evaluating Expressions,g5_8,1,thin
+5.OA.2,5,Operations and Algebraic Thinking,yes,The Expression Game,g5_8,1,thin
+5.OA.3,5,Operations and Algebraic Thinking,yes,Analyzing and Graphing Patterns,g5_8,1,thin
+5.NBT.1,5,Number and Operations in Base Ten,yes,What's My Number?,g5_1,1,thin
+5.NBT.2,5,Number and Operations in Base Ten,yes,Charting Patterns in Powers of 10,g5_1,1,thin
+5.NBT.3,5,Number and Operations in Base Ten,yes,Creating Numbers,g5_1,1,thin
+5.NBT.4,5,Number and Operations in Base Ten,yes,Round the Number,g5_1,1,thin
+5.NBT.5,5,Number and Operations in Base Ten,yes,Modeling Multiplication; Finding Errors in Multiplication,g5_3,1,thin
+5.NBT.6,5,Number and Operations in Base Ten,yes,Piecing Together Division; Modeling Division,"g5_4, g5_5",2,covered
+5.NBT.7,5,Number and Operations in Base Ten,yes,"Place Value, Addition, and Subtraction of Decimals; Modeling Multiplication and Division of Decimals","g5_2, g5_6, g5_7",3,covered
+5.NF.1,5,Number and Operations—Fractions,yes,Adding Parts of a Whole; Finding a Match,"g5_9, g5_10",2,covered
+5.NF.2,5,Number and Operations—Fractions,yes,Adding and Subtracting Fractions,"g5_9, g5_10",2,covered
+5.NF.3,5,Number and Operations—Fractions,yes,Relating Fractions to Division,g5_11,1,thin
+5.NF.4,5,Number and Operations—Fractions,yes,Modeling Multiplication of Fractions; Tiling Rectangles with Fractions,g5_11,1,thin
+5.NF.5,5,Number and Operations—Fractions,yes,Scaling Numbers for Multiplication,g5_11,1,thin
+5.NF.6,5,Number and Operations—Fractions,yes,Expanding a Recipe,g5_11,1,thin
+5.NF.7,5,Number and Operations—Fractions,yes,Dividing Unit Fractions,g5_11,1,thin
+5.MD.1,5,Measurement and Data,yes,"Measurement Bingo; Measurement, Conversions, and Word Problems",g5_13,1,thin
+5.MD.2,5,Measurement and Data,yes,Line Plots and Plant Height,g5_14,1,thin
+5.MD.3,5,Measurement and Data,yes,Building a Rectangular Prism,g5_12,1,thin
+5.MD.4,5,Measurement and Data,yes,Finding Volume,g5_12,1,thin
+5.MD.5,5,Measurement and Data,yes,Finding the Volume of a Rectangular Prism; Using Formulas to Find the Volume of Rectangular Prisms; Packing Rectangular Prisms,g5_12,1,thin
+5.G.1,5,Geometry,yes,Constructing a Coordinate Plane,g5_16,1,thin
+5.G.2,5,Geometry,yes,Graphing Relationships,g5_16,1,thin
+5.G.3,5,Geometry,yes,Naming Quadrilaterals,g5_15,1,thin
+5.G.4,5,Geometry,yes,A Hierarchy of Two-Dimensional Figures,g5_15,1,thin

@@ -1,0 +1,4 @@
+# Used when Netlify builds from the GitHub repo. (Drag-and-drop zip deploys ignore this file.)
+[build]
+  command = "python3 scripts/build.py"
+  publish = "dist/site"

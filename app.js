@@ -1,0 +1,379 @@
+/* MathPath app shell: routing, profiles, lessons, practice, worksheets, progress. */
+(function () {
+  'use strict';
+  const { T, GRADES, makeSet, MINUS } = window.MP;
+  const app = document.getElementById('app');
+  const KEY = 'mathpath:v1';
+  const AVS = ['🦊', '🐼', '🐯', '🐸', '🦄', '🐙', '🚀', '🦖'];
+
+  /* ---------- storage ---------- */
+  function load() {
+    try {
+      const s = JSON.parse(localStorage.getItem(KEY));
+      if (s && s.profiles) {
+        /* v2: topic list was realigned to enVisionMath Common Core (2012); old topic ids no longer match, so clear stars */
+        if (s.v !== 2) { Object.values(s.profiles).forEach(p => { p.prog = {}; }); s.v = 2; }
+        return s;
+      }
+    } catch (e) { }
+    return { profiles: {}, current: null, read: false, v: 2 };
+  }
+  let store = load();
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { } };
+  const me = () => store.profiles[store.current];
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const topicsOf = g => T.filter(t => t.g === g);
+  const gradeOf = id => GRADES.find(g => g.id === id);
+  const topic = id => T.find(t => t.id === id);
+  const prog = id => (me() && me().prog[id]) || { best: 0, att: 0 };
+  const starsHtml = n => `<span class="stars" aria-label="${n} of 3 stars">${[1, 2, 3].map(i => `<span class="${i <= n ? '' : 'off'}">★</span>`).join('')}</span>`;
+  const seedNow = () => (Math.random() * 2147483647) | 0 || 1;
+  /* difficulty levels: Easy has hints and 3 tries, Medium has 2 tries, Hard has 1 try and no hints */
+  const LV = { 1: { name: 'Easy', ic: '🟢', tries: 3 }, 2: { name: 'Medium', ic: '🟡', tries: 2 }, 3: { name: 'Hard', ic: '🔴', tries: 1 } };
+  const LVNOTE = { 1: 'Smaller numbers, fewer answer choices, a 💡 hint button, and 3 tries per question.', 2: 'Grade-level questions with 2 tries.', 3: 'Bigger numbers and trickier questions. One try per question and no hints.' };
+  const myLv = () => (me() && me().lv) || 2;
+  /* progress saved before levels existed counts as Medium */
+  const lvStars = (id, l) => { const p = prog(id); return p.lvs ? (p.lvs[l] || 0) : (l === 2 ? p.best : 0); };
+  const pips = id => `<span class="pips" aria-label="levels played">${[1, 2, 3].map(l => `<i class="pip l${l}${lvStars(id, l) ? ' on' : ''}" title="${LV[l].name}"></i>`).join('')}</span>`;
+
+  /* ---------- helpers ---------- */
+  function burst() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const fx = document.getElementById('fx'), em = ['🎉', '⭐', '✨', '🌟', '🎈'];
+    for (let i = 0; i < 22; i++) {
+      const s = document.createElement('span'); s.className = 'conf'; s.textContent = em[i % em.length];
+      s.style.left = Math.random() * 100 + '%'; s.style.animationDelay = Math.random() * .5 + 's';
+      fx.appendChild(s); setTimeout(() => s.remove(), 2600);
+    }
+  }
+  function speak(html) {
+    if (!('speechSynthesis' in window)) return;
+    const txt = html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace('{_}', 'blank').replace(/−/g, ' minus ').replace(/\+/g, ' plus ').replace(/=/g, ' equals ').replace(/¢/g, ' cents');
+    const u = new SpeechSynthesisUtterance(txt); u.rate = .9;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  }
+  function setChip() {
+    const c = document.getElementById('profileChip');
+    c.textContent = me() ? `${me().av} ${me().name}` : '👋 Who’s playing?';
+  }
+  const go = h => { location.hash = h; };
+
+  /* ---------- screens ---------- */
+  function viewWho() {
+    const names = Object.keys(store.profiles);
+    let sel = AVS[0];
+    app.innerHTML = `<div class="stack"><h1>Who’s learning today?</h1>
+      ${names.length ? `<div class="profiles">${names.map(n => `<button data-act="pick" data-n="${esc(n)}"><span>${store.profiles[n].av}</span>${esc(n)}</button>`).join('')}</div><p class="muted">or add someone new:</p>` : '<p class="muted">Create a learner so progress and stars are saved on this device.</p>'}
+      <div class="card"><input class="txt" id="newName" maxlength="16" placeholder="Name" autocomplete="off">
+      <div class="avs" id="avs">${AVS.map((a, i) => `<button data-act="av" data-a="${a}" class="${i ? '' : 'on'}" aria-label="avatar ${a}">${a}</button>`).join('')}</div>
+      <button class="btn go" data-act="create">Let’s go! 🎉</button></div></div>`;
+    viewWho.sel = sel;
+  }
+  function viewHome() {
+    const p = me();
+    const total = g => topicsOf(g).length * 3, got = g => topicsOf(g).reduce((s, t) => s + prog(t.id).best, 0);
+    const earned = T.filter(t => prog(t.id).best > 0);
+    const card = g => `<a class="gcard" style="background:${g.color}" href="#/g/${g.id}"><span class="big">${g.emoji}</span><h2>${g.name}</h2><div>${topicsOf(g.id).length} topics</div><div class="meter"><i style="width:${Math.round(100 * got(g.id) / total(g.id))}%"></i></div><small>★ ${got(g.id)} / ${total(g.id)}</small></a>`;
+    app.innerHTML = `<div class="hello"><div class="avatar">${p.av}</div><div><h1>Hi, ${esc(p.name)}!</h1><div class="muted">Pick a grade and start learning.</div></div></div>
+      <div class="grades">${GRADES.filter(g => !g.contest).map(card).join('')}</div>
+      <h2 style="margin-top:26px">🏅 Contest Prep</h2><p class="muted" style="margin-top:0">Brain-teaser practice in the style of Math Kangaroo and MOEMS, with timed mock contests. Great once the grade topics feel comfortable.</p>
+      <div class="grades">${GRADES.filter(g => g.contest).map(card).join('')}</div>
+      <div class="row" style="margin:18px 0"><a class="btn warn" href="#/w">🖨️ Printable worksheets</a><a class="btn alt" href="#/grownups">👩‍🏫 Grown-ups</a></div>
+      <h2>My stickers</h2>${earned.length ? `<div class="shelf">${earned.map(t => `<span title="${esc(t.name)}">${t.icon}</span>`).join('')}</div>` : '<p class="muted">Finish a practice round to earn your first sticker!</p>'}`;
+  }
+  function viewGrade(gid) {
+    const g = gradeOf(gid); if (!g) return go('/');
+    const mockBox = g.contest ? `<div class="card stack" style="margin-bottom:14px"><p style="margin:0">${g.about}</p>
+      <div class="row"><a class="btn warn" href="#/m/${g.id}?k=full">⏱️ ${g.mock.full.label}</a><a class="btn alt" href="#/m/${g.id}?k=mini">${g.mock.mini.label}</a><a class="btn alt" href="#/w?g=${g.id}&l=4">🖨️ Print a mock</a></div>${mockBest(g)}
+      <p class="muted" style="margin:0;font-size:.85rem">Questions are original practice problems in the style of the contest. They are not real contest questions, and MathPath is not affiliated with ${g.fmt === 'num' ? 'MOEMS' : 'Math Kangaroo'}.</p></div>` : '';
+    app.innerHTML = `<a class="crumb" href="#/">← Home</a><div class="row" style="margin-bottom:12px"><h1 style="margin:0">${g.emoji} ${g.name}</h1><div class="spacer"></div><a class="btn alt sm" href="#/w?g=${g.id}">🖨️ Worksheets</a></div>${mockBox}
+      <div class="topics" style="--gc:${g.color}">${topicsOf(gid).map((t, i) => `<a class="tcard" href="#/t/${t.id}"><span class="ic">${t.icon}</span><span><b>${i + 1}. ${esc(t.name)}</b>${starsHtml(prog(t.id).best)} ${pips(t.id)}<br><small>${t.std}</small></span></a>`).join('')}</div>`;
+  }
+  function viewTopic(id) {
+    const t = topic(id); if (!t) return go('/');
+    const g = gradeOf(t.g), l = myLv();
+    app.innerHTML = `<a class="crumb" href="#/g/${g.id}">← ${g.name}</a>
+      <div class="stack" style="--gc:${g.color}"><div class="card lesson"><div class="row"><span style="font-size:2.4rem">${t.icon}</span><div><h1 style="margin:0">${esc(t.name)}</h1><small class="muted">${t.std}</small></div></div>
+      <h3 style="margin-top:14px">Learn</h3><ul>${t.learn.map(l => `<li>${l}</li>`).join('')}</ul><div class="demo">${t.demo()}</div></div>
+      <div class="card stack"><h3 style="margin:0">Choose a level</h3>
+        <div class="lvpick" role="group" aria-label="Difficulty level">${[1, 2, 3].map(n => `<button data-act="lvl" data-l="${n}" data-id="${t.id}" class="l${n}${n === l ? ' on' : ''}" aria-pressed="${n === l}"><span>${LV[n].ic} ${LV[n].name}</span>${starsHtml(lvStars(t.id, n))}</button>`).join('')}</div>
+        <p class="muted lvnote">${LVNOTE[l]}</p></div>
+      <div class="row"><a class="btn go" href="#/q/${t.id}?l=${l}">▶ Practice · ${LV[l].name}</a><a class="btn alt" href="#/w?t=${t.id}&l=${l}">🖨️ Print worksheet</a></div>
+      <div class="row muted">Best: ${starsHtml(prog(t.id).best)} &nbsp; Rounds played: ${prog(t.id).att}</div></div>`;
+  }
+
+  /* ---------- practice ---------- */
+  let Z = null;
+  function startQuiz(id, l) {
+    const t = topic(id); if (!t) return go('/');
+    l = LV[l] ? l : myLv();
+    if (me().lv !== l) { me().lv = l; save(); }
+    Z = { t, l, max: LV[l].tries, qs: makeSet([id], 10, seedNow(), l), i: 0, score: 0, tries: 0, input: '', locked: false };
+    renderQ();
+  }
+  function renderQ() {
+    const q = Z.qs[Z.i], g = gradeOf(Z.t.g), hasTok = q.t.includes('{_}');
+    const blank = q.c ? '<span class="blank">?</span>' : '<span class="blank" id="blank">&nbsp;&nbsp;</span>';
+    const ans = q.c
+      ? `<div class="choices${q.c.some(c => String(c).length > 6) ? ' long' : ''}">${q.c.map(c => `<button class="choice" data-act="ch" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>`
+      : `${hasTok ? '' : `<div class="ansbox" id="blank"></div>${q.u ? ' ' + q.u : ''}`}
+         <div class="pad${q.k === 'dec' ? ' dec' : ''}">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-act="k" data-v="${n}">${n}</button>`).join('')}${q.k === 'dec' ? '<button data-act="k" data-v="." aria-label="Decimal point">.</button>' : '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>'}<button data-act="k" data-v="0">0</button>${q.k === 'dec' ? '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>' : ''}<button class="enter${q.k === 'dec' ? ' wide' : ''}" data-act="k" data-v="enter" aria-label="Check">✔</button></div>`;
+    app.innerHTML = `<a class="crumb" href="#/t/${Z.t.id}">✕ Quit</a>
+      <div class="qtop"><div class="bar"><i style="width:${Z.i * 10}%;background:${g.color}"></i></div><b>${Z.i + 1}/10</b><span class="lvb l${Z.l}">${LV[Z.l].ic} ${LV[Z.l].name}</span>${Z.l === 1 ? '<button class="speak" data-act="hint" aria-label="Hint">💡</button>' : ''}<button class="speak" data-act="speak" aria-label="Read aloud">🔊</button></div>
+      <div class="card qcard"><div class="qprompt">${q.t.replace('{_}', blank)}</div><div class="qvis">${q.v}</div>${ans}<div id="hintbox"></div><div id="fb"></div></div>`;
+    Z.tries = 0; Z.locked = false; Z.input = '';
+    if (store.read) speak(q.say || q.t);
+    window.scrollTo(0, 0);
+  }
+  function showBlank() { const b = document.getElementById('blank'); if (b) b.innerHTML = Z.input || '&nbsp;&nbsp;'; }
+  function submit(val) {
+    if (!Z || Z.locked) return;
+    const q = Z.qs[Z.i], fb = document.getElementById('fb'), ok = q.c ? String(val) === q.a : (val !== '' && Number(val) === Number(q.a));
+    const next = `<div style="margin-top:12px;text-align:center"><button class="btn go" data-act="next" id="nextBtn">${Z.i === 9 ? 'See my stars ⭐' : 'Next →'}</button></div>`;
+    if (ok) {
+      Z.locked = true; if (Z.tries === 0) { Z.score++; burst(); }
+      document.querySelectorAll('.choice').forEach(b => { if (b.dataset.v === String(val)) b.classList.add('right'); });
+      fb.innerHTML = `<div class="fb ok">${Z.tries === 0 ? '🎉 Great job!' : '✅ You got it!'}${q.e ? `<p>${q.e}</p>` : ''}</div>` + next;
+    } else {
+      Z.tries++;
+      document.querySelectorAll('.choice').forEach(b => { if (b.dataset.v === String(val)) { b.classList.add('wrong'); b.disabled = true; } });
+      if (Z.tries >= Z.max || (q.c && q.c.length - Z.tries <= 1)) {
+        Z.locked = true;
+        document.querySelectorAll('.choice').forEach(b => { if (b.dataset.v === q.a) b.classList.add('right'); });
+        fb.innerHTML = `<div class="fb no">Not quite. The answer is <b>${esc(q.a)}</b>${q.u ? ' ' + q.u : ''}.${q.e ? `<p>${q.e}</p>` : ''}</div>` + next;
+      } else {
+        Z.input = ''; showBlank();
+        fb.innerHTML = `<div class="fb hint">Almost! ${Z.l === 1 ? '💡 Hint: ' + Z.t.learn[0] : 'Look again and try one more time. 💪'}</div>`;
+      }
+    }
+    const nb = document.getElementById('nextBtn'); if (nb) nb.focus({ preventScroll: true });
+  }
+  function nextQ() {
+    if (Z.i < 9) { Z.i++; renderQ(); } else finishQuiz();
+  }
+  function finishQuiz() {
+    const s = Z.score, stars = s >= 9 ? 3 : s >= 7 ? 2 : s >= 5 ? 1 : 0, p = me(), id = Z.t.id;
+    const old = p.prog[id] || { best: 0, att: 0 };
+    const lvs = Object.assign({}, old.lvs || (old.best ? { 2: old.best } : {}));
+    lvs[Z.l] = Math.max(lvs[Z.l] || 0, stars);
+    p.prog[id] = { best: Math.max(old.best, stars), att: old.att + 1, last: s, lastL: Z.l, lvs, date: Date.now() };
+    save();
+    const list = topicsOf(Z.t.g), nx = list[list.findIndex(t => t.id === id) + 1];
+    const up = stars === 3 && Z.l < 3 ? Z.l + 1 : 0, down = stars <= 1 && Z.l > 1 ? Z.l - 1 : 0;
+    const msg = stars === 3 ? 'Amazing work! 🌟' : stars === 2 ? 'Great job! Keep going!' : stars === 1 ? 'Nice try! Practice makes it easier.' : 'Good effort! Read the lesson and try again.';
+    app.innerHTML = `<div class="card result stack"><div style="font-size:3rem">${stars ? '🏆' : '💪'}</div><h1>${msg}</h1><div>${starsHtml(stars)}</div>
+      <div class="stats"><div class="stat"><b>${s}/10</b>correct on first try</div><div class="stat"><b>${lvs[Z.l]}★</b>best on ${LV[Z.l].name}</div></div>
+      ${Z.l === 3 && stars === 3 ? '<p><b>💎 Hard master!</b></p>' : ''}
+      <div class="row" style="justify-content:center">${up ? `<a class="btn warn" href="#/q/${id}?l=${up}">Try ${LV[up].name} ${LV[up].ic}</a>` : ''}${down ? `<a class="btn warn" href="#/q/${id}?l=${down}">Try ${LV[down].name} ${LV[down].ic} first</a>` : ''}<a class="btn go" href="#/q/${id}?l=${Z.l}" data-redo="1">↻ Practice again</a>${nx ? `<a class="btn" href="#/t/${nx.id}">Next topic →</a>` : ''}<a class="btn alt" href="#/w?t=${id}">🖨️ Worksheet</a><a class="btn alt" href="#/g/${Z.t.g}">All topics</a></div></div>`;
+    if (stars) burst();
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------- mock contests ---------- */
+  let M = null;
+  const mmss = sec => { const s = Math.abs(Math.round(sec)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  const mockBest = g => {
+    const m = (me() && me().mock) || {}, rows = ['full', 'mini'].filter(k => m[g.id + ':' + k]).map(k => { const r = m[g.id + ':' + k]; return `<div class="stat"><b>${r.score}/${r.max}</b>best ${k === 'full' ? 'full' : 'mini'} mock · ${new Date(r.date).toLocaleDateString()}</div>`; });
+    return rows.length ? `<div class="stats">${rows.join('')}</div>` : '';
+  };
+  const ptsOf = i => { const p = M.g.mock.pts; return p.length === 1 ? p[0] : p[Math.min(p.length - 1, Math.floor(i * p.length / M.qs.length))]; };
+  function startMock(gid, kind) {
+    const g = gradeOf(gid); if (!g || !g.contest) return go('/');
+    const cfg = g.mock[kind] || g.mock.full, ids = topicsOf(gid).map(t => t.id);
+    M = { g, kind: g.mock[kind] ? kind : 'full', cfg, qs: makeSet(ids, cfg.n, seedNow(), 4), i: 0, t0: Date.now(), limit: cfg.min * 60, confirm: false, timer: null };
+    M.ans = M.qs.map(() => '');
+    M.timer = setInterval(() => {
+      const el = document.getElementById('mtimer'); if (!el) return;
+      const left = M.limit - (Date.now() - M.t0) / 1000;
+      el.textContent = left >= 0 ? '⏱ ' + mmss(left) : '⏰ over by ' + mmss(left); el.classList.toggle('late', left < 0);
+    }, 1000);
+    drawMock();
+  }
+  function drawMock() {
+    const q = M.qs[M.i], g = M.g, n = M.qs.length, left = M.limit - (Date.now() - M.t0) / 1000, cur = M.ans[M.i];
+    const ans = q.c ? `<div class="choices${q.c.some(c => String(c).length > 6) ? ' long' : ''}">${q.c.map(c => `<button class="choice${cur === c ? ' sel' : ''}" data-act="mch" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>`
+      : `<label class="muted" for="mAns">Type your answer (a whole number)</label><input class="txt mans" id="mAns" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="${esc(cur)}" placeholder="Answer">`;
+    const unanswered = M.ans.filter(a => a === '').length;
+    app.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:8px"><a class="crumb" href="#/g/${g.id}" style="margin:0">✕ Leave mock</a><b id="mtimer" class="mtimer${left < 0 ? ' late' : ''}">${left >= 0 ? '⏱ ' + mmss(left) : '⏰ over by ' + mmss(left)}</b></div>
+      <div class="pills" role="group" aria-label="Questions">${M.qs.map((_, k) => `<button class="pill${k === M.i ? ' cur' : ''}${M.ans[k] !== '' ? ' done' : ''}" data-act="mgo" data-i="${k}" aria-label="Question ${k + 1}${M.ans[k] !== '' ? ', answered' : ''}">${k + 1}</button>`).join('')}</div>
+      <div class="card qcard" style="--gc:${g.color}"><div class="row" style="justify-content:space-between"><b>Question ${M.i + 1} of ${n}</b><span class="lvb l${q.lv}">${ptsOf(M.i)} point${ptsOf(M.i) > 1 ? 's' : ''}</span></div>
+        <div class="qprompt">${q.t}</div><div class="qvis">${q.v}</div>${ans}</div>
+      <div class="row" style="justify-content:space-between;margin-top:14px"><button class="btn alt" data-act="mprev" ${M.i === 0 ? 'disabled' : ''}>← Back</button>
+        ${M.i < n - 1 ? '<button class="btn" data-act="mnext">Next →</button>' : '<button class="btn go" data-act="mfinish">Finish ✔</button>'}</div>
+      ${M.confirm ? `<div class="card" style="margin-top:14px"><b>${unanswered ? unanswered + ' question' + (unanswered > 1 ? 's' : '') + ' not answered yet.' : 'All questions answered.'}</b> Hand in your mock contest?<div class="row" style="margin-top:10px"><button class="btn go" data-act="msubmit">Hand it in</button><button class="btn alt" data-act="mkeep">Keep working</button></div></div>` : (M.i < n - 1 ? '<p style="text-align:center;margin-top:12px"><button class="btn alt sm" data-act="mfinish">Finish early</button></p>' : '')}`;
+    window.scrollTo(0, 0);
+  }
+  function gradeMock() {
+    clearInterval(M.timer); M.timer = null;
+    const g = M.g, secs = Math.round((Date.now() - M.t0) / 1000);
+    const res = M.qs.map((q, i) => { const a = M.ans[i]; return { q, a, pts: ptsOf(i), ok: a !== '' && (q.c ? String(a) === q.a : Number(a) === Number(q.a)) }; });
+    const score = res.reduce((s, r) => s + (r.ok ? r.pts : 0), 0), max = res.reduce((s, r) => s + r.pts, 0), correct = res.filter(r => r.ok).length;
+    const p = me(); p.mock = p.mock || {}; const key = g.id + ':' + M.kind, prev = p.mock[key];
+    if (!prev || score / max >= prev.score / prev.max) p.mock[key] = { score, max, correct, n: res.length, secs, date: Date.now() };
+    save();
+    const pct = score / max, msg = pct >= .85 ? 'Contest star! 🌟' : pct >= .6 ? 'Strong work! 💪' : pct >= .35 ? 'Good start. Review and try again.' : 'Tough contest! Every puzzle you review makes the next one easier.';
+    app.innerHTML = `<div class="card result stack"><div style="font-size:3rem">${pct >= .6 ? '🏅' : '🧩'}</div><h1>${msg}</h1>
+      <div class="stats"><div class="stat"><b>${score}/${max}</b>${max === correct ? 'points' : 'points'}</div><div class="stat"><b>${correct}/${res.length}</b>correct</div><div class="stat"><b>${mmss(secs)}</b>of ${M.cfg.min}:00 used</div></div>
+      <div class="row" style="justify-content:center"><a class="btn go" href="#/m/${g.id}?k=${M.kind}" data-remock="1">↻ New mock</a><a class="btn alt" href="#/g/${g.id}">Back to topics</a><a class="btn alt" href="#/w?g=${g.id}&l=4">🖨️ Print a mock</a></div></div>
+      <h2 style="margin-top:20px">Review</h2>
+      <div class="review">${res.map((r, i) => `<details class="rv ${r.ok ? 'ok' : 'no'}"${r.ok ? '' : ' open'}><summary>${r.ok ? '✅' : r.a === '' ? '⬜' : '❌'} <b>${i + 1}.</b> ${r.ok ? 'Correct' : r.a === '' ? 'Not answered' : 'Your answer: ' + esc(r.a)} <span class="muted">· ${r.pts} pt${r.pts > 1 ? 's' : ''}</span>${r.ok ? '' : ` · Answer: <b>${esc(r.q.a)}</b>`}</summary><div class="qprompt" style="font-size:1.05rem">${r.q.t}</div><div class="qvis">${r.q.v}</div><div class="fb ${r.ok ? 'ok' : 'hint'}">${r.q.e}</div></details>`).join('')}</div>`;
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------- worksheets ---------- */
+  let W = { g: 'K', ids: [], n: 12, l: 2, seed: seedNow(), key: true, head: true };
+  function sheetQ(q, i) {
+    const hasTok = q.t.includes('{_}');
+    const t = q.t.replace('{_}', '<span class="blank w"></span>');
+    const ans = q.c ? `<div class="opts">${q.c.map(c => `<span class="opt"><i>○</i> ${esc(c)}</span>`).join('')}</div>` : (hasTok ? '' : `<div class="ansline">Answer: <span class="blank w"></span> ${q.u || ''}</div>`);
+    return `<div class="sq"><span class="num">${i + 1}</span><div class="sqb"><div class="sqt">${t}</div>${q.v}${ans}</div></div>`;
+  }
+  function sheetsHtml() {
+    if (!W.ids.length) return '<div class="card"><p>Choose at least one topic to build a worksheet.</p></div>';
+    const qs = makeSet(W.ids, W.n, W.seed, W.l), g = gradeOf(W.g), lvName = W.l === 4 ? 'Easy → Hard' : LV[W.l].name;
+    const title = W.ids.length === 1 ? topic(W.ids[0]).name : 'Mixed Math Practice';
+    const sub = W.ids.length > 1 ? `<div class="footer-note" style="font-size:12px;margin-top:4px">Topics: ${W.ids.map(id => esc(topic(id).name)).join(' · ')}</div>` : '';
+    const meta = W.head ? `<div class="meta"><div>Name: <span class="ln" style="width:200px"></span></div><div>Date: <span class="ln" style="width:110px"></span></div><div>Score: ____ / ${qs.length}</div></div>` : '';
+    const sheet = `<section class="sheet${['K', '1', '2'].includes(W.g) ? '' : ' up'}"><header><h2>${esc(title)}</h2><div>${g.contest ? g.name : g.name + ' Math'} · ${lvName}</div>${sub}${meta}</header><div class="sgrid">${qs.map(sheetQ).join('')}</div><div class="footer-note">MathPath practice sheet</div></section>`;
+    const key = W.key ? `<section class="sheet key"><header><h2>Answer Key</h2><div>${esc(title)} · ${g.name} · ${lvName}</div></header><div class="keygrid">${qs.map((q, i) => `<div><b>${i + 1}.</b> ${esc(q.a)}${q.u ? ' ' + q.u : ''}</div>`).join('')}</div></section>` : '';
+    return sheet + key;
+  }
+  function viewWS(qp) {
+    const tid = qp.get('t'), wl = +qp.get('l');
+    if ([1, 2, 3, 4].includes(wl)) W.l = wl;
+    if (tid && topic(tid)) { W.g = topic(tid).g; W.ids = [tid]; W.seed = seedNow(); }
+    else if (qp.get('g') && gradeOf(qp.get('g'))) { W.g = qp.get('g'); W.ids = []; }
+    drawWS();
+  }
+  function drawWS() {
+    const ts = topicsOf(W.g);
+    app.innerHTML = `<a class="crumb noprint" href="#/">← Home</a><div class="wsgrid"><div class="card controls noprint stack">
+      <h2>🖨️ Worksheet maker</h2>
+      <label>Grade<select data-ws="g">${GRADES.map(g => `<option value="${g.id}" ${g.id === W.g ? 'selected' : ''}>${g.name}</option>`).join('')}</select></label>
+      <div><b>Topics</b> <button class="btn alt sm" data-act="wsall">All</button> <button class="btn alt sm" data-act="wsnone">None</button>
+      <div class="tlist">${ts.map(t => `<label><input type="checkbox" data-ws="t" value="${t.id}" ${W.ids.includes(t.id) ? 'checked' : ''}> ${t.icon} ${esc(t.name)}</label>`).join('')}</div></div>
+      <label>Level<select data-ws="l">${[[1, '🟢 Easy'], [2, '🟡 Medium'], [3, '🔴 Hard'], [4, '📈 Easy → Hard']].map(o => `<option value="${o[0]}" ${o[0] === W.l ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label>
+      <label>Questions<select data-ws="n">${[8, 10, 12, 16, 20, 24, 30].map(n => `<option ${n === W.n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label><input type="checkbox" data-ws="head" ${W.head ? 'checked' : ''}> Name / date / score line</label>
+      <label><input type="checkbox" data-ws="key" ${W.key ? 'checked' : ''}> Answer key on a separate page</label>
+      <button class="btn alt" data-act="wsnew">🔀 New questions</button>
+      <button class="btn warn" data-act="print">🖨️ Print worksheet</button>
+      <p class="muted" style="font-size:.85rem;margin:0">Tip: choose “Save as PDF” in the print dialog to keep a copy. Print answer key pages only for grown-ups.</p></div>
+      <div class="preview" id="sheets">${sheetsHtml()}</div></div>`;
+  }
+  const refreshSheets = () => { const el = document.getElementById('sheets'); if (el) el.innerHTML = sheetsHtml(); };
+
+  /* ---------- grown-ups ---------- */
+  let installEv = null;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; if (location.hash === '#/grownups') viewGrown(); });
+  function viewGrown() {
+    const rows = GRADES.map(g => `<h3>${g.name}</h3>${g.contest ? mockBest(g) : ''}<table class="prog"><tr><th>Topic</th><th>🟢</th><th>🟡</th><th>🔴</th><th>Rounds</th></tr>${topicsOf(g.id).map(t => `<tr><td>${t.icon} ${esc(t.name)}</td>${[1, 2, 3].map(l => `<td>${starsHtml(lvStars(t.id, l))}</td>`).join('')}<td>${prog(t.id).att}</td></tr>`).join('')}</table>`).join('');
+    app.innerHTML = `<a class="crumb" href="#/">← Home</a><div class="stack"><h1>Grown-ups</h1>
+      <div class="card stack"><h3>Settings for ${me() ? esc(me().name) : 'this learner'}</h3>
+        <label class="row"><input type="checkbox" id="readToggle" ${store.read ? 'checked' : ''} style="width:22px;height:22px"> Read questions aloud automatically</label>
+        ${installEv ? '<button class="btn" data-act="install">⬇️ Install MathPath on this device</button>' : '<p class="muted" style="margin:0">To install: in Chrome/Edge use the install icon in the address bar; on iPhone/iPad tap Share → Add to Home Screen. After the first visit the app works offline.</p>'}
+        <div class="row"><a class="btn warn" href="#/w">🖨️ Make a worksheet</a><button class="btn alt" data-act="who">Switch learner</button></div></div>
+      <div class="card">${rows}<button class="btn alt sm" data-act="reset" style="margin-top:14px">Reset progress for this learner</button></div>
+      <p class="muted" style="font-size:.85rem">Progress is stored only on this device. Grade 1, 2, 3 and 5 topic titles and order follow enVisionMath Common Core (Pearson, 2012–2015). Kindergarten and Grade 4 use the 14- and 16-topic Common Core lists from secondary sources and may differ slightly from your edition. Questions are original practice items, not copied from the books. MathPath is an independent project and is not affiliated with or endorsed by Pearson or Savvas Learning Company.</p></div>`;
+  }
+
+  /* ---------- router ---------- */
+  function route() {
+    window.speechSynthesis && window.speechSynthesis.cancel();
+    if (M && M.timer) { clearInterval(M.timer); M.timer = null; }
+    setChip();
+    const h = location.hash.slice(1) || '/', [path, qs] = h.split('?'), p = path.split('/').filter(Boolean), qp = new URLSearchParams(qs || '');
+    if (p[0] === 'who') return viewWho();
+    if (!me()) return viewWho();
+    if (!p.length) return viewHome();
+    if (p[0] === 'g') return viewGrade(p[1]);
+    if (p[0] === 't') return viewTopic(p[1]);
+    if (p[0] === 'q') return startQuiz(p[1], +qp.get('l'));
+    if (p[0] === 'm') return startMock(p[1], qp.get('k'));
+    if (p[0] === 'w') return viewWS(qp);
+    if (p[0] === 'grownups') return viewGrown();
+    viewHome();
+  }
+  window.addEventListener('hashchange', route);
+
+  /* ---------- events ---------- */
+  document.addEventListener('click', e => {
+    const redo = e.target.closest('[data-redo]');
+    if (redo && location.hash === redo.getAttribute('href')) { e.preventDefault(); startQuiz(Z.t.id, Z.l); return; }
+    const rm = e.target.closest('[data-remock]');
+    if (rm && location.hash === rm.getAttribute('href')) { e.preventDefault(); startMock(M.g.id, M.kind); return; }
+    const el = e.target.closest('[data-act]'); if (!el) return;
+    const a = el.dataset.act;
+    if (a === 'profile' || a === 'who') return go('/who');
+    if (a === 'av') { document.querySelectorAll('#avs button').forEach(b => b.classList.toggle('on', b === el)); viewWho.sel = el.dataset.a; return; }
+    if (a === 'create') {
+      const n = (document.getElementById('newName').value || '').trim().slice(0, 16);
+      if (!n) { document.getElementById('newName').focus(); return; }
+      store.profiles[n] = store.profiles[n] || { name: n, av: viewWho.sel || AVS[0], prog: {} };
+      store.current = n; save(); return go('/');
+    }
+    if (a === 'pick') { store.current = el.dataset.n; save(); return go('/'); }
+    if (a === 'ch') return submit(el.dataset.v);
+    if (a === 'k') {
+      if (!Z || Z.locked) return;
+      const v = el.dataset.v;
+      if (v === 'del') Z.input = Z.input.slice(0, -1);
+      else if (v === 'enter') { if (Z.input) submit(Z.input.replace(/\.$/, '')); return; }
+      else if (v === '.') { if (!Z.input.includes('.') && Z.input.length < 8) Z.input = (Z.input || '0') + '.'; }
+      else if (Z.input.length < 8) Z.input += v;
+      return showBlank();
+    }
+    if (a === 'lvl') { me().lv = +el.dataset.l; save(); return viewTopic(el.dataset.id); }
+    if (a === 'hint') { const hb = document.getElementById('hintbox'); if (hb) hb.innerHTML = `<div class="fb hint">💡 ${Z.t.learn.join(' ')}</div>`; return; }
+    if (a === 'mgo') { M.i = +el.dataset.i; M.confirm = false; return drawMock(); }
+    if (a === 'mch') { M.ans[M.i] = M.ans[M.i] === el.dataset.v ? '' : el.dataset.v; return drawMock(); }
+    if (a === 'mprev') { M.i = Math.max(0, M.i - 1); M.confirm = false; return drawMock(); }
+    if (a === 'mnext') { M.i = Math.min(M.qs.length - 1, M.i + 1); return drawMock(); }
+    if (a === 'mfinish') { M.confirm = true; return drawMock(); }
+    if (a === 'mkeep') { M.confirm = false; return drawMock(); }
+    if (a === 'msubmit') return gradeMock();
+    if (a === 'next') return nextQ();
+    if (a === 'speak') return speak(Z.qs[Z.i].say || Z.qs[Z.i].t);
+    if (a === 'wsall') { W.ids = topicsOf(W.g).map(t => t.id); return drawWS(); }
+    if (a === 'wsnone') { W.ids = []; return drawWS(); }
+    if (a === 'wsnew') { W.seed = seedNow(); return refreshSheets(); }
+    if (a === 'print') { if (!W.ids.length) return; return window.print(); }
+    if (a === 'install' && installEv) { installEv.prompt(); installEv = null; return; }
+    if (a === 'reset') { if (confirm('Reset all stars and stickers for ' + me().name + '?')) { me().prog = {}; save(); viewGrown(); } return; }
+  });
+  document.addEventListener('input', e => {
+    if (e.target.id === 'mAns' && M) {
+      const v = e.target.value.replace(/\D/g, '').slice(0, 8); if (v !== e.target.value) e.target.value = v;
+      M.ans[M.i] = v;
+      const pill = document.querySelector('.pill.cur'); if (pill) pill.classList.toggle('done', v !== '');
+    }
+  });
+  document.addEventListener('change', e => {
+    const el = e.target;
+    if (el.id === 'readToggle') { store.read = el.checked; save(); return; }
+    const k = el.dataset && el.dataset.ws; if (!k) return;
+    if (k === 'g') { W.g = el.value; W.ids = []; return drawWS(); }
+    if (k === 't') { W.ids = [...document.querySelectorAll('[data-ws="t"]:checked')].map(c => c.value); return refreshSheets(); }
+    if (k === 'n') W.n = +el.value;
+    if (k === 'l') W.l = +el.value;
+    if (k === 'head') W.head = el.checked;
+    if (k === 'key') W.key = el.checked;
+    refreshSheets();
+  });
+  document.addEventListener('keydown', e => {
+    if (!Z || !/^#\/q\//.test(location.hash) || Z.locked && e.key !== 'Enter') return;
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    const q = Z.qs[Z.i];
+    if (Z.locked && e.key === 'Enter') { const nb = document.getElementById('nextBtn'); if (nb) { e.preventDefault(); nextQ(); } return; }
+    if (q.c) return;
+    if (/^\d$/.test(e.key) && Z.input.length < 8) { Z.input += e.key; showBlank(); }
+    else if (e.key === '.' && q.k === 'dec') { if (!Z.input.includes('.') && Z.input.length < 8) { Z.input = (Z.input || '0') + '.'; showBlank(); } }
+    else if (e.key === 'Backspace') { Z.input = Z.input.slice(0, -1); showBlank(); }
+    else if (e.key === 'Enter' && Z.input) submit(Z.input.replace(/\.$/, ''));
+  });
+
+  route();
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
+  }
+})();

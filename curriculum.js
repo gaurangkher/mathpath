@@ -1,0 +1,556 @@
+/* MathPath curriculum engine — question generators + K-2 topic map.
+   Topics follow the scope & sequence themes of enVision Mathematics (Common Core) for K-2.
+   Every generator returns a question object:
+     { t: html prompt ('{_}' marks the blank), v: html visual, a: answer string,
+       c: choices[] or null (null => numeric keypad), e: explanation, u: unit (optional) }  */
+(function (root) {
+  'use strict';
+
+  /* ---------- seeded RNG (so worksheets and answer keys always match) ---------- */
+  let _s = 1;
+  function seed(n) { _s = (n >>> 0) || 1; }
+  function rnd() {
+    _s |= 0; _s = (_s + 0x6D2B79F5) | 0;
+    let t = Math.imul(_s ^ (_s >>> 15), 1 | _s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  /* difficulty level: 1 = easy (smaller numbers), 2 = medium (default, unchanged), 3 = hard (larger numbers).
+     Wide ranges are skewed toward the low or high end; the range bounds never change, so answers stay valid. */
+  let _lv = 2;
+  const lv = () => _lv;
+  const riU = (a, b) => a + Math.floor(rnd() * (b - a + 1));
+  const ri = (a, b) => {
+    let u = rnd();
+    if (_lv !== 2 && b - a >= 4) u = _lv === 1 ? Math.pow(u, 2.4) : 1 - Math.pow(1 - u, 2.4);
+    return a + Math.floor(u * (b - a + 1));
+  };
+  /* lists of 4+ items are usually ordered simplest-first, so easy leans toward the start and hard toward the end */
+  const pick = a => {
+    let u = rnd();
+    if (_lv !== 2 && a.length >= 4) u = _lv === 1 ? Math.pow(u, 1.8) : 1 - Math.pow(1 - u, 1.8);
+    return a[Math.floor(u * a.length)];
+  };
+  const shuf = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  /* numeric distractors near the answer */
+  function nChoices(ans, o) {
+    o = Object.assign({ min: 0, max: 1e9, n: 4, spread: 3, unit: 1 }, o || {});
+    const s = new Set([ans]); let g = 0;
+    while (s.size < o.n && g++ < 200) {
+      const v = ans + riU(1, o.spread) * o.unit * (rnd() < .5 ? -1 : 1);
+      if (v >= o.min && v <= o.max) s.add(v);
+    }
+    return shuf([...s]);
+  }
+  function wChoices(ans, pool, n) {
+    n = n || 4;
+    const others = shuf(pool.filter(x => x !== ans)).slice(0, n - 1);
+    return shuf([ans, ...others]);
+  }
+  const Q = (t, v, a, c, e, x) => Object.assign({ t, v: v || '', a: String(a), c: c ? c.map(String) : null, e: e || '' }, x || {});
+  const MINUS = '−';
+
+  /* ---------- visual helpers (inline SVG / emoji, print-friendly) ---------- */
+  const S = (w, h, inner, cls) => `<svg class="vis ${cls || ''}" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true">${inner}</svg>`;
+  const EM = ['🍎', '⭐', '🐶', '🚗', '🌸', '🐟', '⚽', '🍪', '🦋', '🎈', '🍓', '🐥'];
+  const NAMES = ['Mia', 'Leo', 'Ava', 'Sam', 'Zoe', 'Ben', 'Ivy', 'Max', 'Nora', 'Eli'];
+  const THINGS = [['stickers', 'sticker'], ['shells', 'shell'], ['blocks', 'block'], ['cookies', 'cookie'], ['marbles', 'marble'], ['books', 'book'], ['crayons', 'crayon'], ['apples', 'apple']];
+
+  function objs(em, n, per, cut) {
+    per = per || 5; cut = cut || 0;
+    if (n === 0) return '<div class="objs"><span class="none">(none)</span></div>';
+    let h = '<div class="objs">';
+    for (let i = 0; i < n; i++) {
+      h += `<span class="o${i >= n - cut ? ' cut' : ''}">${em}</span>`;
+      if ((i + 1) % per === 0 && i < n - 1) h += '<br>';
+    }
+    return h + '</div>';
+  }
+  function tenFrame(n) {
+    let s = '';
+    for (let r = 0; r < 2; r++) for (let c = 0; c < 5; c++) {
+      const x = 4 + c * 34, y = 4 + r * 34, i = r * 5 + c;
+      s += `<rect x="${x}" y="${y}" width="32" height="32" fill="#fff" stroke="#334" stroke-width="2"/>`;
+      if (i < n) s += `<circle cx="${x + 16}" cy="${y + 16}" r="11" fill="#ef5350"/>`;
+    }
+    return S(178, 74, s, 'tf');
+  }
+  function baseTen(h, t, o) {
+    let x = 4, s = '';
+    for (let i = 0; i < h; i++) { s += `<rect x="${x}" y="4" width="56" height="56" fill="#cfe8ff" stroke="#2b6cb0" stroke-width="2"/><path d="M${x + 14} 4V60M${x + 28} 4V60M${x + 42} 4V60M${x} 18H${x + 56}M${x} 32H${x + 56}M${x} 46H${x + 56}" stroke="#2b6cb0" stroke-width=".8" opacity=".5"/>`; x += 62; }
+    if (h) x += 6;
+    for (let i = 0; i < t; i++) { s += `<rect x="${x}" y="4" width="11" height="56" fill="#bfe5c8" stroke="#2f855a" stroke-width="2"/><path d="M${x} 18H${x + 11}M${x} 32H${x + 11}M${x} 46H${x + 11}" stroke="#2f855a" stroke-width=".8"/>`; x += 16; }
+    if (t) x += 6;
+    for (let i = 0; i < o; i++) {
+      const col = Math.floor(i / 5), row = i % 5;
+      s += `<rect x="${x + col * 16}" y="${4 + row * 12}" width="11" height="11" fill="#ffd9a0" stroke="#c05621" stroke-width="1.5"/>`;
+    }
+    x += (Math.ceil(o / 5) || 0) * 16 + 4;
+    return S(Math.max(x, 40), 64, s, 'bt');
+  }
+  function clock(h, m) {
+    let s = '<circle cx="60" cy="60" r="57" fill="#fff" stroke="#334" stroke-width="4"/>';
+    for (let i = 0; i < 60; i++) {
+      const a = i * Math.PI / 30, big = i % 5 === 0, r1 = big ? 49 : 52;
+      s += `<line x1="${60 + r1 * Math.sin(a)}" y1="${60 - r1 * Math.cos(a)}" x2="${60 + 55 * Math.sin(a)}" y2="${60 - 55 * Math.cos(a)}" stroke="#334" stroke-width="${big ? 2 : 1}"/>`;
+    }
+    for (let i = 1; i <= 12; i++) {
+      const a = i * Math.PI / 6;
+      s += `<text x="${(60 + 39 * Math.sin(a)).toFixed(1)}" y="${(60 - 39 * Math.cos(a) + 5).toFixed(1)}" text-anchor="middle" font-size="14" font-weight="700" fill="#334">${i}</text>`;
+    }
+    const ha = ((h % 12) + m / 60) * Math.PI / 6, ma = m * Math.PI / 30;
+    s += `<line x1="60" y1="60" x2="${(60 + 26 * Math.sin(ha)).toFixed(1)}" y2="${(60 - 26 * Math.cos(ha)).toFixed(1)}" stroke="#d6336c" stroke-width="5" stroke-linecap="round"/>`;
+    s += `<line x1="60" y1="60" x2="${(60 + 40 * Math.sin(ma)).toFixed(1)}" y2="${(60 - 40 * Math.cos(ma)).toFixed(1)}" stroke="#1c7ed6" stroke-width="3" stroke-linecap="round"/><circle cx="60" cy="60" r="4" fill="#334"/>`;
+    return S(120, 120, s, 'clock');
+  }
+  const COIN = { P: { r: 15, f: '#d9925b', l: '1¢' }, N: { r: 17, f: '#cfd3d8', l: '5¢' }, D: { r: 13, f: '#e6e9ee', l: '10¢' }, Q: { r: 21, f: '#bfc5cc', l: '25¢' } };
+  function coins(list) {
+    let x = 4, s = '';
+    list.forEach(k => {
+      const c = COIN[k]; x += c.r;
+      s += `<circle cx="${x}" cy="26" r="${c.r}" fill="${c.f}" stroke="#4a5568" stroke-width="2"/><text x="${x}" y="31" text-anchor="middle" font-size="${k === 'Q' ? 13 : 12}" font-weight="700" fill="#2d3748">${c.l}</text>`;
+      x += c.r + 4;
+    });
+    return S(Math.max(x, 60), 52, s, 'coins');
+  }
+  function shape(name) {
+    const st = 'fill="#ffd166" stroke="#333" stroke-width="3" stroke-linejoin="round"';
+    const m = {
+      circle: `<circle cx="45" cy="45" r="36" ${st}/>`,
+      square: `<rect x="12" y="12" width="66" height="66" ${st}/>`,
+      rectangle: `<rect x="6" y="22" width="78" height="46" ${st}/>`,
+      triangle: `<polygon points="45,10 82,78 8,78" ${st}/>`,
+      hexagon: `<polygon points="24,12 66,12 86,45 66,78 24,78 4,45" ${st}/>`,
+      pentagon: `<polygon points="45,8 82,35 68,80 22,80 8,35" ${st}/>`,
+      trapezoid: `<polygon points="28,18 62,18 84,72 6,72" ${st}/>`,
+      rhombus: `<polygon points="45,6 82,45 45,84 8,45" ${st}/>`,
+      cube: `<polygon points="14,30 54,30 54,76 14,76" fill="#9ad0f5" stroke="#333" stroke-width="3"/><polygon points="14,30 34,10 74,10 54,30" fill="#c8e6fb" stroke="#333" stroke-width="3"/><polygon points="54,30 74,10 74,56 54,76" fill="#6fb1e0" stroke="#333" stroke-width="3"/>`,
+      sphere: `<circle cx="45" cy="45" r="36" fill="#f4a1a1" stroke="#333" stroke-width="3"/><path d="M26 30 Q34 20 46 18" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"/>`,
+      cone: `<path d="M45 8 L80 66 A35 12 0 0 1 10 66 Z" fill="#c7a6f0" stroke="#333" stroke-width="3" stroke-linejoin="round"/>`,
+      cylinder: `<path d="M14 24 V68 A31 11 0 0 0 76 68 V24" fill="#a8e0b0" stroke="#333" stroke-width="3"/><ellipse cx="45" cy="24" rx="31" ry="11" fill="#cdf0d2" stroke="#333" stroke-width="3"/>`
+    };
+    return S(90, 90, m[name], 'shape');
+  }
+  function wedge(cx, cy, r, a0, a1) {
+    const f = n => n.toFixed(2);
+    return `M${cx} ${cy} L${f(cx + r * Math.cos(a0))} ${f(cy + r * Math.sin(a0))} A${r} ${r} 0 ${(a1 - a0) > Math.PI + 1e-6 ? 1 : 0} 1 ${f(cx + r * Math.cos(a1))} ${f(cy + r * Math.sin(a1))} Z`;
+  }
+  function fraction(parts, shaded, kind) {
+    let s = '';
+    if (kind === 'circle') {
+      for (let i = 0; i < parts; i++) {
+        const a0 = -Math.PI / 2 + i * 2 * Math.PI / parts, a1 = a0 + 2 * Math.PI / parts;
+        s += `<path d="${wedge(50, 50, 42, a0, a1)}" fill="${i < shaded ? '#ff8fa3' : '#fff'}" stroke="#333" stroke-width="3" stroke-linejoin="round"/>`;
+      }
+    } else {
+      const w = 90 / parts;
+      for (let i = 0; i < parts; i++) s += `<rect x="${5 + i * w}" y="22" width="${w}" height="56" fill="${i < shaded ? '#ff8fa3' : '#fff'}" stroke="#333" stroke-width="3"/>`;
+    }
+    return S(100, 100, s, 'frac');
+  }
+  function array(r, c) {
+    let s = '';
+    for (let i = 0; i < r; i++) for (let j = 0; j < c; j++) s += `<circle cx="${18 + j * 30}" cy="${18 + i * 30}" r="11" fill="#4dabf7" stroke="#1864ab" stroke-width="2"/>`;
+    return S(c * 30 + 6, r * 30 + 6, s, 'arr');
+  }
+  function ruler(len, unit) {
+    const u = 26, x0 = 14;
+    let s = `<rect x="${x0}" y="6" width="${len * u}" height="22" rx="4" fill="#ffb74d" stroke="#8a5a00" stroke-width="2"/>`;
+    s += `<line x1="${x0 + len * u}" y1="28" x2="${x0 + len * u}" y2="40" stroke="#8a5a00" stroke-width="1.5" stroke-dasharray="3 2"/>`;
+    s += `<rect x="${x0 - 4}" y="38" width="${10 * u + 8}" height="46" fill="#fff6c7" stroke="#8a5a00" stroke-width="2"/>`;
+    for (let i = 0; i <= 10; i++) {
+      const x = x0 + i * u;
+      s += `<line x1="${x}" y1="38" x2="${x}" y2="56" stroke="#4a3b00" stroke-width="2"/><text x="${x}" y="74" text-anchor="middle" font-size="13" font-weight="700" fill="#4a3b00">${i}</text>`;
+    }
+    s += `<text x="${x0 + 10 * u + 2}" y="14" text-anchor="end" font-size="12" fill="#666">${unit}</text>`;
+    return S(x0 * 2 + 10 * u, 90, s, 'ruler');
+  }
+  function bars2(a, b) {
+    const u = 22;
+    const row = (l, n, y, col) => `<text x="4" y="${y + 17}" font-size="16" font-weight="800" fill="#333">${l}</text><rect x="28" y="${y}" width="${n * u}" height="24" rx="5" fill="${col}" stroke="#333" stroke-width="2"/>`;
+    return S(28 + 13 * u, 90, row('A', a, 8, '#74c0fc') + row('B', b, 50, '#ffa94d'), 'bars2');
+  }
+  function unitBar(n, em) {
+    return `<div class="ubar"><div class="pencil" style="width:${n * 32}px">✏️ pencil</div><div class="units">${Array(n).fill(`<span>${em}</span>`).join('')}</div></div>`;
+  }
+  function tally(n) {
+    let x = 6, s = '';
+    for (let g = 0; g < Math.floor(n / 5); g++) {
+      for (let i = 0; i < 4; i++) s += `<line x1="${x + i * 9}" y1="6" x2="${x + i * 9}" y2="40" stroke="#333" stroke-width="3" stroke-linecap="round"/>`;
+      s += `<line x1="${x - 4}" y1="34" x2="${x + 34}" y2="12" stroke="#333" stroke-width="3" stroke-linecap="round"/>`;
+      x += 46;
+    }
+    for (let i = 0; i < n % 5; i++) s += `<line x1="${x + i * 9}" y1="6" x2="${x + i * 9}" y2="40" stroke="#333" stroke-width="3" stroke-linecap="round"/>`;
+    x += (n % 5) * 9 + 6;
+    return S(Math.max(x, 30), 46, s, 'tally');
+  }
+  function pictureGraph(cats) {
+    return `<table class="pg">${cats.map(c => `<tr><th>${c.label}</th><td>${Array(c.n).fill(c.em).join('')}</td></tr>`).join('')}</table>`;
+  }
+  function barGraph(cats) {
+    const W = 290, H = 170, x0 = 34, y0 = 140, uh = 12, bw = 38, gap = (W - x0 - 10 - cats.length * bw) / cats.length;
+    let s = '';
+    for (let i = 0; i <= 10; i++) {
+      const y = y0 - i * uh;
+      s += `<line x1="${x0}" y1="${y}" x2="${W - 6}" y2="${y}" stroke="${i === 0 ? '#333' : '#ddd'}" stroke-width="${i === 0 ? 2 : 1}"/>`;
+      if (i % 2 === 0) s += `<text x="${x0 - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="#333">${i}</text>`;
+    }
+    cats.forEach((c, i) => {
+      const x = x0 + gap / 2 + i * (bw + gap);
+      s += `<rect x="${x}" y="${y0 - c.n * uh}" width="${bw}" height="${c.n * uh}" fill="${['#74c0fc', '#ffa94d', '#8ce99a', '#f783ac'][i % 4]}" stroke="#333" stroke-width="2"/><text x="${x + bw / 2}" y="${y0 + 15}" text-anchor="middle" font-size="11" font-weight="700" fill="#333">${c.label}</text>`;
+    });
+    return S(W, H, s, 'bar');
+  }
+
+  /* ---------- generators ---------- */
+  const gCount = (lo, hi) => () => { const n = ri(lo, hi), em = pick(EM); return Q('How many?', objs(em, n), n, nChoices(n, { min: 0, max: Math.max(10, hi + 2), spread: 2 }), `Touch and count each one. There are ${n}.`, { say: 'How many?' }); };
+  const gFrame = (lo, hi) => () => { const n = ri(lo, hi); return Q('How many dots are in the ten frame?', tenFrame(n), n, nChoices(n, { min: 0, max: 10, spread: 2 }), `${n} dots. ${10 - n} empty spaces make 10.`); };
+  const gMoreFewer = (lo, hi) => () => {
+    let a = ri(lo, hi), b = ri(lo, hi); while (a === b) b = ri(lo, hi);
+    const more = rnd() < .5, em = pick(EM);
+    const v = `<div class="two"><div class="grp"><b>A</b>${objs(em, a)}</div><div class="grp"><b>B</b>${objs(em, b)}</div></div>`;
+    return Q(`Which group has <b>${more ? 'more' : 'fewer'}</b>?`, v, more ? (a > b ? 'A' : 'B') : (a < b ? 'A' : 'B'), ['A', 'B'], `A has ${a}. B has ${b}.`);
+  };
+  const gGreater = max => () => {
+    let a = ri(0, max), b = ri(0, max); while (a === b) b = ri(0, max);
+    const g = rnd() < .5;
+    return Q(`Which number is <b>${g ? 'greater' : 'less'}</b>?`, `<div class="big2"><span>${a}</span><span>${b}</span></div>`, g ? Math.max(a, b) : Math.min(a, b), [a, b], `${Math.max(a, b)} is greater than ${Math.min(a, b)}.`);
+  };
+  const gNeighbor = (lo, hi) => () => {
+    const t = pick(['after', 'before', 'between']), n = ri(lo + 1, hi - 1);
+    if (t === 'after') return Q(`What number comes <b>after</b> ${n}?`, '', n + 1, nChoices(n + 1, { min: lo, max: hi + 1, spread: 2 }), `Counting: ${n}, ${n + 1}.`);
+    if (t === 'before') return Q(`What number comes <b>before</b> ${n}?`, '', n - 1, nChoices(n - 1, { min: Math.max(0, lo - 1), max: hi, spread: 2 }), `Counting: ${n - 1}, ${n}.`);
+    return Q(`What number is <b>between</b> ${n - 1} and ${n + 1}?`, '', n, nChoices(n, { min: lo, max: hi, spread: 2 }), `${n - 1}, ${n}, ${n + 1}.`);
+  };
+  const gAddPic = (max, choice) => () => {
+    const a = ri(1, max - 1), b = ri(1, max - a), e1 = pick(EM); let e2 = pick(EM); while (e2 === e1) e2 = pick(EM);
+    return Q(`${a} + ${b} = {_}`, `<div class="eqv">${objs(e1, a)}<span class="op">+</span>${objs(e2, b)}</div>`, a + b, choice ? nChoices(a + b, { min: 0, max: max, spread: 2 }) : null, `Put them together: ${a} and ${b} make ${a + b}.`);
+  };
+  const gSubPic = (max, choice) => () => {
+    const a = ri(2, max), b = ri(1, a - 1), em = pick(EM);
+    return Q(`${a} ${MINUS} ${b} = {_}`, objs(em, a, 5, b), a - b, choice ? nChoices(a - b, { min: 0, max: max, spread: 2 }) : null, `Start with ${a}. Take away ${b} (the faded ones). ${a - b} are left.`);
+  };
+  const gPartner10 = choice => () => {
+    const a = ri(1, 9), b = 10 - a;
+    return Q(`${a} and {_} make 10.`, tenFrame(a), b, choice ? nChoices(b, { min: 0, max: 10, spread: 2 }) : null, `${a} dots + ${b} empty spaces fill the frame to make 10.`);
+  };
+  const gDecompose = () => {
+    const n = ri(3, 10), a = ri(1, n - 1), em = pick(EM);
+    return Q(`You have ${a}. You need ${n}. How many more? {_}`, objs(em, a), n - a, nChoices(n - a, { min: 0, max: 10, spread: 2 }), `${a} and ${n - a} make ${n}.`);
+  };
+  const gTeen = () => {
+    const e = ri(1, 9);
+    return Q(`10 and ${e} is {_}`, `<div class="two">${tenFrame(10)}${tenFrame(e)}</div>`, 10 + e, nChoices(10 + e, { min: 11, max: 19, spread: 2 }), `One full ten and ${e} ones make ${10 + e}.`);
+  };
+  const gSkip = (steps, maxv, choice) => () => {
+    const step = pick(steps);
+    let start;
+    if (step === 1) start = ri(1, maxv - 6); else start = step * ri(step >= 100 ? 1 : 0, Math.max(1, Math.floor((maxv - step * 5) / step)));
+    if (step === 1 && maxv <= 20 && start < 1) start = 1;
+    const seq = [0, 1, 2, 3, 4].map(i => start + i * step), bi = ri(1, 4), ans = seq[bi];
+    const txt = seq.map((n, i) => i === bi ? '{_}' : n).join(', ');
+    return Q(`Count by ${step}s.<div class="seq">${txt}</div>`, '', ans, choice ? nChoices(ans, { min: 0, max: maxv, spread: 3, unit: step }) : null, `Count by ${step}s: ${seq.join(', ')}.`);
+  };
+  const SH2 = { circle: 0, square: 4, triangle: 3, rectangle: 4, hexagon: 6, pentagon: 5, trapezoid: 4, rhombus: 4 };
+  const gName2D = set => () => { const s = pick(set); return Q('What shape is this?', shape(s), s, wChoices(s, set), `This is a ${s}.`); };
+  const gName3D = () => { const set = ['cube', 'sphere', 'cone', 'cylinder'], s = pick(set); return Q('What solid shape is this?', shape(s), s, wChoices(s, set), `This is a ${s}.`); };
+  const gSides = set => () => { const s = pick(set), n = SH2[s]; return Q('How many sides does this shape have?', shape(s), n, nChoices(n, { min: 3, max: 8, spread: 2 }), `A ${s} has ${n} sides.`); };
+  const gLonger = () => {
+    const a = ri(3, 12); let b = ri(3, 12); while (Math.abs(a - b) < 2) b = ri(3, 12);
+    const lg = rnd() < .5;
+    return Q(`Which is <b>${lg ? 'longer' : 'shorter'}</b>?`, bars2(a, b), lg ? (a > b ? 'A' : 'B') : (a < b ? 'A' : 'B'), ['A', 'B'], `A is ${a} units long and B is ${b} units long.`);
+  };
+  const gSort = () => {
+    const ems = shuf(EM).slice(0, 3), cnt = ems.map(() => ri(1, 5)), list = [];
+    ems.forEach((e, i) => { for (let k = 0; k < cnt[i]; k++) list.push(e); });
+    const v = '<div class="objs mix">' + shuf(list).map(e => `<span class="o">${e}</span>`).join('') + '</div>';
+    const t = ri(0, 2);
+    return Q(`How many ${ems[t]} are there?`, v, cnt[t], nChoices(cnt[t], { min: 0, max: 8, spread: 2 }), `Sort them: ${ems.map((e, i) => cnt[i] + ' ' + e).join(', ')}.`);
+  };
+  const gWord = (lo, max, kinds) => () => {
+    const k = pick(kinds || ['add', 'sub', 'cmp']), [n1, n2] = shuf(NAMES), th = pick(THINGS), p = th[0];
+    if (k === 'add') { const a = ri(lo, max - lo), b = ri(lo, max - a); return Q(`${n1} has ${a} ${p}. ${n1} gets ${b} more ${p}. How many ${p} does ${n1} have now? {_}`, '', a + b, null, `Add: ${a} + ${b} = ${a + b}.`); }
+    if (k === 'sub') { const a = ri(2 * lo, max), b = ri(lo, a - lo); return Q(`${n1} has ${a} ${p}. ${n1} gives ${b} ${p} to ${n2}. How many ${p} does ${n1} have left? {_}`, '', a - b, null, `Subtract: ${a} ${MINUS} ${b} = ${a - b}.`); }
+    const a = ri(2 * lo, max), b = ri(lo, a - lo); return Q(`${n1} has ${a} ${p}. ${n2} has ${b} ${p}. How many more ${p} does ${n1} have than ${n2}? {_}`, '', a - b, null, `Compare by subtracting: ${a} ${MINUS} ${b} = ${a - b}.`);
+  };
+  const gAddEq = (lo, max) => () => { const a = ri(lo, max - lo), b = ri(lo, max - a); return Q(`${a} + ${b} = {_}`, '', a + b, null, `${a} + ${b} = ${a + b}.`); };
+  const gSubEq = (lo, max) => () => { const a = ri(2 * lo, max), b = ri(lo, a - lo); return Q(`${a} ${MINUS} ${b} = {_}`, '', a - b, null, `${a} ${MINUS} ${b} = ${a - b}.`); };
+  const gMissing = max => () => {
+    const t = ri(0, 2);
+    if (t === 0) { const a = ri(1, max - 1), b = ri(1, max - a); return Q(`${a} + {_} = ${a + b}`, '', b, null, `${a} + ${b} = ${a + b}, so the missing number is ${b}.`); }
+    if (t === 1) { const a = ri(1, max - 1), b = ri(1, max - a); return Q(`{_} + ${b} = ${a + b}`, '', a, null, `${a} + ${b} = ${a + b}, so the missing number is ${a}.`); }
+    const c = ri(2, max), a = ri(1, c - 1); return Q(`${c} ${MINUS} {_} = ${a}`, '', c - a, null, `${c} ${MINUS} ${c - a} = ${a}.`);
+  };
+  const gTrueFalse = max => () => {
+    const a = ri(1, max - 1), b = ri(1, max - a); let c = a + b; const tr = rnd() < .5;
+    if (!tr) c += pick([-2, -1, 1, 2]); if (c < 0) c = a + b + 1;
+    const ok = c === a + b;
+    return Q('Is this true or false?', `<div class="big2">${a} + ${b} = ${c}</div>`, ok ? 'true' : 'false', ['true', 'false'], `${a} + ${b} = ${a + b}, so it is ${ok ? 'true' : 'false'}.`);
+  };
+  const gEqSides = () => {
+    const T = ri(6, 18), a = ri(2, T - 2), c = ri(1, T - 1);
+    return Q(`${a} + ${T - a} = ${c} + {_}`, '', T - c, null, `${a} + ${T - a} = ${T}. ${c} + ${T - c} = ${T}.`);
+  };
+  const gFactFamily = max => () => {
+    const a = ri(1, max - 1), b = ri(1, max - a), s = a + b;
+    return Q(`${a} + ${b} = ${s}, so ${s} ${MINUS} ${b} = {_}`, '', a, null, `Addition and subtraction are partners: ${s} ${MINUS} ${b} = ${a}.`);
+  };
+  const gDoubles = () => {
+    const a = ri(1, 10);
+    if (rnd() < .5) return Q(`${a} + ${a} = {_}`, '', 2 * a, null, `Doubles: ${a} + ${a} = ${2 * a}.`);
+    return Q(`${a} + ${a + 1} = {_}`, '', 2 * a + 1, null, `Near doubles: ${a} + ${a} = ${2 * a}, then 1 more is ${2 * a + 1}.`);
+  };
+  const gMake10 = () => {
+    const a = ri(6, 9), b = ri(11 - a, 9), need = 10 - a;
+    return Q(`${a} + ${b} = {_}`, '', a + b, null, `Make a ten: ${a} + ${need} = 10, then 10 + ${b - need} = ${a + b}.`);
+  };
+  const gTensOnes = () => {
+    const t = ri(1, 9), o = ri(0, 9), n = t * 10 + o, k = ri(0, 2);
+    if (k === 0) return Q('What number do the blocks show?', baseTen(0, t, o), n, nChoices(n, { min: 10, max: 99, spread: 3, unit: rnd() < .5 ? 1 : 10 }), `${t} tens and ${o} ones is ${n}.`);
+    if (k === 1) return Q(`${n} is {_} tens and ${o} ones.`, baseTen(0, t, o), t, null, `The tens digit of ${n} is ${t}.`);
+    return Q(`${t} tens and ${o} ones = {_}`, '', n, null, `${t * 10} + ${o} = ${n}.`);
+  };
+  const gCompareNum = (lo, hi) => () => {
+    const a = ri(lo, hi); let b = rnd() < .2 ? a : ri(lo, hi);
+    const ans = a < b ? '<' : a > b ? '>' : '=';
+    return Q('Which symbol goes in the circle?', `<div class="big2">${a} <span class="circ">○</span> ${b}</div>`, ans, ['<', '>', '='], `${a} is ${ans === '<' ? 'less than' : ans === '>' ? 'greater than' : 'equal to'} ${b}.`);
+  };
+  const gOrder3 = (lo = 100, hi = 999) => () => {
+    const s = new Set(); while (s.size < 3) s.add(ri(lo, hi));
+    const arr = [...s], g = rnd() < .5;
+    return Q(`Which number is the <b>${g ? 'greatest' : 'least'}</b>?`, '', g ? Math.max(...arr) : Math.min(...arr), arr, lo >= 100 ? 'Compare hundreds first, then tens, then ones.' : 'Compare the tens first. If the tens match, compare the ones.');
+  };
+  const gMoreLess = (lo, hi, steps, dir) => () => {
+    const st = pick(steps), more = dir ? dir === 'more' : rnd() < .5; let n = ri(lo, hi);
+    if (!more && n - st < 0) n += st;
+    const how = st === 1 ? 'Count on or back by 1' : st === 10 ? 'The tens digit changes by 1' : 'The hundreds digit changes by 1';
+    return Q(`What is ${st} ${more ? 'more' : 'less'} than ${n}? {_}`, '', more ? n + st : n - st, null, `${how}: ${n} → ${more ? n + st : n - st}.`);
+  };
+  const gAddTens1 = () => {
+    const m = ri(0, 2);
+    if (m === 0) { const a = 10 * ri(1, 5), b = 10 * ri(1, 4); return Q(`${a} + ${b} = {_}`, '', a + b, null, `${a / 10} tens + ${b / 10} tens = ${(a + b) / 10} tens = ${a + b}.`); }
+    if (m === 1) { const a = ri(11, 60), b = 10 * ri(1, Math.floor((99 - a) / 10)); return Q(`${a} + ${b} = {_}`, '', a + b, null, `Add the tens: ${a} + ${b} = ${a + b}.`); }
+    const a = ri(11, 89), b = ri(1, Math.min(9, 99 - a)); return Q(`${a} + ${b} = {_}`, '', a + b, null, `${a} + ${b} = ${a + b}.`);
+  };
+  const gSubTens = () => {
+    if (rnd() < .5) { const a = 10 * ri(2, 9), b = 10 * ri(1, a / 10 - 1); return Q(`${a} ${MINUS} ${b} = {_}`, '', a - b, null, `${a / 10} tens ${MINUS} ${b / 10} tens = ${(a - b) / 10} tens = ${a - b}.`); }
+    const a = ri(21, 99), b = 10 * ri(1, Math.floor((a - 1) / 10)); return Q(`${a} ${MINUS} ${b} = {_}`, '', a - b, null, `Take away ${b / 10} ${b / 10 === 1 ? 'ten' : 'tens'}: ${a} ${MINUS} ${b} = ${a - b}. The ones stay the same.`);
+  };
+  const gPartner5 = () => { const a = ri(0, 5), b = 5 - a; return Q(`${a} and {_} make 5.`, objs(pick(EM), a), b, nChoices(b, { min: 0, max: 5, spread: 2 }), `${a} and ${b} make 5.`); };
+  const gThinkAdd = () => { const c = ri(6, 18), b = ri(2, Math.min(9, c - 1)), a = c - b; return Q(`${c} ${MINUS} ${b} = {_}`, `<div class="big2" style="font-size:1.4rem">Think: ${b} + ? = ${c}</div>`, a, null, `${b} + ${a} = ${c}, so ${c} ${MINUS} ${b} = ${a}.`); };
+  const gSortMost = () => {
+    const ems = shuf(EM).slice(0, 3); let cnt;
+    do { cnt = ems.map(() => ri(1, 6)); } while (new Set(cnt).size < 3);
+    const list = []; ems.forEach((e, i) => { for (let k = 0; k < cnt[i]; k++) list.push(e); });
+    const v = '<div class="objs mix">' + shuf(list).map(e => `<span class="o">${e}</span>`).join('') + '</div>', most = rnd() < .5, idx = cnt.indexOf(most ? Math.max(...cnt) : Math.min(...cnt));
+    return Q(`Which group has the <b>${most ? 'most' : 'fewest'}</b>?`, v, ems[idx], ems, `Count each group: ${ems.map((e, i) => cnt[i] + ' ' + e).join(', ')}.`);
+  };
+  const gTeenDecomp = () => { const n = ri(11, 19), o = n - 10; return Q(`${n} is 10 and {_} more.`, `<div class="two">${tenFrame(10)}${tenFrame(o)}</div>`, o, nChoices(o, { min: 1, max: 9, spread: 2 }), `${n} is one ten and ${o} ones.`); };
+  const PAIRS = [['🐘', '🐭', 'heavier', 'lighter'], ['🚛', '🚲', 'heavier', 'lighter'], ['🦒', '🐰', 'taller', 'shorter'], ['🌲', '🌱', 'taller', 'shorter'], ['🏢', '🏠', 'taller', 'shorter'], ['🐻', '🐦', 'heavier', 'lighter']];
+  const gAttr = () => {
+    const p = pick(PAIRS), big = rnd() < .5, w = big ? p[2] : p[3], flip = rnd() < .5, x = flip ? p[1] : p[0], y = flip ? p[0] : p[1];
+    return Q(`Which is <b>${w}</b>?`, `<div class="big2"><span>${x}</span><span>${y}</span></div>`, big ? p[0] : p[1], [x, y], `The ${big ? p[0] : p[1]} is ${w}.`);
+  };
+  const gMoney2 = () => {
+    const k = ri(0, 2);
+    if (k === 0) { const c = pick([['dime', 10, 'D'], ['nickel', 5, 'N'], ['quarter', 25, 'Q']]), n = ri(2, 5); return Q(`${n} ${c[0]}s are worth {_}¢.`, coins(Array(n).fill(c[2])), n * c[1], null, `Count by ${c[1]}s: ${Array.from({ length: n }, (_, i) => (i + 1) * c[1]).join(', ')}.`); }
+    if (k === 1) { const c = pick([['dime', 10], ['nickel', 5], ['quarter', 25], ['dollar', 100]]); return Q(`How many pennies make 1 ${c[0]}? {_}`, '', c[1], null, `1 ${c[0]} is worth ${c[1]}¢, the same as ${c[1]} pennies.`); }
+    const d = ri(1, 3), c = pick([5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 75]); return Q(`${d} dollar${d > 1 ? 's' : ''} and ${c}¢ = {_}¢`, '', 100 * d + c, null, `1 dollar = 100¢. ${100 * d}¢ + ${c}¢ = ${100 * d + c}¢.`);
+  };
+  const gUnitPick = () => {
+    const it = pick([['a pencil', 'inches', 'feet'], ['a pool', 'feet', 'inches'], ['a crayon', 'centimeters', 'meters'], ['a school bus', 'meters', 'centimeters'], ['a book', 'inches', 'feet'], ['a hallway', 'feet', 'inches'], ['a paper clip', 'centimeters', 'meters'], ['a playground', 'meters', 'centimeters']]);
+    return Q(`Which unit is best to measure the length of <b>${it[0]}</b>?`, '', it[1], shuf([it[1], it[2]]), `${it[1]} are the better size of unit for ${it[0]}.`);
+  };
+  const gMeasureDiff = () => {
+    const o = pick([['rope', 'ribbon'], ['pencil', 'crayon'], ['scarf', 'belt'], ['stick', 'twig']]), u = pick(['cm', 'in']), a = ri(6, 18), b = ri(2, a - 2);
+    return Q(`The ${o[0]} is ${a} ${u} long. The ${o[1]} is ${b} ${u} long. How much longer is the ${o[0]}? {_} ${u}`, bars2(Math.min(a, 13), Math.min(b, 13)), a - b, null, `${a} ${MINUS} ${b} = ${a - b}.`);
+  };
+  const fmt = (h, m) => `${h}:${String(m).padStart(2, '0')}`;
+  const gClock = mode => () => {
+    const h = ri(1, 12), m = mode === 'hour' ? 0 : mode === 'half' ? pick([0, 30]) : 5 * ri(0, 11), ans = fmt(h, m);
+    const pool = new Set([fmt(h, (m + 30) % 60), fmt(h % 12 + 1, m), fmt(h === 1 ? 12 : h - 1, m), fmt(h, m === 0 ? 30 : 0), fmt(m / 5 || 12, (h * 5) % 60), fmt(h, (m + 5) % 60)]);
+    pool.delete(ans);
+    const ch = shuf([ans, ...shuf([...pool]).slice(0, 3)]);
+    return Q('What time does the clock show?', clock(h, m), ans, ch, m === 0 ? `The short hand points to ${h} and the long hand points to 12: ${h} o'clock.` : `The short hand is near ${h}. The long hand points to ${m / 5}, so it is ${m} minutes past.`);
+  };
+  const gAmPm = () => {
+    const ev = [['eats breakfast', '8:00', 'a.m.'], ['goes to school', '8:30', 'a.m.'], ['eats dinner', '6:00', 'p.m.'], ['goes to bed', '8:00', 'p.m.'], ['plays outside after school', '4:00', 'p.m.'], ['wakes up', '7:00', 'a.m.'], ['brushes teeth before bed', '8:30', 'p.m.']], e = pick(ev), n = pick(NAMES);
+    return Q(`${n} ${e[0]} at ${e[1]}. Is that a.m. or p.m.?`, '', e[2], ['a.m.', 'p.m.'], `a.m. is from midnight to noon. p.m. is from noon to midnight.`);
+  };
+  const gCoins = () => {
+    let q, d, n, p, tot;
+    do { q = ri(0, 2); d = ri(0, 3); n = ri(0, 2); p = ri(0, 4); } while (q + d + n + p < 2);
+    const list = [...Array(q).fill('Q'), ...Array(d).fill('D'), ...Array(n).fill('N'), ...Array(p).fill('P')];
+    let run = 0; const steps = list.map(k => (run += parseInt(COIN[k].l, 10)));
+    return Q('How many cents in all? {_}¢', coins(list), run, null, `Count on: ${steps.map(x => x + '¢').join(', ')}.`);
+  };
+  const gRuler = () => { const len = ri(2, 9), u = pick(['in', 'cm']); return Q(`How long is the crayon? {_} ${u === 'in' ? 'inches' : 'centimeters'}`, ruler(len, u), len, null, `The crayon starts at 0 and ends at ${len}.`); };
+  const gUnits = () => { const n = ri(2, 9), em = pick(['📎', '🧱', '🍪']); return Q(`How many ${em} long is the pencil? {_}`, unitBar(n, em), n, null, `Count the ${em} under the pencil: ${n}.`); };
+  const gTally = () => { const n = ri(2, 20); return Q('How many tally marks? {_}', tally(n), n, null, `Count by fives: each group is 5. Then count the extras.`); };
+  const gGraph = kind => () => {
+    const sets = [[['🍎', 'Apples'], ['🍌', 'Bananas'], ['🍇', 'Grapes'], ['🍊', 'Oranges']], [['🐶', 'Dogs'], ['🐱', 'Cats'], ['🐰', 'Rabbits'], ['🐟', 'Fish']], [['⚽', 'Soccer'], ['🏒', 'Hockey'], ['⚾', 'Baseball'], ['🎾', 'Tennis']]];
+    const base = pick(sets), k = kind === 'pic' ? 3 : 4, vals = shuf([2, 3, 4, 5, 6, 7, 8, 9]).slice(0, k);
+    const cats = base.slice(0, k).map((b, i) => ({ em: b[0], label: kind === 'pic' ? b[1] : b[1], n: vals[i] }));
+    const v = kind === 'pic' ? pictureGraph(cats) : barGraph(cats), t = ri(0, 2);
+    if (t === 0) { const c = pick(cats); return Q(`How many ${c.label.toLowerCase()}?`, v, c.n, nChoices(c.n, { min: 0, max: 10, spread: 2 }), `Read the ${kind === 'pic' ? 'pictures' : 'bar'} for ${c.label}: ${c.n}.`); }
+    if (t === 1) { const mx = Math.max(...vals), c = cats.find(x => x.n === mx); return Q('Which has the <b>most</b>?', v, c.label, cats.map(x => x.label), `${c.label} has the most (${c.n}).`); }
+    const [c1, c2] = shuf(cats).slice(0, 2), hi = c1.n > c2.n ? c1 : c2, lo = hi === c1 ? c2 : c1;
+    return Q(`How many more ${hi.label.toLowerCase()} than ${lo.label.toLowerCase()}? {_}`, v, hi.n - lo.n, null, `${hi.n} ${MINUS} ${lo.n} = ${hi.n - lo.n}.`);
+  };
+  const FR = { 2: ['one half'], 3: ['one third', 'two thirds'], 4: ['one fourth', 'three fourths'] };
+  const gFracName = set => () => {
+    const p = pick(set);
+    if (rnd() < .3) return Q('How many equal parts does the shape have? {_}', fraction(p, 0, pick(['circle', 'rect'])), p, null, `Count the equal parts: ${p}.`);
+    const s = p === 2 ? 1 : pick([1, p - 1]), name = s === 1 ? FR[p][0] : FR[p][1];
+    const pool = []; set.forEach(x => FR[x].forEach(n => pool.push(n))); pool.push('one whole');
+    return Q('What part of the shape is shaded?', fraction(p, s, pick(['circle', 'rect'])), name, wChoices(name, pool), `${p} equal parts. ${s} ${s === 1 ? 'is' : 'are'} shaded: ${name}.`);
+  };
+  const gEvenOdd = max => () => {
+    const n = ri(2, max), em = pick(EM), ans = n % 2 ? 'odd' : 'even';
+    return Q(`Is ${n} even or odd?`, n <= 20 ? objs(em, n, 2) : '', ans, ['even', 'odd'], `Make pairs. ${ans === 'even' ? 'Nothing is left over, so it is even.' : 'One is left over, so it is odd.'}`);
+  };
+  const gArray = () => {
+    const r = ri(2, 5), c = ri(2, 5);
+    return Q(`${Array(r).fill(c).join(' + ')} = {_}`, array(r, c), r * c, null, `${r} rows of ${c}: ${Array(r).fill(c).join(' + ')} = ${r * c}.`);
+  };
+  const gPV3 = () => {
+    const h = ri(1, 9), t = ri(0, 9), o = ri(0, 9), n = h * 100 + t * 10 + o, k = ri(0, 3);
+    if (k === 0) { const hh = ri(1, 5); const m = hh * 100 + t * 10 + o; return Q('What number do the blocks show?', baseTen(hh, t, o), m, nChoices(m, { min: 100, max: 999, spread: 3, unit: pick([1, 10, 100]) }), `${hh} hundreds, ${t} tens, ${o} ones = ${m}.`); }
+    if (k === 1) return Q(`${h * 100} + ${t * 10} + ${o} = {_}`, '', n, null, `Put the hundreds, tens and ones together: ${n}.`);
+    if (k === 2) { const place = pick(['hundreds', 'tens', 'ones']), d = place === 'hundreds' ? h : place === 'tens' ? t : o; return Q(`What digit is in the ${place} place of ${n}?`, '', d, nChoices(d, { min: 0, max: 9, spread: 3 }), `In ${n}: ${h} hundreds, ${t} tens, ${o} ones.`); }
+    return Q(`${h} hundreds ${t} tens ${o} ones = {_}`, '', n, null, `${h * 100} + ${t * 10} + ${o} = ${n}.`);
+  };
+  const gAdd2d = regroup => () => {
+    let a, b, g = 0;
+    do { a = ri(11, 88); b = ri(11, 88); g++; } while (g < 500 && (a + b > 99 || ((a % 10) + (b % 10) >= 10) !== regroup));
+    return Q(`${a} + ${b} = {_}`, '', a + b, null, `Add tens: ${Math.floor(a / 10) * 10} + ${Math.floor(b / 10) * 10} = ${(Math.floor(a / 10) + Math.floor(b / 10)) * 10}. Add ones: ${a % 10} + ${b % 10} = ${a % 10 + b % 10}. Total ${a + b}.`);
+  };
+  const gSub2d = regroup => () => {
+    let a, b, g = 0;
+    do { a = ri(21, 99); b = ri(11, a - 1); g++; } while (g < 500 && ((a % 10) < (b % 10)) !== regroup);
+    return Q(`${a} ${MINUS} ${b} = {_}`, '', a - b, null, regroup ? `Not enough ones, so trade 1 ten for 10 ones. ${a} ${MINUS} ${b} = ${a - b}.` : `Subtract tens and ones: ${a} ${MINUS} ${b} = ${a - b}.`);
+  };
+  const gAdd3 = () => {
+    const m = ri(0, 2); let a, b;
+    if (m === 0) { a = ri(1, 8) * 100; b = ri(1, 9 - a / 100) * 100; }
+    else if (m === 1) { a = ri(1, 80) * 10; b = ri(1, Math.min(90, Math.floor((999 - a) / 10))) * 10; }
+    else { a = ri(101, 899); b = ri(11, Math.min(99, 999 - a)); }
+    return Q(`${a} + ${b} = {_}`, '', a + b, null, `Add by place value: ${a} + ${b} = ${a + b}.`);
+  };
+  const gSub3 = () => {
+    const m = ri(0, 2); let a, b;
+    if (m === 0) { a = ri(2, 9) * 100; b = ri(1, a / 100 - 1) * 100; }
+    else if (m === 1) { a = ri(20, 99) * 10; b = ri(1, a / 10 - 1) * 10; }
+    else { a = ri(150, 999); b = ri(11, 99); }
+    return Q(`${a} ${MINUS} ${b} = {_}`, '', a - b, null, `Subtract by place value: ${a} ${MINUS} ${b} = ${a - b}.`);
+  };
+  const gShapes2 = () => {
+    const s = pick(['triangle', 'quadrilateral', 'pentagon', 'hexagon']), draw = s === 'quadrilateral' ? pick(['square', 'rectangle', 'rhombus', 'trapezoid']) : s;
+    const n = { triangle: 3, quadrilateral: 4, pentagon: 5, hexagon: 6 }[s];
+    if (rnd() < .5) return Q('How many vertices (corners) does this shape have? {_}', shape(draw), n, null, `A shape with ${n} sides has ${n} vertices.`);
+    return Q('What is the name of this shape?', shape(draw), s, ['triangle', 'quadrilateral', 'pentagon', 'hexagon'], `A shape with ${n} sides is a ${s}.`);
+  };
+
+  /* ---------- topic map ----------
+     Grade 1 and Grade 2 follow the Topic titles/order of enVisionMath Common Core (Pearson, 2012),
+     as listed in the Internet Archive catalog records. Kindergarten follows the 14-topic list used by the
+     enVisionmath Common Core K edition (2.0 titles); the 2012 K record was not available to verify. */
+  const T = [];
+  const add = (g, id, name, icon, std, learn, demo, gens) => T.push({ g, id, name, icon, std, learn, demo, gens });
+  const S2 = ['circle', 'square', 'triangle', 'rectangle', 'hexagon'];
+
+  /* Kindergarten */
+  add('K', 'k1', 'Numbers 0 to 5', '🖐️', 'K.CC.A.3, K.CC.B.4–5', ['Count each object one time. The last number you say tells how many.', 'Zero means none.'], () => objs('🍎', 3) + '<div class="big">3</div>', [gCount(0, 5), gFrame(0, 5), gNeighbor(0, 5)]);
+  add('K', 'k2', 'Compare Numbers 0 to 5', '⚖️', 'K.CC.C.6–7', ['Match one-to-one to see which group has more or fewer.', 'The bigger number is greater.'], () => `<div class="two"><div class="grp"><b>A</b>${objs('⭐', 5)}</div><div class="grp"><b>B</b>${objs('⭐', 3)}</div></div><p>A has <b>more</b>. B has <b>fewer</b>.</p>`, [gMoreFewer(0, 5), gGreater(5)]);
+  add('K', 'k3', 'Numbers 6 to 10', '🔟', 'K.CC.B.4–5', ['Fill a ten frame to count to 10.', '7 is 5 and 2 more.'], () => tenFrame(7) + '<div class="big">7</div>', [gCount(6, 10), gFrame(6, 10), gNeighbor(5, 10)]);
+  add('K', 'k4', 'Compare Numbers 0 to 10', '🔍', 'K.CC.C.6–7', ['Compare two groups by matching or counting.', 'The number that comes later when you count is greater.'], () => `<div class="two"><div class="grp"><b>A</b>${objs('🍎', 8)}</div><div class="grp"><b>B</b>${objs('🍎', 6)}</div></div><p>8 is greater than 6.</p>`, [gMoreFewer(0, 10), gGreater(10)]);
+  add('K', 'k5', 'Classify and Count Data', '🧺', 'K.MD.B.3', ['Sort objects into groups that are alike.', 'Count how many are in each group.'], () => '<div class="objs mix"><span class="o">🍎</span><span class="o">⭐</span><span class="o">🍎</span><span class="o">⭐</span><span class="o">🍎</span></div><p>3 🍎 and 2 ⭐</p>', [gSort, gSortMost]);
+  add('K', 'k6', 'Understand Addition', '➕', 'K.OA.A.1–2', ['Adding means putting groups together.', '2 and 3 more make 5.'], () => `<div class="eqv">${objs('🐥', 2)}<span class="op">+</span>${objs('🐥', 3)}</div><div class="big">2 + 3 = 5</div>`, [gAddPic(5, true), gAddPic(10, true)]);
+  add('K', 'k7', 'Understand Subtraction', '➖', 'K.OA.A.1–2', ['Subtracting means taking away.', 'Start with 5. Take away 2. 3 are left.'], () => objs('🍪', 5, 5, 2) + `<div class="big">5 ${MINUS} 2 = 3</div>`, [gSubPic(5, true), gSubPic(10, true)]);
+  add('K', 'k8', 'More Addition and Subtraction', '🤝', 'K.OA.A.3–5', ['Numbers can be broken into parts.', '10 can be 6 and 4. Use a ten frame to see it.'], () => tenFrame(6) + '<div class="big">6 + 4 = 10</div>', [gPartner10(true), gDecompose, gAddPic(10, true), gSubPic(10, true)]);
+  add('K', 'k9', 'Count Numbers to 20', '🔢', 'K.CC.A.1, K.CC.B.5', ['After 10 keep counting: 11, 12, 13 …', 'Count on from any number.'], () => objs('🍎', 14, 5) + '<div class="big">14</div>', [gCount(11, 20), gNeighbor(10, 20), gSkip([1], 20, true)]);
+  add('K', 'k10', 'Compose and Decompose Numbers 11 to 19', '🧩', 'K.NBT.A.1', ['A teen number is 10 and some more.', '10 and 4 is 14.'], () => `<div class="two">${tenFrame(10)}${tenFrame(4)}</div><div class="big">10 + 4 = 14</div>`, [gTeen, gTeenDecomp, gCount(11, 19)]);
+  add('K', 'k11', 'Count Numbers to 100', '💯', 'K.CC.A.1–2', ['Count by ones, then count by tens: 10, 20, 30…', 'Count on from any number.'], () => '<div class="seq big">10, 20, 30, 40, 50 …</div>', [gSkip([10], 100, true), gSkip([1], 100, true), gNeighbor(10, 99)]);
+  add('K', 'k12', 'Identify and Describe Shapes', '🔷', 'K.G.A.1–3', ['Flat shapes: circle, square, triangle, rectangle, hexagon.', 'Solid shapes: cube, sphere, cone, cylinder.'], () => shape('triangle') + shape('cube') + '<p>A triangle has 3 sides.</p>', [gName2D(S2), gName3D, gName2D(S2)]);
+  add('K', 'k13', 'Analyze, Compare, and Create Shapes', '🧱', 'K.G.B.4–6', ['Shapes have sides and corners. Count them to tell shapes apart.', 'You can put shapes together to make new shapes.'], () => shape('square') + shape('hexagon') + '<p>A square has 4 sides. A hexagon has 6.</p>', [gSides(['triangle', 'square', 'rectangle', 'hexagon']), gName2D(S2), gName3D]);
+  add('K', 'k14', 'Describe and Compare Measurable Attributes', '📏', 'K.MD.A.1–2', ['Line things up at one end to see which is longer.', 'Compare height and weight: taller, shorter, heavier, lighter.'], () => bars2(9, 5) + '<p>A is longer than B.</p>', [gLonger, gAttr]);
+
+  /* Grade 1 — enVisionMath Common Core (2012), Topics 1–16 */
+  add('1', 'g1_1', 'Understanding Addition', '➕', '1.OA.A.1, 1.OA.C.6', ['Add to join two parts into a whole.', 'Use pictures or count on: 4 + 3 → 5, 6, 7.'], () => `<div class="eqv">${objs('🌸', 4)}<span class="op">+</span>${objs('🌸', 3)}</div><div class="big">4 + 3 = 7</div>`, [gAddPic(10, false), gAddEq(1, 10), gWord(2, 10, ['add'])]);
+  add('1', 'g1_2', 'Understanding Subtraction', '➖', '1.OA.A.1, 1.OA.C.6', ['Subtract to take apart or compare.', 'Count back, or think “what plus ___ makes the total?”'], () => objs('🍓', 8, 5, 3) + `<div class="big">8 ${MINUS} 3 = 5</div>`, [gSubPic(10, false), gSubEq(1, 10), gWord(2, 10, ['sub', 'cmp'])]);
+  add('1', 'g1_3', 'Five and Ten Relationships', '🖐️', '1.OA.C.6', ['Use five and ten frames to see number partners.', '3 and 2 make 5. 6 and 4 make 10.'], () => tenFrame(6) + '<div class="big">6 + 4 = 10</div>', [gPartner5, gPartner10(false), gFrame(0, 10), gDecompose]);
+  add('1', 'g1_4', 'Addition and Subtraction', '👨‍👩‍👧', '1.OA.A.1, 1.OA.B.3–4', ['Addition and subtraction are partners.', '5 + 3 = 8, so 8 − 3 = 5.'], () => '<div class="big">5 + 3 = 8<br>8 ' + MINUS + ' 3 = 5</div>', [gFactFamily(10), gWord(2, 10, ['add', 'sub', 'cmp']), gMissing(10)]);
+  add('1', 'g1_5', 'Addition Facts to 20', '🧮', '1.OA.C.6', ['Doubles: 6 + 6 = 12. Near doubles: 6 + 7 is one more.', 'Make a ten: 9 + 4 → 9 + 1 = 10, then 10 + 3 = 13.'], () => '<div class="big">8 + 5 → 8 + 2 = 10<br>10 + 3 = 13</div>', [gDoubles, gMake10, gAddEq(2, 20), gWord(3, 20, ['add'])]);
+  add('1', 'g1_6', 'Subtraction Facts to 20', '🔻', '1.OA.C.6, 1.OA.D.7–8', ['Think addition: for 13 − 6, think 6 + ? = 13.', 'The equal sign (=) means both sides are the same amount.'], () => '<div class="big">13 ' + MINUS + ' 6 = 7<br>because 6 + 7 = 13</div>', [gSubEq(2, 20), gThinkAdd, gFactFamily(20), gWord(3, 20, ['sub', 'cmp'])]);
+  add('1', 'g1_7', 'Counting and Number Patterns to 120', '🔢', '1.NBT.A.1', ['Count forward to 120 from any number.', 'Count by 2s, 5s and 10s. 10 more is the next row down on a hundred chart.'], () => '<div class="seq big">5, 10, 15, 20, 25 …</div>', [gSkip([1], 120, true), gSkip([2, 5, 10], 100, true), gNeighbor(90, 119), gMoreLess(10, 100, [1, 10])]);
+  add('1', 'g1_8', 'Tens and Ones', '🧱', '1.NBT.B.2', ['A ten is a group of 10 ones.', '3 tens and 4 ones is 34.'], () => baseTen(0, 3, 4) + '<div class="big">34</div>', [gTensOnes]);
+  add('1', 'g1_9', 'Comparing and Ordering Numbers to 100', '🐊', '1.NBT.B.3', ['Compare the tens first. If tens match, compare the ones.', 'The symbols < and > open toward the bigger number.'], () => '<div class="big">47 &lt; 52</div><p>4 tens is less than 5 tens.</p>', [gCompareNum(10, 99), gOrder3(10, 99), gCompareNum(10, 99)]);
+  add('1', 'g1_10', 'Adding with Tens and Ones', '🔟', '1.NBT.C.4–5', ['Add tens to tens and ones to ones.', '10 more changes only the tens digit.'], () => '<div class="big">30 + 20 = 50<br>34 + 10 = 44</div>', [gAddTens1, gMoreLess(10, 80, [10], 'more'), gAddTens1]);
+  add('1', 'g1_11', 'Subtracting with Tens and Ones', '🔻', '1.NBT.C.5–6', ['Subtract tens like ones: 5 tens − 2 tens = 3 tens.', '10 less changes only the tens digit.'], () => '<div class="big">50 ' + MINUS + ' 20 = 30<br>56 ' + MINUS + ' 20 = 36</div>', [gSubTens, gMoreLess(20, 90, [10], 'less'), gSubTens]);
+  add('1', 'g1_12', 'Length', '📐', '1.MD.A.1–2', ['Line up units end to end with no gaps.', 'Count how many units long an object is.'], () => unitBar(5, '📎') + '<p>5 paper clips long</p>', [gUnits, gLonger]);
+  add('1', 'g1_13', 'Time', '🕒', '1.MD.B.3', ['The short hand shows the hour. The long hand shows the minutes.', 'Long hand on 12 = o’clock. On 6 = half past.'], () => clock(3, 0) + clock(3, 30), [gClock('hour'), gClock('half')]);
+  add('1', 'g1_14', 'Using Data to Answer Questions', '📊', '1.MD.C.4', ['Tally marks count by fives.', 'Read a picture graph or bar graph to answer questions.'], () => tally(7) + '<p>7</p>', [gTally, gGraph('pic'), gGraph('bar')]);
+  add('1', 'g1_15', 'Geometry', '🔷', '1.G.A.1–2', ['Shapes have sides (straight edges) and corners.', 'Flat shapes: circle, square, rectangle, triangle, hexagon. Solid shapes: cube, cone, cylinder, sphere.'], () => shape('hexagon') + shape('cylinder') + '<p>A hexagon has 6 sides.</p>', [gName2D(S2.concat(['trapezoid'])), gName3D, gSides(['triangle', 'square', 'rectangle', 'hexagon', 'trapezoid'])]);
+  add('1', 'g1_16', 'Fractions of Shapes', '🍕', '1.G.A.3', ['Halves are 2 equal parts. Fourths are 4 equal parts.', 'Equal parts are the same size.'], () => fraction(2, 1, 'circle') + fraction(4, 1, 'circle') + '<p>one half &nbsp; one fourth</p>', [gFracName([2, 4]), gFracName([2]), gFracName([4])]);
+
+  /* Grade 2 — enVisionMath Common Core (2012), Topics 1–16 */
+  add('2', 'g2_1', 'Understanding Addition and Subtraction', '🔄', '2.OA.A.1, 2.OA.B.2', ['Read the story. Ask: am I joining, taking away, or comparing?', 'Addition and subtraction are partners: 7 + 8 = 15, so 15 − 8 = 7.'], () => '<div class="big">Mia has 24. Leo has 15.<br>24 ' + MINUS + ' 15 = 9</div>', [gWord(3, 20, ['add', 'sub', 'cmp']), gMissing(20), gFactFamily(20)]);
+  add('2', 'g2_2', 'Addition Strategies', '⚡', '2.OA.B.2', ['Doubles: 7 + 7 = 14. Near doubles: 7 + 8 is one more.', 'Make a ten: 8 + 5 → 8 + 2 = 10, then 10 + 3 = 13.'], () => '<div class="big">8 + 5 → 8 + 2 = 10<br>10 + 3 = 13</div>', [gDoubles, gMake10, gAddEq(2, 20)]);
+  add('2', 'g2_3', 'Subtraction Strategies', '🧠', '2.OA.B.2', ['Think addition: for 15 − 8, think 8 + ? = 15.', 'Count up or back to find the difference.'], () => '<div class="big">15 ' + MINUS + ' 8 = 7<br>because 8 + 7 = 15</div>', [gThinkAdd, gSubEq(2, 20), gFactFamily(20)]);
+  add('2', 'g2_4', 'Working with Equal Groups', '🔲', '2.OA.C.3–4', ['Even numbers make pairs with none left over.', 'An array has equal rows. Add each row: 3 + 3 + 3 = 9.'], () => array(3, 3) + '<div class="big">3 + 3 + 3 = 9</div>', [gEvenOdd(20), gArray, gEvenOdd(98)]);
+  add('2', 'g2_5', 'Place Value to 100', '🧱', '2.NBT.A.1–2', ['10 ones make 1 ten.', 'Count by 5s and 10s to 100.'], () => baseTen(0, 4, 7) + '<div class="big">47</div>', [gTensOnes, gSkip([5, 10], 100, true), gMoreLess(10, 89, [10])]);
+  add('2', 'g2_6', 'Mental Addition', '💭', '2.NBT.B.5, 2.NBT.B.8', ['Add tens in your head: 30 + 20 = 50.', '10 more changes only the tens digit.'], () => '<div class="big">34 + 10 = 44<br>34 + 20 = 54</div>', [gAddTens1, gMoreLess(10, 89, [10], 'more'), gAddEq(10, 60)]);
+  add('2', 'g2_7', 'Mental Subtraction', '💭', '2.NBT.B.5, 2.NBT.B.8', ['Subtract tens in your head: 70 − 30 = 40.', '10 less changes only the tens digit.'], () => '<div class="big">56 ' + MINUS + ' 10 = 46<br>56 ' + MINUS + ' 20 = 36</div>', [gSubTens, gMoreLess(20, 99, [10], 'less'), gSubEq(10, 60)]);
+  add('2', 'g2_8', 'Adding Two-Digit Numbers', '➕', '2.NBT.B.5', ['Add tens, add ones. If ones make 10 or more, regroup.', '38 + 27: 8 + 7 = 15 → 1 ten and 5 ones.'], () => '<div class="big">38 + 27 = 65</div>', [gAdd2d(false), gAdd2d(true), gAdd2d(true)]);
+  add('2', 'g2_9', 'Subtracting Two-Digit Numbers', '➖', '2.NBT.B.5', ['Subtract tens, subtract ones.', 'Not enough ones? Trade 1 ten for 10 ones.'], () => '<div class="big">62 ' + MINUS + ' 28 = 34</div>', [gSub2d(false), gSub2d(true), gSub2d(true)]);
+  add('2', 'g2_10', 'Place Value to 1,000', '🏗️', '2.NBT.A.1–4, 2.NBT.B.8', ['100 ones = 1 hundred. 10 tens = 1 hundred.', '3 hundreds, 4 tens, 2 ones is 342. Compare hundreds first.'], () => baseTen(3, 4, 2) + '<div class="big">342</div>', [gPV3, gCompareNum(100, 999), gOrder3(), gSkip([5, 10, 100], 1000, true), gMoreLess(100, 800, [10, 100])]);
+  add('2', 'g2_11', 'Three-Digit Addition and Subtraction', '🏔️', '2.NBT.B.7, 2.NBT.B.9', ['Add and subtract by place value: hundreds with hundreds, tens with tens.', 'Use mental math and drawings.'], () => '<div class="big">300 + 400 = 700</div>', [gAdd3, gSub3]);
+  add('2', 'g2_12', 'Geometry', '🔺', '2.G.A.1–3', ['A quadrilateral has 4 sides. A pentagon has 5. A hexagon has 6.', 'Halves, thirds and fourths are equal shares.'], () => fraction(3, 1, 'circle') + shape('pentagon'), [gShapes2, gSides(['triangle', 'square', 'pentagon', 'hexagon']), gFracName([2, 3, 4])]);
+  add('2', 'g2_13', 'Counting Money', '🪙', '2.MD.C.8', ['Penny 1¢, nickel 5¢, dime 10¢, quarter 25¢.', 'Count the biggest coins first.'], () => coins(['Q', 'D', 'N', 'P']) + '<p>25, 35, 40, 41 → 41¢</p>', [gCoins]);
+  add('2', 'g2_14', 'Money', '💵', '2.MD.C.8', ['100 cents make 1 dollar.', 'Count by 5s, 10s and 25s to find the value of coins.'], () => coins(['D', 'D', 'D', 'N']) + '<p>10, 20, 30, 35 → 35¢</p>', [gMoney2, gCoins]);
+  add('2', 'g2_15', 'Measuring Length', '📏', '2.MD.A.1–4', ['Line the object up with 0. Read the number at its end.', 'Inches, feet, centimeters and meters are units of length.'], () => ruler(6, 'in') + '<p>6 inches</p>', [gRuler, gUnitPick, gMeasureDiff]);
+  add('2', 'g2_16', 'Time, Graphs, and Data', '⏰', '2.MD.C.7, 2.MD.D.10', ['Count by 5s around the clock for minutes. a.m. is morning; p.m. is afternoon and night.', 'Read each bar or picture row. To compare, subtract.'], () => clock(4, 25) + '<p>4:25</p>', [gClock('five'), gAmPm, gGraph('bar'), gGraph('pic')]);
+
+  const GRADES = [
+    { id: 'K', name: 'Kindergarten', short: 'K', color: '#ff6b6b', emoji: '🌱' },
+    { id: '1', name: 'Grade 1', short: '1', color: '#12b5a6', emoji: '🚀' },
+    { id: '2', name: 'Grade 2', short: '2', color: '#7c5cff', emoji: '🌟' }
+  ];
+
+  /* ---------- question set builders ---------- */
+  const sig = q => q.t + '|' + q.v;
+  /* Easy: drop one distractor from 4+ choices (the numerically closest one when choices are numbers). */
+  function easier(q) {
+    if (_lv !== 1 || !q.c || q.c.length < 4) return q;
+    const val = c => Number(String(c).replace(/,/g, '')), numeric = q.c.every(c => String(c).trim() !== '' && !isNaN(val(c)));
+    let drop;
+    if (numeric) { const a = val(q.a); drop = q.c.filter(c => c !== q.a).sort((x, y) => Math.abs(val(x) - a) - Math.abs(val(y) - a))[0]; }
+    else drop = pick(q.c.filter(c => c !== q.a));
+    q.c = q.c.filter(c => c !== drop);
+    return q;
+  }
+
+  /* level: 1 easy, 2 medium (default), 3 hard, 4 = ramp from easy to hard across the set */
+  function makeSet(topicIds, n, sd, level) {
+    seed(sd);
+    const ts = topicIds.map(id => T.find(t => t.id === id)).filter(Boolean);
+    const out = [], seen = new Set();
+    try {
+      for (let i = 0; out.length < n && i < n * 40; i++) {
+        _lv = level === 4 ? (out.length < n / 3 ? 1 : out.length < 2 * n / 3 ? 2 : 3) : (level || 2);
+        const t = ts[out.length % ts.length], gens = t.gens, gi = Math.floor(out.length / ts.length) % gens.length;
+        const q = easier((rnd() < .6 ? gens[gi] : pick(gens))());
+        const k = sig(q);
+        if (!seen.has(k) || i > n * 25) { seen.add(k); q.topic = t.id; q.lv = _lv; out.push(q); }
+      }
+    } finally { _lv = 2; }
+    return out;
+  }
+
+  /* helpers exported for curriculum35.js (Grades 3-5) */
+  const _h = { ri, pick, shuf, rnd, nChoices, wChoices, Q, S, MINUS, EM, NAMES, THINGS, objs, bars2, fraction, shape, clock, array, tenFrame, baseTen, coins, tally, barGraph, pictureGraph, ruler };
+  const _g = { gPV3, gAdd3, gSub3, gArray, gCompareNum, gOrder3, gClock, gShapes2, gGraph, gSides, gWord, gSkip, gMoreLess, gName2D, gFracName, gAddEq, gSubEq };
+  root.MP = { T, GRADES, makeSet, seed, rnd, ri, riU, pick, shuf, lv, MINUS, _h, _g };
+  if (typeof module !== 'undefined') module.exports = root.MP;
+})(typeof window !== 'undefined' ? window : globalThis);

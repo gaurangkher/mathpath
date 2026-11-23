@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MathPath – K–5 Math Practice</title>
+<meta name="description" content="Interactive K–5 math practice and printable worksheets aligned to enVision Mathematics topics.">
+<meta name="theme-color" content="#4f5bd5">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MathPath">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top noprint">
+  <a class="brand" href="#/" aria-label="MathPath home"><span class="logo">➕</span><span>MathPath</span></a>
+  <div class="spacer"></div>
+  <button class="chip" id="profileChip" data-act="profile" aria-label="Switch learner"></button>
+</header>
+<main id="app" aria-live="polite"></main>
+<div id="fx" aria-hidden="true"></div>
+<noscript><p style="padding:24px">MathPath needs JavaScript to run.</p></noscript>
+<script src="curriculum.js"></script>
+<script src="curriculum35.js"></script>
+<script src="contest.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

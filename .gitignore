@@ -1,0 +1,8 @@
+.DS_Store
+dist/
+node_modules/
+__pycache__/
+
+# Research books are copyrighted reference material: keep them on this machine only.
+research/*
+!research/standards-map/
