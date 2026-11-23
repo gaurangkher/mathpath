@@ -1,7 +1,7 @@
 /* MathPath app shell: routing, profiles, lessons, practice, worksheets, progress. */
 (function () {
   'use strict';
-  const { T, GRADES, makeSet, MINUS } = window.MP;
+  const { T, GRADES, makeSet, makeOne, MINUS } = window.MP;
   const app = document.getElementById('app');
   const KEY = 'mathpath:v1';
   const AVS = ['🦊', '🐼', '🐯', '🐸', '🦄', '🐙', '🚀', '🦖'];
@@ -35,6 +35,35 @@
   /* progress saved before levels existed counts as Medium */
   const lvStars = (id, l) => { const p = prog(id); return p.lvs ? (p.lvs[l] || 0) : (l === 2 ? p.best : 0); };
   const pips = id => `<span class="pips" aria-label="levels played">${[1, 2, 3].map(l => `<i class="pip l${l}${lvStars(id, l) ? ' on' : ''}" title="${LV[l].name}"></i>`).join('')}</span>`;
+
+  /* ---------- spaced review (MPA-10) ----------
+     A question missed in a practice round (not right on the first try) is logged per learner by topic + question type
+     (generator index) and comes back in a Review round. Each correct review moves it up the gap ladder; two correct
+     reviews in a row retire it, so the usual path is: miss → 1 day → 3 days → retired. A wrong review starts the
+     ladder again. Stored in the learner profile in localStorage, so it works offline and survives app updates. */
+  const GAPS = [1, 3, 7], RETIRE_AFTER = 2, REVIEW_N = 10;
+  const today = () => { const d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); };
+  const revKey = q => q.topic + '#' + q.gen;
+  const revs = () => (me().rev = me().rev || {});
+  const revAll = () => (me() && me().rev ? Object.values(me().rev).filter(r => topic(r.topic)) : []);
+  const revDue = () => revAll().filter(r => r.due <= today());
+  function logMiss(q) {
+    if (!(q.gen >= 0) || !topic(q.topic)) return;
+    const k = revKey(q), old = revs()[k];
+    revs()[k] = { topic: q.topic, gen: q.gen, lv: q.lv || 2, step: 0, ok: 0, due: today() + GAPS[0], misses: ((old && old.misses) || 0) + 1 };
+  }
+  /* returns true when the item retired */
+  function logReview(q, ok) {
+    const k = revKey(q), r = revs()[k]; if (!r) return false;
+    if (!ok) { r.ok = 0; r.step = 0; r.due = today() + GAPS[0]; return false; }
+    r.ok++;
+    if (r.ok >= RETIRE_AFTER) { delete revs()[k]; return true; }
+    r.step = Math.min(r.step + 1, GAPS.length - 1); r.due = today() + GAPS[r.step];
+    return false;
+  }
+  /* half credit shown as ½ */
+  const fmtScore = s => s % 1 ? `${Math.floor(s)}½` : String(s);
+  const lvTag = l => `${LV[l].ic} ${LV[l].name}`;
 
   /* ---------- helpers ---------- */
   function burst() {
@@ -75,11 +104,18 @@
     const earned = T.filter(t => prog(t.id).best > 0);
     const card = g => `<a class="gcard" style="background:${g.color}" href="#/g/${g.id}"><span class="big">${g.emoji}</span><h2>${g.name}</h2><div>${topicsOf(g.id).length} topics</div><div class="meter"><i style="width:${Math.round(100 * got(g.id) / total(g.id))}%"></i></div><small>★ ${got(g.id)} / ${total(g.id)}</small></a>`;
     app.innerHTML = `<div class="hello"><div class="avatar">${p.av}</div><div><h1>Hi, ${esc(p.name)}!</h1><div class="muted">Pick a grade and start learning.</div></div></div>
+      ${reviewCard()}
       <div class="grades">${GRADES.filter(g => !g.contest).map(card).join('')}</div>
       <h2 style="margin-top:26px">🏅 Contest Prep</h2><p class="muted" style="margin-top:0">Brain-teaser practice in the style of Math Kangaroo and MOEMS, with timed mock contests. Great once the grade topics feel comfortable.</p>
       <div class="grades">${GRADES.filter(g => g.contest).map(card).join('')}</div>
       <div class="row" style="margin:18px 0"><a class="btn warn" href="#/w">🖨️ Printable worksheets</a><a class="btn alt" href="#/grownups">👩‍🏫 Grown-ups</a></div>
       <h2>My stickers</h2>${earned.length ? `<div class="shelf">${earned.map(t => `<span title="${esc(t.name)}">${t.icon}</span>`).join('')}</div>` : '<p class="muted">Finish a practice round to earn your first sticker!</p>'}`;
+  }
+  function reviewCard() {
+    const due = revDue().length;
+    if (!due) return '';
+    const n = Math.min(due, REVIEW_N);
+    return `<div class="card row" style="margin-bottom:16px"><span style="font-size:2.2rem" aria-hidden="true">🔁</span><div><b>Review time!</b><div class="muted">${n} question${n > 1 ? 's' : ''} from earlier days to try again. Remembering makes it stick.</div></div><div class="spacer"></div><a class="btn go" href="#/r">▶ Start review</a></div>`;
   }
   function viewGrade(gid) {
     const g = gradeOf(gid); if (!g) return go('/');
@@ -108,20 +144,54 @@
     const t = topic(id); if (!t) return go('/');
     l = LV[l] ? l : myLv();
     if (me().lv !== l) { me().lv = l; save(); }
-    Z = { t, l, max: LV[l].tries, qs: makeSet([id], 10, seedNow(), l), i: 0, score: 0, tries: 0, input: '', locked: false };
+    /* MPA-9 adaptive difficulty: one question pool per level; the chosen level is only the starting point.
+       2 first-try answers in a row step up one level, 2 misses in a row step down one level. */
+    const sd = seedNow(), pools = { 1: makeSet([id], 10, sd, 1), 2: makeSet([id], 10, sd + 1, 2), 3: makeSet([id], 10, sd + 2, 3) };
+    Z = { t, l, cur: l, up: 0, down: 0, pools, used: new Set(), n: 10, qs: [], res: [], i: 0, score: 0, tries: 0, max: LV[l].tries, input: '', locked: false };
+    Z.qs.push(drawQ());
     renderQ();
   }
+  /* next question from the current level's pool, skipping anything already shown this round */
+  function drawQ() {
+    const pool = Z.pools[Z.cur], sig = q => q.t + '|' + q.v;
+    const q = pool.find(x => !Z.used.has(sig(x))) || pool[Z.qs.length % pool.length];
+    Z.used.add(sig(q));
+    return q;
+  }
+  function startReview() {
+    const due = revDue().sort((a, b) => a.due - b.due).slice(0, REVIEW_N);
+    if (!due.length) return go('/');
+    for (let i = due.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [due[i], due[j]] = [due[j], due[i]]; }
+    /* spread topics out so the same topic is not shown twice in a row when avoidable */
+    for (let i = 1; i < due.length; i++) if (due[i].topic === due[i - 1].topic) { const j = due.findIndex((r, k) => k > i && r.topic !== due[i - 1].topic); if (j > 0) [due[i], due[j]] = [due[j], due[i]]; }
+    const sd = seedNow(), qs = due.map((r, k) => makeOne(r.topic, r.gen, sd + k, r.lv)).filter(Boolean);
+    if (!qs.length) return go('/');
+    Z = { review: true, t: topic(qs[0].topic), l: qs[0].lv, n: qs.length, qs, res: [], retired: 0, i: 0, score: 0, tries: 0, max: LV[qs[0].lv].tries, input: '', locked: false };
+    renderQ();
+  }
+  /* called once per question when it locks (right, or out of tries) */
+  function settle(first) {
+    const q = Z.qs[Z.i];
+    Z.res[Z.i] = first;
+    if (Z.review) { if (logReview(q, first)) Z.retired++; save(); return; }
+    if (first) Z.score += q.lv < Z.l ? .5 : 1; /* easier-than-chosen questions count half so adaptivity cannot inflate stars */
+    else { logMiss(q); save(); }
+    if (first) { Z.up++; Z.down = 0; if (Z.up >= 2 && Z.cur < 3) { Z.cur++; Z.up = 0; } }
+    else { Z.down++; Z.up = 0; if (Z.down >= 2 && Z.cur > 1) { Z.cur--; Z.down = 0; } }
+  }
   function renderQ() {
-    const q = Z.qs[Z.i], g = gradeOf(Z.t.g), hasTok = q.t.includes('{_}');
+    const q = Z.qs[Z.i], ql = LV[q.lv] ? q.lv : Z.l;
+    if (Z.review) Z.t = topic(q.topic);
+    const g = gradeOf(Z.t.g), hasTok = q.t.includes('{_}');
     const blank = q.c ? '<span class="blank">?</span>' : '<span class="blank" id="blank">&nbsp;&nbsp;</span>';
     const ans = q.c
       ? `<div class="choices${q.c.some(c => String(c).length > 6) ? ' long' : ''}">${q.c.map(c => `<button class="choice" data-act="ch" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>`
       : `${hasTok ? '' : `<div class="ansbox" id="blank"></div>${q.u ? ' ' + q.u : ''}`}
          <div class="pad${q.k === 'dec' ? ' dec' : ''}">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-act="k" data-v="${n}">${n}</button>`).join('')}${q.k === 'dec' ? '<button data-act="k" data-v="." aria-label="Decimal point">.</button>' : '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>'}<button data-act="k" data-v="0">0</button>${q.k === 'dec' ? '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>' : ''}<button class="enter${q.k === 'dec' ? ' wide' : ''}" data-act="k" data-v="enter" aria-label="Check">✔</button></div>`;
-    app.innerHTML = `<a class="crumb" href="#/t/${Z.t.id}">✕ Quit</a>
-      <div class="qtop"><div class="bar"><i style="width:${Z.i * 10}%;background:${g.color}"></i></div><b>${Z.i + 1}/10</b><span class="lvb l${Z.l}">${LV[Z.l].ic} ${LV[Z.l].name}</span>${Z.l === 1 ? '<button class="speak" data-act="hint" aria-label="Hint">💡</button>' : ''}<button class="speak" data-act="speak" aria-label="Read aloud">🔊</button></div>
-      <div class="card qcard"><div class="qprompt">${q.t.replace('{_}', blank)}</div><div class="qvis">${q.v}</div>${ans}<div id="hintbox"></div><div id="fb"></div></div>`;
-    Z.tries = 0; Z.locked = false; Z.input = '';
+    app.innerHTML = `<a class="crumb" href="${Z.review ? '#/' : '#/t/' + Z.t.id}">✕ Quit</a>
+      <div class="qtop"><div class="bar"><i style="width:${Math.round(Z.i * 100 / Z.n)}%;background:${g.color}"></i></div><b>${Z.i + 1}/${Z.n}</b><span class="lvb l${ql}">${Z.review ? '🔁 ' : ''}${LV[ql].ic} ${LV[ql].name}</span>${ql === 1 ? '<button class="speak" data-act="hint" aria-label="Hint">💡</button>' : ''}<button class="speak" data-act="speak" aria-label="Read aloud">🔊</button></div>
+      ${Z.review ? `<div class="muted" style="margin:-4px 0 8px">Review · ${Z.t.icon} ${esc(Z.t.name)}</div>` : ''}<div class="card qcard"><div class="qprompt">${q.t.replace('{_}', blank)}</div><div class="qvis">${q.v}</div>${ans}<div id="hintbox"></div><div id="fb"></div></div>`;
+    Z.tries = 0; Z.locked = false; Z.input = ''; Z.max = LV[ql].tries;
     if (store.read) speak(q.say || q.t);
     window.scrollTo(0, 0);
   }
@@ -129,42 +199,58 @@
   function submit(val) {
     if (!Z || Z.locked) return;
     const q = Z.qs[Z.i], fb = document.getElementById('fb'), ok = q.c ? String(val) === q.a : (val !== '' && Number(val) === Number(q.a));
-    const next = `<div style="margin-top:12px;text-align:center"><button class="btn go" data-act="next" id="nextBtn">${Z.i === 9 ? 'See my stars ⭐' : 'Next →'}</button></div>`;
+    const last = Z.i === Z.n - 1, next = `<div style="margin-top:12px;text-align:center"><button class="btn go" data-act="next" id="nextBtn">${last ? (Z.review ? 'Finish review ✅' : 'See my stars ⭐') : 'Next →'}</button></div>`;
     if (ok) {
-      Z.locked = true; if (Z.tries === 0) { Z.score++; burst(); }
+      Z.locked = true; settle(Z.tries === 0); if (Z.tries === 0) burst();
       document.querySelectorAll('.choice').forEach(b => { if (b.dataset.v === String(val)) b.classList.add('right'); });
       fb.innerHTML = `<div class="fb ok">${Z.tries === 0 ? '🎉 Great job!' : '✅ You got it!'}${q.e ? `<p>${q.e}</p>` : ''}</div>` + next;
     } else {
       Z.tries++;
       document.querySelectorAll('.choice').forEach(b => { if (b.dataset.v === String(val)) { b.classList.add('wrong'); b.disabled = true; } });
       if (Z.tries >= Z.max || (q.c && q.c.length - Z.tries <= 1)) {
-        Z.locked = true;
+        Z.locked = true; settle(false);
         document.querySelectorAll('.choice').forEach(b => { if (b.dataset.v === q.a) b.classList.add('right'); });
         fb.innerHTML = `<div class="fb no">Not quite. The answer is <b>${esc(q.a)}</b>${q.u ? ' ' + q.u : ''}.${q.e ? `<p>${q.e}</p>` : ''}</div>` + next;
       } else {
         Z.input = ''; showBlank();
-        fb.innerHTML = `<div class="fb hint">Almost! ${Z.l === 1 ? '💡 Hint: ' + Z.t.learn[0] : 'Look again and try one more time. 💪'}</div>`;
+        fb.innerHTML = `<div class="fb hint">Almost! ${q.lv === 1 ? '💡 Hint: ' + Z.t.learn[0] : 'Look again and try one more time. 💪'}</div>`;
       }
     }
     const nb = document.getElementById('nextBtn'); if (nb) nb.focus({ preventScroll: true });
   }
   function nextQ() {
-    if (Z.i < 9) { Z.i++; renderQ(); } else finishQuiz();
+    if (Z.i < Z.n - 1) { Z.i++; if (!Z.review && Z.qs.length <= Z.i) Z.qs.push(drawQ()); renderQ(); }
+    else if (Z.review) finishReview();
+    else finishQuiz();
+  }
+  function finishReview() {
+    const ok = Z.res.filter(Boolean).length, left = revDue().length, later = revAll().length - left;
+    const msg = ok === Z.n ? 'You remembered them all! 🧠' : ok >= Z.n / 2 ? 'Great remembering! 🧠' : 'Good practice! These will come back to help you remember.';
+    app.innerHTML = `<div class="card result stack"><div style="font-size:3rem">🔁</div><h1>${msg}</h1>
+      <div class="stats"><div class="stat"><b>${ok}/${Z.n}</b>right on first try</div><div class="stat"><b>${Z.retired}</b>learned for good 🌟</div>${later ? `<div class="stat"><b>${later}</b>coming back another day</div>` : ''}</div>
+      <p class="muted" style="margin:0">Review rounds help you remember. They don’t change your stars.</p>
+      <div class="row" style="justify-content:center">${left ? `<a class="btn go" href="#/r" data-rerev="1">🔁 Review ${Math.min(left, REVIEW_N)} more</a>` : ''}<a class="btn" href="#/">🏠 Home</a></div></div>`;
+    if (ok) burst();
+    window.scrollTo(0, 0);
   }
   function finishQuiz() {
     const s = Z.score, stars = s >= 9 ? 3 : s >= 7 ? 2 : s >= 5 ? 1 : 0, p = me(), id = Z.t.id;
     const old = p.prog[id] || { best: 0, att: 0 };
     const lvs = Object.assign({}, old.lvs || (old.best ? { 2: old.best } : {}));
     lvs[Z.l] = Math.max(lvs[Z.l] || 0, stars);
-    p.prog[id] = { best: Math.max(old.best, stars), att: old.att + 1, last: s, lastL: Z.l, lvs, date: Date.now() };
+    const endL = Z.qs[Z.n - 1].lv, path = Z.qs.map(q => q.lv).filter((l, i, a) => i === 0 || l !== a[i - 1]);
+    p.prog[id] = { best: Math.max(old.best, stars), att: old.att + 1, last: s, lastL: Z.l, endL, lvs, date: Date.now() };
     save();
     const list = topicsOf(Z.t.g), nx = list[list.findIndex(t => t.id === id) + 1];
-    const up = stars === 3 && Z.l < 3 ? Z.l + 1 : 0, down = stars <= 1 && Z.l > 1 ? Z.l - 1 : 0;
+    /* suggest starting next time where the round ended, otherwise the usual star-based nudge */
+    const up = endL > Z.l ? endL : stars === 3 && Z.l < 3 ? Z.l + 1 : 0, down = endL < Z.l ? endL : stars <= 1 && Z.l > 1 ? Z.l - 1 : 0;
+    const half = Z.qs.some((q, i) => Z.res[i] && q.lv < Z.l);
     const msg = stars === 3 ? 'Amazing work! 🌟' : stars === 2 ? 'Great job! Keep going!' : stars === 1 ? 'Nice try! Practice makes it easier.' : 'Good effort! Read the lesson and try again.';
     app.innerHTML = `<div class="card result stack"><div style="font-size:3rem">${stars ? '🏆' : '💪'}</div><h1>${msg}</h1><div>${starsHtml(stars)}</div>
-      <div class="stats"><div class="stat"><b>${s}/10</b>correct on first try</div><div class="stat"><b>${lvs[Z.l]}★</b>best on ${LV[Z.l].name}</div></div>
+      <div class="stats"><div class="stat"><b>${fmtScore(s)}/10</b>points (right on first try)</div><div class="stat"><b>${lvTag(endL)}</b>level you ended on</div><div class="stat"><b>${lvs[Z.l]}★</b>best on ${LV[Z.l].name}</div></div>
+      <p class="muted" style="margin:0">Your path: ${path.map(lvTag).join(' → ')}${half ? `<br>Questions easier than ${LV[Z.l].name} count half a point.` : ''}</p>
       ${Z.l === 3 && stars === 3 ? '<p><b>💎 Hard master!</b></p>' : ''}
-      <div class="row" style="justify-content:center">${up ? `<a class="btn warn" href="#/q/${id}?l=${up}">Try ${LV[up].name} ${LV[up].ic}</a>` : ''}${down ? `<a class="btn warn" href="#/q/${id}?l=${down}">Try ${LV[down].name} ${LV[down].ic} first</a>` : ''}<a class="btn go" href="#/q/${id}?l=${Z.l}" data-redo="1">↻ Practice again</a>${nx ? `<a class="btn" href="#/t/${nx.id}">Next topic →</a>` : ''}<a class="btn alt" href="#/w?t=${id}">🖨️ Worksheet</a><a class="btn alt" href="#/g/${Z.t.g}">All topics</a></div></div>`;
+      <div class="row" style="justify-content:center">${up ? `<a class="btn warn" href="#/q/${id}?l=${up}">Try ${LV[up].name} ${LV[up].ic}</a>` : ''}${down ? `<a class="btn warn" href="#/q/${id}?l=${down}">Try ${LV[down].name} ${LV[down].ic} first</a>` : ''}<a class="btn go" href="#/q/${id}?l=${Z.l}" data-redo="1">↻ Practice again</a>${revDue().length ? '<a class="btn alt" href="#/r">🔁 Review</a>' : ''}${nx ? `<a class="btn" href="#/t/${nx.id}">Next topic →</a>` : ''}<a class="btn alt" href="#/w?t=${id}">🖨️ Worksheet</a><a class="btn alt" href="#/g/${Z.t.g}">All topics</a></div></div>`;
     if (stars) burst();
     window.scrollTo(0, 0);
   }
@@ -272,6 +358,7 @@
       <div class="card stack"><h3>Settings for ${me() ? esc(me().name) : 'this learner'}</h3>
         <label class="row"><input type="checkbox" id="readToggle" ${store.read ? 'checked' : ''} style="width:22px;height:22px"> Read questions aloud automatically</label>
         ${installEv ? '<button class="btn" data-act="install">⬇️ Install MathPath on this device</button>' : '<p class="muted" style="margin:0">To install: in Chrome/Edge use the install icon in the address bar; on iPhone/iPad tap Share → Add to Home Screen. After the first visit the app works offline.</p>'}
+        ${me() ? `<p class="muted" style="margin:0">🔁 Review list: ${revAll().length} question type${revAll().length === 1 ? '' : 's'} to revisit (${revDue().length} due today). Missed questions come back after 1 and 3 days and leave the list after two correct reviews in a row.</p>` : ''}
         <div class="row"><a class="btn warn" href="#/w">🖨️ Make a worksheet</a><button class="btn alt" data-act="who">Switch learner</button></div></div>
       <div class="card">${rows}<button class="btn alt sm" data-act="reset" style="margin-top:14px">Reset progress for this learner</button></div>
       <p class="muted" style="font-size:.85rem">Progress is stored only on this device. Grade 1, 2, 3 and 5 topic titles and order follow enVisionMath Common Core (Pearson, 2012–2015). Kindergarten and Grade 4 use the 14- and 16-topic Common Core lists from secondary sources and may differ slightly from your edition. Questions are original practice items, not copied from the books. MathPath is an independent project and is not affiliated with or endorsed by Pearson or Savvas Learning Company.</p></div>`;
@@ -289,6 +376,7 @@
     if (p[0] === 'g') return viewGrade(p[1]);
     if (p[0] === 't') return viewTopic(p[1]);
     if (p[0] === 'q') return startQuiz(p[1], +qp.get('l'));
+    if (p[0] === 'r') return startReview();
     if (p[0] === 'm') return startMock(p[1], qp.get('k'));
     if (p[0] === 'w') return viewWS(qp);
     if (p[0] === 'grownups') return viewGrown();
@@ -300,6 +388,8 @@
   document.addEventListener('click', e => {
     const redo = e.target.closest('[data-redo]');
     if (redo && location.hash === redo.getAttribute('href')) { e.preventDefault(); startQuiz(Z.t.id, Z.l); return; }
+    const rr = e.target.closest('[data-rerev]');
+    if (rr && location.hash === rr.getAttribute('href')) { e.preventDefault(); startReview(); return; }
     const rm = e.target.closest('[data-remock]');
     if (rm && location.hash === rm.getAttribute('href')) { e.preventDefault(); startMock(M.g.id, M.kind); return; }
     const el = e.target.closest('[data-act]'); if (!el) return;
@@ -339,7 +429,7 @@
     if (a === 'wsnew') { W.seed = seedNow(); return refreshSheets(); }
     if (a === 'print') { if (!W.ids.length) return; return window.print(); }
     if (a === 'install' && installEv) { installEv.prompt(); installEv = null; return; }
-    if (a === 'reset') { if (confirm('Reset all stars and stickers for ' + me().name + '?')) { me().prog = {}; save(); viewGrown(); } return; }
+    if (a === 'reset') { if (confirm('Reset all stars, stickers and review questions for ' + me().name + '?')) { me().prog = {}; me().rev = {}; save(); viewGrown(); } return; }
   });
   document.addEventListener('input', e => {
     if (e.target.id === 'mAns' && M) {
@@ -361,7 +451,7 @@
     refreshSheets();
   });
   document.addEventListener('keydown', e => {
-    if (!Z || !/^#\/q\//.test(location.hash) || Z.locked && e.key !== 'Enter') return;
+    if (!Z || !/^#\/(q\/|r\b)/.test(location.hash) || Z.locked && e.key !== 'Enter') return;
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
     const q = Z.qs[Z.i];
     if (Z.locked && e.key === 'Enter') { const nb = document.getElementById('nextBtn'); if (nb) { e.preventDefault(); nextQ(); } return; }
@@ -369,7 +459,8 @@
     if (/^\d$/.test(e.key) && Z.input.length < 8) { Z.input += e.key; showBlank(); }
     else if (e.key === '.' && q.k === 'dec') { if (!Z.input.includes('.') && Z.input.length < 8) { Z.input = (Z.input || '0') + '.'; showBlank(); } }
     else if (e.key === 'Backspace') { Z.input = Z.input.slice(0, -1); showBlank(); }
-    else if (e.key === 'Enter' && Z.input) submit(Z.input.replace(/\.$/, ''));
+    /* preventDefault: submit() focuses the Next button, and an unprevented Enter would also click it and skip the feedback */
+    else if (e.key === 'Enter' && Z.input) { e.preventDefault(); submit(Z.input.replace(/\.$/, '')); }
   });
 
   route();

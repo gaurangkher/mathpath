@@ -540,17 +540,26 @@
       for (let i = 0; out.length < n && i < n * 40; i++) {
         _lv = level === 4 ? (out.length < n / 3 ? 1 : out.length < 2 * n / 3 ? 2 : 3) : (level || 2);
         const t = ts[out.length % ts.length], gens = t.gens, gi = Math.floor(out.length / ts.length) % gens.length;
-        const q = easier((rnd() < .6 ? gens[gi] : pick(gens))());
+        const fn = rnd() < .6 ? gens[gi] : pick(gens), q = easier(fn());
         const k = sig(q);
-        if (!seen.has(k) || i > n * 25) { seen.add(k); q.topic = t.id; q.lv = _lv; out.push(q); }
+        /* gen = which generator (question type) of the topic made it; used by spaced review */
+        if (!seen.has(k) || i > n * 25) { seen.add(k); q.topic = t.id; q.lv = _lv; q.gen = gens.indexOf(fn); out.push(q); }
       }
     } finally { _lv = 2; }
     return out;
+  }
+  /* one fresh question of a given topic and question type (generator index) at a level; used by spaced review */
+  function makeOne(topicId, gen, sd, level) {
+    seed(sd);
+    const t = T.find(x => x.id === topicId); if (!t) return null;
+    const gi = gen >= 0 && gen < t.gens.length ? gen : 0;
+    _lv = level || 2;
+    try { const q = easier(t.gens[gi]()); q.topic = t.id; q.lv = _lv; q.gen = gi; return q; } finally { _lv = 2; }
   }
 
   /* helpers exported for curriculum35.js (Grades 3-5) */
   const _h = { ri, pick, shuf, rnd, nChoices, wChoices, Q, S, MINUS, EM, NAMES, THINGS, objs, bars2, fraction, shape, clock, array, tenFrame, baseTen, coins, tally, barGraph, pictureGraph, ruler };
   const _g = { gPV3, gAdd3, gSub3, gArray, gCompareNum, gOrder3, gClock, gShapes2, gGraph, gSides, gWord, gSkip, gMoreLess, gName2D, gFracName, gAddEq, gSubEq };
-  root.MP = { T, GRADES, makeSet, seed, rnd, ri, riU, pick, shuf, lv, MINUS, _h, _g };
+  root.MP = { T, GRADES, makeSet, makeOne, seed, rnd, ri, riU, pick, shuf, lv, MINUS, _h, _g };
   if (typeof module !== 'undefined') module.exports = root.MP;
 })(typeof window !== 'undefined' ? window : globalThis);
