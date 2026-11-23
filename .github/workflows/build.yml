@@ -34,3 +34,34 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${GITHUB_REF_NAME}" dist/*.zip --title "${GITHUB_REF_NAME}" --generate-notes
+
+  deploy:
+    # Uploads the zip built above to Netlify. Runs only for pushes to main (not PRs or tags)
+    # and only after the build job succeeded.
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: netlify-deploy
+      cancel-in-progress: false
+    env:
+      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+      NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mathpath-netlify-zip
+      - name: Deploy zip to Netlify
+        run: |
+          if [ -z "$NETLIFY_AUTH_TOKEN" ] || [ -z "$NETLIFY_SITE_ID" ]; then
+            echo "::warning::NETLIFY_AUTH_TOKEN / NETLIFY_SITE_ID secrets are not set; skipping deploy."
+            exit 0
+          fi
+          zip=$(ls mathpath-netlify-*.zip | head -n1)
+          echo "Deploying $zip"
+          curl --fail-with-body -sS -X POST \
+            -H "Authorization: Bearer $NETLIFY_AUTH_TOKEN" \
+            -H "Content-Type: application/zip" \
+            --data-binary "@$zip" \
+            "https://api.netlify.com/api/v1/sites/$NETLIFY_SITE_ID/deploys" \
+            | python3 -c "import sys,json; d=json.load(sys.stdin); print('deploy', d.get('id'), d.get('state')); print(d.get('ssl_url') or d.get('url'))"
