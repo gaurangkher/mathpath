@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const MP = root.MP, H = MP._h, G = MP._g, T = MP.T;
-  const { ri, pick, shuf, rnd, nChoices, wChoices, Q, S, MINUS, EM, NAMES, THINGS, objs, bars2, fraction, shape, clock, array } = H;
+  const { L, riU, ri, pick, shuf, rnd, nChoices, wChoices, Q, S, MINUS, EM, NAMES, THINGS, objs, bars2, fraction, shape, clock, array, mis, misAdd, misSub, symWhy } = H;
   const X = '×', DIV = '÷';
   const add = (g, id, name, icon, std, learn, demo, gens) => T.push({ g, id, name, icon, std, learn, demo, gens });
   const fmtN = n => n.toLocaleString('en-US');
@@ -133,7 +133,7 @@
 
   /* ================= GRADE 3 ================= */
   const gRound = pl => () => {
-    const p = pick(pl), n = p === 10 ? ri(11, 994) : p === 100 ? ri(101, 9899) : ri(1001, 98999), nm = { 10: 'ten', 100: 'hundred', 1000: 'thousand' }[p], ans = Math.round(n / p) * p;
+    const p = pick(pl), n = p === 10 ? ri(11, L(994, 994, 9994)) : p === 100 ? ri(101, L(9899, 9899, 99899)) : ri(1001, L(98999, 98999, 999499)), nm = { 10: 'ten', 100: 'hundred', 1000: 'thousand' }[p], ans = Math.round(n / p) * p;
     return Q(`Round ${fmtN(n)} to the nearest ${nm}. {_}`, '', ans, null, `Look at the digit to the right. 5 or more rounds up; 4 or less stays. ${fmtN(n)} → ${fmtN(ans)}.`);
   };
   const gEst = () => {
@@ -145,12 +145,12 @@
   const gAddCarry = (d, cap) => () => {
     const lo = 10 ** (d - 1), hi = 10 ** d - 1; let a, b, g = 0;
     do { a = ri(lo, hi); b = ri(lo, hi); g++; } while (g < 400 && (a + b > (cap || 1e9) || !(dig(a, 0) + dig(b, 0) >= 10 || dig(a, 1) + dig(b, 1) >= 10)));
-    return Q(`${fmtN(a)} + ${fmtN(b)} = {_}`, '', a + b, null, `Add the ones, then tens, then hundreds. Regroup when a place makes 10 or more. ${fmtN(a)} + ${fmtN(b)} = ${fmtN(a + b)}.`);
+    return mis(Q(`${fmtN(a)} + ${fmtN(b)} = {_}`, '', a + b, null, `Add the ones, then tens, then hundreds. Regroup when a place makes 10 or more. ${fmtN(a)} + ${fmtN(b)} = ${fmtN(a + b)}.`), misAdd(a, b));
   };
   const gSubBorrow = d => () => {
     const lo = 10 ** (d - 1), hi = 10 ** d - 1; let a, b, g = 0;
     do { a = ri(lo, hi); b = ri(lo, hi); if (b > a) [a, b] = [b, a]; g++; } while (g < 400 && (a === b || !(dig(a, 0) < dig(b, 0) || dig(a, 1) < dig(b, 1))));
-    return Q(`${fmtN(a)} ${MINUS} ${fmtN(b)} = {_}`, '', a - b, null, `Subtract each place. If the top digit is smaller, regroup 1 from the next place. ${fmtN(a)} ${MINUS} ${fmtN(b)} = ${fmtN(a - b)}.`);
+    return mis(Q(`${fmtN(a)} ${MINUS} ${fmtN(b)} = {_}`, '', a - b, null, `Subtract each place. If the top digit is smaller, regroup 1 from the next place. ${fmtN(a)} ${MINUS} ${fmtN(b)} = ${fmtN(a - b)}.`), misSub(a, b));
   };
   const gMulGroups = () => {
     const g = ri(2, 6), n = ri(2, 6), em = pick(EM), k = ri(0, 2);
@@ -161,7 +161,7 @@
   const gMulFact = (set, miss) => () => {
     const a = pick(set), b = ri(1, 10), p = a * b;
     if (miss && rnd() < .4) return Q(`${a} ${X} {_} = ${p}`, '', b, null, `${a} ${X} ${b} = ${p}.`);
-    const sw = rnd() < .5; return Q(`${sw ? b : a} ${X} ${sw ? a : b} = {_}`, '', p, null, `${a} ${X} ${b} = ${p}. Skip count by ${a}: ${Array.from({ length: b }, (_, i) => (i + 1) * a).join(', ')}.`);
+    const sw = rnd() < .5; return mis(Q(`${sw ? b : a} ${X} ${sw ? a : b} = {_}`, '', p, null, `${a} ${X} ${b} = ${p}. Skip count by ${a}: ${Array.from({ length: b }, (_, i) => (i + 1) * a).join(', ')}.`), [[a + b, 'mul-as-add', `${X} means equal groups, not adding. ${b} groups of ${a} is ${p}.`]]);
   };
   const gDistrib = () => { const a = ri(3, 9), b = ri(6, 9); return Q(`${a} ${X} ${b} = (${a} ${X} 5) + (${a} ${X} ${b - 5}). {_}`, '', a * b, null, `${a} ${X} 5 = ${a * 5} and ${a} ${X} ${b - 5} = ${a * (b - 5)}. ${a * 5} + ${a * (b - 5)} = ${a * b}.`); };
   const gDivShare = () => {
@@ -187,7 +187,10 @@
   const cmpQ = (a, b, c, d, vis) => {
     const l = a * d, r = c * b, ans = l < r ? '<' : l > r ? '>' : '=';
     const bars = vis && b <= 12 && d <= 12 ? `<div class="two">${fraction(b, a, 'rect')}${fraction(d, c, 'rect')}</div>` : '';
-    return Q('Which symbol goes in the circle?', bars + `<div class="big2">${fr(a, b)} <span class="circ">○</span> ${fr(c, d)}</div>`, ans, ['<', '>', '='], `Compare ${a}/${b} and ${c}/${d}: ${ans === '=' ? 'they are equal.' : ans === '<' ? `${a}/${b} is less.` : `${a}/${b} is greater.`}`);
+    const big = ans === '<' ? `${c}/${d}` : `${a}/${b}`, tags = [];
+    if (ans !== '=') tags.push(a === c && b !== d ? [ans === '<' ? '>' : '<', 'bigger-denominator', `Same number of parts shaded, but ${Math.max(b, d)}ths are smaller pieces than ${Math.min(b, d) === 2 ? 'halves' : Math.min(b, d) + 'ths'}. More pieces in the whole means each piece is smaller.`]
+      : [ans === '<' ? '>' : '<', 'symbol-reversed', symWhy(big, ans)]);
+    return mis(Q('Which symbol goes in the circle?', bars + `<div class="big2">${fr(a, b)} <span class="circ">○</span> ${fr(c, d)}</div>`, ans, ['<', '>', '='], `Compare ${a}/${b} and ${c}/${d}: ${ans === '=' ? 'they are equal.' : ans === '<' ? `${a}/${b} is less.` : `${a}/${b} is greater.`}`), tags);
   };
   const gFracCmp = (dens, vis) => () => {
     const t = ri(0, 2);
@@ -274,17 +277,17 @@
     return Q(`What is the value of the digit ${d} in ${fmtN(n)}? {_}`, '', d * 10 ** pos, null, `The ${d} is in the ${PLACES[pos]} place, so its value is ${fmtN(d * 10 ** pos)}.`);
   };
   const gTenTimes = () => {
-    const k = ri(1, 4), a = ri(2, 9), base = a * 10 ** k;
+    const k = L(ri(1, 4), ri(1, 4), riU(3, 5)), a = ri(2, 9), base = a * 10 ** k;
     if (rnd() < .5) return Q(`${fmtN(base)} is 10 times as much as {_}.`, '', base / 10, null, `${fmtN(base / 10)} ${X} 10 = ${fmtN(base)}.`);
     return Q(`${fmtN(a * 10 ** (k - 1))} ${X} 10 = {_}`, '', base, null, `Each digit moves one place to the left.`);
   };
   const gCompareBig = () => {
-    const nd = ri(4, 6), a = ri(10 ** (nd - 1), 10 ** nd - 1); let b = ri(10 ** (nd - 1), 10 ** nd - 1); if (rnd() < .5) b = a + pick([-1, 1]) * ri(1, 900) * 10 ** ri(0, 1); if (b < 10 ** (nd - 1)) b = a + 100;
+    const nd = L(ri(4, 6), ri(4, 6), 6), a = ri(10 ** (nd - 1), 10 ** nd - 1); let b = ri(10 ** (nd - 1), 10 ** nd - 1); if (rnd() < L(.5, .5, .85)) b = a + pick([-1, 1]) * ri(1, 900) * 10 ** ri(0, 1); if (b < 10 ** (nd - 1) || b > 999999) b = a - 100;
     const ans = a < b ? '<' : a > b ? '>' : '=';
-    return Q('Which symbol goes in the circle?', `<div class="big2" style="font-size:1.7rem">${fmtN(a)} <span class="circ">○</span> ${fmtN(b)}</div>`, ans, ['<', '>', '='], `Compare from the left. The first place that is different decides.`);
+    return mis(Q('Which symbol goes in the circle?', `<div class="big2" style="font-size:1.7rem">${fmtN(a)} <span class="circ">○</span> ${fmtN(b)}</div>`, ans, ['<', '>', '='], `Compare from the left. The first place that is different decides.`), ans === '=' ? [] : [[ans === '<' ? '>' : '<', 'symbol-reversed', symWhy(fmtN(Math.max(a, b)), ans)]]);
   };
-  const gAddBig = nd => () => { const a = ri(10 ** (nd - 1), 10 ** nd - 1), b = ri(10 ** (nd - 1), 10 ** nd - 1); return Q(`${fmtN(a)} + ${fmtN(b)} = {_}`, '', a + b, null, `Line up the places and add from the right. ${fmtN(a)} + ${fmtN(b)} = ${fmtN(a + b)}.`); };
-  const gSubBig = nd => () => { let a = ri(10 ** (nd - 1), 10 ** nd - 1), b = ri(10 ** (nd - 1), 10 ** nd - 1); if (b > a) [a, b] = [b, a]; if (a === b) a++; return Q(`${fmtN(a)} ${MINUS} ${fmtN(b)} = {_}`, '', a - b, null, `Subtract from the right, regrouping when needed. ${fmtN(a)} ${MINUS} ${fmtN(b)} = ${fmtN(a - b)}.`); };
+  const gAddBig = nd => () => { const a = ri(10 ** (nd - 1), 10 ** nd - 1), b = ri(10 ** (nd - 1), 10 ** nd - 1); return mis(Q(`${fmtN(a)} + ${fmtN(b)} = {_}`, '', a + b, null, `Line up the places and add from the right. ${fmtN(a)} + ${fmtN(b)} = ${fmtN(a + b)}.`), misAdd(a, b)); };
+  const gSubBig = nd => () => { let a = ri(10 ** (nd - 1), 10 ** nd - 1), b = ri(10 ** (nd - 1), 10 ** nd - 1); if (b > a) [a, b] = [b, a]; if (a === b) a++; return mis(Q(`${fmtN(a)} ${MINUS} ${fmtN(b)} = {_}`, '', a - b, null, `Subtract from the right, regrouping when needed. ${fmtN(a)} ${MINUS} ${fmtN(b)} = ${fmtN(a - b)}.`), misSub(a, b)); };
   const gMul1 = nd => () => { const a = ri(10 ** (nd - 1), 10 ** nd - 1), b = ri(2, 9); return Q(`${fmtN(a)} ${X} ${b} = {_}`, '', a * b, null, `Multiply each place by ${b} and regroup. ${fmtN(a)} ${X} ${b} = ${fmtN(a * b)}.`); };
   const gMulMult10 = () => {
     if (rnd() < .5) { const a = ri(2, 9), b = ri(2, 9), z = pick([10, 100]); return Q(`${a} ${X} ${b * z} = {_}`, '', a * b * z, null, `${a} ${X} ${b} = ${a * b}, then add ${z === 10 ? 'one zero' : 'two zeros'}: ${a * b * z}.`); }
@@ -342,8 +345,8 @@
     const imp = w * d + n, ans = `${w} ${n}/${d}`, pool = [ans, `${w + 1} ${n}/${d}`, `${w} ${n + 1 > d - 1 ? n - 1 || 2 : n + 1}/${d}`, `${Math.max(1, w - 1)} ${n}/${d}`];
     return Q(`${fr(imp, d)} = ?`, '', ans, shuf([...new Set(pool)]), `${imp} ${DIV} ${d} = ${w} with ${n} left over: ${ans}.`);
   };
-  const gFracTimesWhole = () => { const d = pick([2, 3, 4, 5, 6, 8, 10]), n = ri(1, d - 1), k = ri(2, 9); return Q(`${k} ${X} ${fr(n, d)} = ${fr('{_}', d)}`, '', k * n, null, `${k} groups of ${n}/${d} is ${k * n}/${d}.`); };
-  const gFracWordMul = () => { const d = pick([2, 3, 4, 8]), n = ri(1, d - 1), k = ri(3, 8), nm = pick(NAMES); return Q(`${nm} uses ${fr(n, d)} cup of flour for one batch. For ${k} batches, ${nm} needs ${fr('{_}', d)} cups.`, '', k * n, null, `${k} ${X} ${n}/${d} = ${k * n}/${d}.`); };
+  const gFracTimesWhole = () => { const d = MP.lv() === 3 ? pick([5, 6, 8, 10, 12]) : pick([2, 3, 4, 5, 6, 8, 10]), n = ri(1, d - 1), k = MP.lv() === 3 ? riU(6, 12) : ri(2, 9); return Q(`${k} ${X} ${fr(n, d)} = ${fr('{_}', d)}`, '', k * n, null, `${k} groups of ${n}/${d} is ${k * n}/${d}.`); };
+  const gFracWordMul = () => { const d = MP.lv() === 3 ? pick([3, 4, 6, 8]) : pick([2, 3, 4, 8]), n = ri(1, d - 1), k = MP.lv() === 3 ? riU(6, 12) : ri(3, 8), nm = pick(NAMES); return Q(`${nm} uses ${fr(n, d)} cup of flour for one batch. For ${k} batches, ${nm} needs ${fr('{_}', d)} cups.`, '', k * n, null, `${k} ${X} ${n}/${d} = ${k * n}/${d}.`); };
   const LPL4 = ['1/4', '1/2', '3/4', '1', '1 1/4'], LPL5 = ['1/4', '3/8', '1/2', '5/8', '3/4'];
   const gLinePlot = labels => () => {
     let counts; do { counts = labels.map(() => ri(0, 4)); } while (counts.reduce((a, b) => a + b, 0) < 5);
@@ -352,20 +355,28 @@
     if (t === 1) return Q('How many leaves are shown in all? {_}', v, counts.reduce((a, b) => a + b, 0), null, `Add the X marks: ${counts.join(' + ')}.`);
     const i = ri(1, labels.length - 2), n = counts.slice(i + 1).reduce((a, b) => a + b, 0); return Q(`How many leaves are longer than ${labels[i]} inch? {_}`, v, n, null, `Count the X marks to the right of ${labels[i]}.`);
   };
-  const gDecFrac = () => { if (rnd() < .5) { const n = ri(1, 9); return Q(`${fr(n, 10)} = {_} (as a decimal)`, '', dstr(n, 1), null, `Tenths: ${n}/10 = 0.${n}.`, DEC); } const n = ri(1, 99); return Q(`${fr(n, 100)} = {_} (as a decimal)`, '', dstr(n, 2), null, `Hundredths: ${n}/100 = ${dstr(n, 2)}.`, DEC); };
-  const gDecToFrac = () => { const n = ri(11, 99); return Q(`${dstr(n, 2)} = ${fr('{_}', 100)}`, '', n, null, `${dstr(n, 2)} means ${n} hundredths.`); };
+  const gDecFrac = () => {
+    if (MP.lv() === 3) { const n = riU(101, 999); return Q(`${fr(n, 100)} = {_} (as a decimal)`, '', dstr(n, 2), null, `${n}/100 is ${Math.floor(n / 100)} whole${n >= 200 ? 's' : ''} and ${n % 100} hundredths: ${dstr(n, 2)}.`, DEC); }
+    if (rnd() < .5) { const n = ri(1, 9); return Q(`${fr(n, 10)} = {_} (as a decimal)`, '', dstr(n, 1), null, `Tenths: ${n}/10 = 0.${n}.`, DEC); } const n = ri(1, 99); return Q(`${fr(n, 100)} = {_} (as a decimal)`, '', dstr(n, 2), null, `Hundredths: ${n}/100 = ${dstr(n, 2)}.`, DEC); };
+  const gDecToFrac = () => { const n = MP.lv() === 3 ? riU(101, 999) : ri(11, 99); return Q(`${dstr(n, 2)} = ${fr('{_}', 100)}`, '', n, null, `${dstr(n, 2)} means ${n} hundredths.`); };
   const gDecCompare = places => () => {
     const p = pick(places), A = ri(10 ** (p - 1), 10 ** p - 1), B = rnd() < .2 ? A : ri(10 ** (p - 1), 10 ** p - 1), sa = dstr(A, p), sb = dstr(B, p), scale = 1000, a3 = A * 10 ** (3 - p), b3 = B * 10 ** (3 - p), ans = a3 < b3 ? '<' : a3 > b3 ? '>' : '=';
-    return Q('Which symbol goes in the circle?', `<div class="big2">${sa} <span class="circ">○</span> ${sb}</div>`, ans, ['<', '>', '='], `Compare place by place from the left: ${sa} and ${sb}.`);
+    const big = ans === '<' ? sb : sa, small = ans === '<' ? sa : sb;
+    const tag = ans === '=' ? [] : [[ans === '<' ? '>' : '<', small.length > big.length ? 'longer-decimal' : 'symbol-reversed', small.length > big.length ? `More digits does not mean bigger. Compare tenths first: ${big} has more tenths than ${small}.` : symWhy(big, ans)]];
+    return mis(Q('Which symbol goes in the circle?', `<div class="big2">${sa} <span class="circ">○</span> ${sb}</div>`, ans, ['<', '>', '='], `Compare place by place from the left: ${sa} and ${sb}.`), tag);
   };
-  const gDecPV4 = () => { const ds = distinctDigits(3, true), whole = ds[0], t = ds[1], h = ds[2], n = `${whole}.${t}${h}`, which = ri(0, 1); return Q(`What digit is in the ${which ? 'hundredths' : 'tenths'} place of ${n}? {_}`, '', which ? h : t, null, `After the decimal point: tenths, then hundredths.`); };
-  const gDecAddFr = () => { const a = ri(1, 9), b = ri(1, 9); return Q(`${fr(a, 10)} + ${fr(b, 100)} = {_} (as a decimal)`, '', dstr(a * 10 + b, 2), null, `${a}/10 = ${a * 10}/100. ${a * 10}/100 + ${b}/100 = ${a * 10 + b}/100 = ${dstr(a * 10 + b, 2)}.`, DEC); };
+  const gDecPV4 = () => { const ds = distinctDigits(3, true), whole = MP.lv() === 3 ? riU(10, 999) : ds[0], t = ds[1], h = ds[2], n = `${whole}.${t}${h}`, which = ri(0, 1); return Q(`What digit is in the ${which ? 'hundredths' : 'tenths'} place of ${n}? {_}`, '', which ? h : t, null, `After the decimal point: tenths, then hundredths.`); };
+  const gDecAddFr = () => { const a = MP.lv() === 3 ? riU(11, 39) : ri(1, 9), b = MP.lv() === 3 ? riU(101, 199) : ri(1, 9); return Q(`${fr(a, 10)} + ${fr(b, 100)} = {_} (as a decimal)`, '', dstr(a * 10 + b, 2), null, `${a}/10 = ${a * 10}/100. ${a * 10}/100 + ${b}/100 = ${a * 10 + b}/100 = ${dstr(a * 10 + b, 2)}.`, DEC); };
   const CV = [['feet', 'inches', 12], ['yards', 'feet', 3], ['pounds', 'ounces', 16], ['gallons', 'quarts', 4], ['quarts', 'pints', 2], ['pints', 'cups', 2], ['meters', 'centimeters', 100], ['kilometers', 'meters', 1000], ['kilograms', 'grams', 1000], ['liters', 'milliliters', 1000], ['hours', 'minutes', 60], ['minutes', 'seconds', 60], ['days', 'hours', 24], ['weeks', 'days', 7], ['years', 'months', 12]];
+  /* Hard (MPA-44): bigger amounts, and in Grade 4 mixed units like 3 feet 5 inches (4.MD.A.1–2) */
   const gConvert = (dec) => () => {
-    const c = pick(CV), n = ri(2, 9);
-    if (!dec) return Q(`${n} ${c[0]} = {_} ${c[1]}`, '', n * c[2], null, `1 ${c[0] === 'feet' ? 'foot' : c[0].replace(/s$/, '')} = ${c[2]} ${c[1]}, so ${n} ${X} ${c[2]} = ${n * c[2]}.`);
+    const c = pick(CV), n = MP.lv() === 3 ? riU(10, 20) : ri(2, 9), one = c[0] === 'feet' ? 'foot' : c[0].replace(/s$/, '');
+    if (!dec) {
+      if (MP.lv() === 3 && c[2] <= 60 && rnd() < .5) { const w = riU(2, 9), m = riU(1, c[2] - 1); return Q(`${w} ${c[0]} ${m} ${c[1]} = {_} ${c[1]}`, '', w * c[2] + m, null, `1 ${one} = ${c[2]} ${c[1]}, so ${w} ${X} ${c[2]} = ${w * c[2]}. Then ${w * c[2]} + ${m} = ${w * c[2] + m}.`); }
+      return Q(`${n} ${c[0]} = {_} ${c[1]}`, '', n * c[2], null, `1 ${one} = ${c[2]} ${c[1]}, so ${n} ${X} ${c[2]} = ${n * c[2]}.`);
+    }
     const t = ri(0, 2);
-    if (t === 0) { const A = ri(11, 99); return Q(`${dstr(A, 1)} ${c[0]} = {_} ${c[1]}`, '', dstr(A * c[2], 1), null, `${dstr(A, 1)} ${X} ${c[2]} = ${dstr(A * c[2], 1)}.`, DEC); }
+    if (t === 0) { const A = MP.lv() === 3 ? riU(101, 999) : ri(11, 99); return Q(`${dstr(A, 1)} ${c[0]} = {_} ${c[1]}`, '', dstr(A * c[2], 1), null, `${dstr(A, 1)} ${X} ${c[2]} = ${dstr(A * c[2], 1)}.`, DEC); }
     if (t === 1) return Q(`${fmtN(n * c[2])} ${c[1]} = {_} ${c[0]}`, '', n, null, `${n * c[2]} ${DIV} ${c[2]} = ${n}.`);
     return Q(`${n} ${c[0]} = {_} ${c[1]}`, '', n * c[2], null, `${n} ${X} ${c[2]} = ${n * c[2]}.`);
   };
@@ -416,7 +427,9 @@
   const gAddDec = sub => () => {
     const pa = ri(1, 2), pb = ri(1, 2), P = Math.max(pa, pb), A = ri(11, 999), B = ri(11, 999), a = A * 10 ** (P - pa), b = B * 10 ** (P - pb);
     if (sub && a <= b) return gAddDec(sub)();
-    return Q(`${dstr(A, pa)} ${sub ? MINUS : '+'} ${dstr(B, pb)} = {_}`, '', dstr(sub ? a - b : a + b, P), null, `Line up the decimal points. ${dstr(a, P)} ${sub ? MINUS : '+'} ${dstr(b, P)} = ${dstr(sub ? a - b : a + b, P)}.`, DEC);
+    const bad = pa === pb ? null : sub ? (A > B ? dstr(A - B, P) : null) : dstr(A + B, P);
+    return mis(Q(`${dstr(A, pa)} ${sub ? MINUS : '+'} ${dstr(B, pb)} = {_}`, '', dstr(sub ? a - b : a + b, P), null, `Line up the decimal points. ${dstr(a, P)} ${sub ? MINUS : '+'} ${dstr(b, P)} = ${dstr(sub ? a - b : a + b, P)}.`, DEC),
+      bad ? [[bad, 'decimal-align', `Line up the decimal points, not the last digits. Write ${dstr(A, pa)} as ${dstr(a, P)} first.`]] : []);
   };
   const gMul3x2 = () => { const a = ri(100, 999), b = ri(11, 99); return Q(`${fmtN(a)} ${X} ${b} = {_}`, '', a * b, null, `${a} ${X} ${b % 10} = ${a * (b % 10)} and ${a} ${X} ${Math.floor(b / 10) * 10} = ${a * Math.floor(b / 10) * 10}. Add: ${fmtN(a * b)}.`); };
   const gEstMul = () => { const a = ri(21, 98), b = ri(21, 98); return Q(`Estimate ${a} ${X} ${b} by rounding each number to the nearest ten. {_}`, '', r10(a) * r10(b), null, `${r10(a)} ${X} ${r10(b)} = ${r10(a) * r10(b)}.`); };
@@ -433,7 +446,8 @@
     const b = ri(2, 6), q = ri(2, 9); return Q(`${dstr(b * q, 1)} ${DIV} ${dstr(b, 1)} = {_}`, '', q, null, `${b * q} ${DIV} ${b} = ${q}.`);
   };
   const gOrderOps = () => {
-    const t = ri(0, 6); let e, a = ri(2, 9), b = ri(2, 9), c = ri(2, 9), d = ri(2, 9);
+    /* Hard (MPA-44): two-digit numbers in the expression */
+    const t = ri(0, 6), hi = L(9, 9, 19); let e, a = ri(2, hi), b = ri(2, 9), c = ri(2, 9), d = ri(2, hi);
     if (t === 0) e = `${a} + ${b} ${X} ${c}`;
     else if (t === 1) e = `(${a} + ${b}) ${X} ${c}`;
     else if (t === 2) { c = ri(1, Math.min(9, a * b - 1)); e = `${a} ${X} ${b} ${MINUS} ${c}`; }
@@ -444,23 +458,25 @@
     return Q(`${e} = {_}`, '', evalExpr(e), null, `Do the parentheses first, then ${X} and ${DIV}, then + and ${MINUS} from left to right.`);
   };
   const gExprMatch = () => {
-    const a = ri(3, 9), b = ri(2, 9), c = ri(2, 6), t = ri(0, 2);
+    const a = ri(3, L(9, 9, 25)), b = ri(2, 9), c = ri(2, 6), t = ri(0, 2);
     if (t === 0) { const ans = `(${a} + ${b}) ${X} ${c}`; return Q(`Which expression matches: add ${a} and ${b}, then multiply by ${c}?`, '', ans, [ans, `${a} + ${b} ${X} ${c}`, `${a} ${X} ${b} + ${c}`, `(${a} ${X} ${b}) ${X} ${c}`], `Parentheses show the addition is done first.`); }
     if (t === 1) { const ans = `${a} ${X} ${b} ${MINUS} ${c}`; return Q(`Which expression matches: multiply ${a} by ${b}, then subtract ${c}?`, '', ans, [ans, `${a} ${X} (${b} ${MINUS} ${c})`, `${a} ${MINUS} ${b} ${X} ${c}`, `(${a} ${MINUS} ${b}) ${X} ${c}`], `Multiply first, then subtract.`); }
     const aa = a + c, ans = `(${aa} ${MINUS} ${c}) ${X} ${b}`; return Q(`Which expression matches: subtract ${c} from ${aa}, then multiply by ${b}?`, '', ans, [ans, `${aa} ${MINUS} ${c} ${X} ${b}`, `(${aa} + ${c}) ${X} ${b}`, `${aa} ${X} ${b} ${MINUS} ${c}`], `Parentheses show the subtraction is done first.`);
   };
   const gPatRel = () => {
-    if (rnd() < .6) { const a = ri(2, 5), k = pick([2, 3, 4]), A = [0, 1, 2, 3, 4].map(i => i * a), B = A.map(x => x * k); return Q(`Pattern A: ${A.join(', ')}<br>Pattern B: ${B.join(', ')}<br>Each number in B is {_} times the matching number in A.`, '', k, null, `${B[1]} ${DIV} ${A[1]} = ${k}.`); }
-    const st = ri(1, 9), step = ri(2, 9), n = ri(5, 8); return Q(`Start at ${st}. Rule: add ${step}. What is term number ${n}? {_}`, '', st + (n - 1) * step, null, `Term 1 is ${st}. Add ${step} a total of ${n - 1} times: ${st} + ${(n - 1) * step} = ${st + (n - 1) * step}.`);
+    if (rnd() < .6) { const a = L(ri(2, 5), ri(2, 5), riU(4, 9)), k = L(pick([2, 3, 4]), pick([2, 3, 4]), pick([3, 4, 5, 6])), A = [0, 1, 2, 3, 4].map(i => i * a), B = A.map(x => x * k); return Q(`Pattern A: ${A.join(', ')}<br>Pattern B: ${B.join(', ')}<br>Each number in B is {_} times the matching number in A.`, '', k, null, `${B[1]} ${DIV} ${A[1]} = ${k}.`); }
+    const st = ri(1, L(9, 9, 30)), step = ri(2, L(9, 9, 15)), n = ri(5, L(8, 8, 12)); return Q(`Start at ${st}. Rule: add ${step}. What is term number ${n}? {_}`, '', st + (n - 1) * step, null, `Term 1 is ${st}. Add ${step} a total of ${n - 1} times: ${st} + ${(n - 1) * step} = ${st + (n - 1) * step}.`);
   };
+  const DENW = L => `The denominators name the size of the pieces, so they are not added or subtracted. Rename both fractions as ${L}ths first, then work with the numerators.`;
   const gFracAddUnlike = sub => () => {
     const pairs = [[2, 3], [2, 4], [3, 6], [3, 4], [4, 6], [2, 5], [3, 5], [4, 8], [2, 6], [5, 10], [4, 5], [6, 8]], [b, d] = pick(pairs), a = ri(1, b - 1), c = ri(1, d - 1), L = lcm(b, d);
     let n1 = a * (L / b), n2 = c * (L / d), sw = false;
-    if (sub) { if (n1 === n2) return gFracAddUnlike(sub)(); if (n1 < n2) { return Q(`${fr(c, d)} ${MINUS} ${fr(a, b)} = ?`, '', fs(n2 - n1, L), fracChoices(n2 - n1, L, [[c - a > 0 ? c - a : 1, Math.abs(d - b) || d]]), `Use a common denominator ${L}: ${n2}/${L} ${MINUS} ${n1}/${L} = ${n2 - n1}/${L}${fs(n2 - n1, L) !== `${n2 - n1}/${L}` ? ', which simplifies to ' + fs(n2 - n1, L) : ''}.`); } return Q(`${fr(a, b)} ${MINUS} ${fr(c, d)} = ?`, '', fs(n1 - n2, L), fracChoices(n1 - n2, L, [[Math.max(1, a - c), Math.abs(b - d) || b]]), `Use a common denominator ${L}: ${n1}/${L} ${MINUS} ${n2}/${L} = ${n1 - n2}/${L}${fs(n1 - n2, L) !== `${n1 - n2}/${L}` ? ', which simplifies to ' + fs(n1 - n2, L) : ''}.`); }
-    return Q(`${fr(a, b)} + ${fr(c, d)} = ?`, '', fs(n1 + n2, L), fracChoices(n1 + n2, L, [[a + c, b + d]]), `Use a common denominator ${L}: ${n1}/${L} + ${n2}/${L} = ${n1 + n2}/${L}${fs(n1 + n2, L) !== `${n1 + n2}/${L}` ? ', which is ' + fs(n1 + n2, L) : ''}.`);
+    if (sub) { if (n1 === n2) return gFracAddUnlike(sub)(); if (n1 < n2) { return mis(Q(`${fr(c, d)} ${MINUS} ${fr(a, b)} = ?`, '', fs(n2 - n1, L), fracChoices(n2 - n1, L, [[c - a > 0 ? c - a : 1, Math.abs(d - b) || d]]), `Use a common denominator ${L}: ${n2}/${L} ${MINUS} ${n1}/${L} = ${n2 - n1}/${L}${fs(n2 - n1, L) !== `${n2 - n1}/${L}` ? ', which simplifies to ' + fs(n2 - n1, L) : ''}.`), c - a > 0 && d !== b ? [[fs(c - a, d - b), 'add-denominators', DENW(L)]] : []); } return mis(Q(`${fr(a, b)} ${MINUS} ${fr(c, d)} = ?`, '', fs(n1 - n2, L), fracChoices(n1 - n2, L, [[Math.max(1, a - c), Math.abs(b - d) || b]]), `Use a common denominator ${L}: ${n1}/${L} ${MINUS} ${n2}/${L} = ${n1 - n2}/${L}${fs(n1 - n2, L) !== `${n1 - n2}/${L}` ? ', which simplifies to ' + fs(n1 - n2, L) : ''}.`), a - c > 0 && b !== d ? [[fs(a - c, Math.abs(b - d)), 'add-denominators', DENW(L)]] : []); }
+    return mis(Q(`${fr(a, b)} + ${fr(c, d)} = ?`, '', fs(n1 + n2, L), fracChoices(n1 + n2, L, [[a + c, b + d]]), `Use a common denominator ${L}: ${n1}/${L} + ${n2}/${L} = ${n1 + n2}/${L}${fs(n1 + n2, L) !== `${n1 + n2}/${L}` ? ', which is ' + fs(n1 + n2, L) : ''}.`), [[fs(a + c, b + d), 'add-denominators', DENW(L)]], true);
   };
   const gMixedUnlike = sub => () => {
-    const [b, d] = pick([[2, 4], [3, 6], [4, 8], [2, 3], [3, 4], [5, 10], [4, 6]]), L = lcm(b, d), w1 = ri(2, 6), w2 = ri(1, w1 - 1), a = ri(1, b - 1), c = ri(1, d - 1);
+    /* Hard (MPA-44): bigger wholes and denominators whose common denominator is not just their product (4 and 6 → 12) */
+    const hard = MP.lv() === 3, [b, d] = pick(hard ? [[4, 6], [6, 8], [4, 10], [6, 9], [8, 12], [6, 10], [3, 4]] : [[2, 4], [3, 6], [4, 8], [2, 3], [3, 4], [5, 10], [4, 6]]), L = lcm(b, d), w1 = hard ? riU(5, 12) : ri(2, 6), w2 = ri(1, w1 - 1), a = ri(1, b - 1), c = ri(1, d - 1);
     const t1 = (w1 * L) + a * (L / b), t2 = (w2 * L) + c * (L / d);
     if (sub) { if (t1 <= t2) return gMixedUnlike(sub)(); return Q(`${w1} ${fr(a, b)} ${MINUS} ${w2} ${fr(c, d)} = ?`, '', fs(t1 - t2, L), fracChoices(t1 - t2, L, [[t1 - t2 + L, L]]), `Rename with denominator ${L}, subtract the wholes and the fractions (regroup if needed).`); }
     return Q(`${w1} ${fr(a, b)} + ${w2} ${fr(c, d)} = ?`, '', fs(t1 + t2, L), fracChoices(t1 + t2, L, [[t1 + t2 + L, L], [t1 + t2 - L, L]]), `Rename with denominator ${L}, add the wholes and the fractions. Simplify if you can.`);

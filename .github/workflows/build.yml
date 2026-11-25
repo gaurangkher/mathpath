@@ -35,6 +35,25 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${GITHUB_REF_NAME}" dist/*.zip --title "${GITHUB_REF_NAME}" --generate-notes
 
+  content-audit:
+    # Generates practice rounds for every topic and level and checks difficulty spread, repeats and
+    # word-problem share (scripts/content_audit.js). The report appears on the run's Summary page.
+    # Blocking since MPA-44 and MPA-45 were fixed: any ERROR (Hard not harder, repeated fact or answer in a round,
+    # Grade 1 Hard facts not bridging ten) fails the build. Warnings (small pools, few word problems) do not.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Audit question content
+        run: node scripts/content_audit.js --check --md --json content-audit.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: content-audit
+          path: content-audit.json
+
   deploy:
     # Uploads the zip built above to Netlify. Runs only for pushes to main (not PRs or tags)
     # and only after the build job succeeded.

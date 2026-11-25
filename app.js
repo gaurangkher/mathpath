@@ -1,7 +1,7 @@
 /* MathPath app shell: routing, profiles, lessons, practice, worksheets, progress. */
 (function () {
   'use strict';
-  const { T, GRADES, makeSet, makeOne, MINUS } = window.MP;
+  const { T, GRADES, MIS, mkey, makeSet, makeOne, MINUS } = window.MP;
   const app = document.getElementById('app');
   const KEY = 'mathpath:v1';
   const AVS = ['🦊', '🐼', '🐯', '🐸', '🦄', '🐙', '🚀', '🦖'];
@@ -61,6 +61,86 @@
     r.step = Math.min(r.step + 1, GAPS.length - 1); r.due = today() + GAPS[r.step];
     return false;
   }
+  /* ---------- misconceptions (MPA-43) ----------
+     Generators tag typical wrong answers (q.m). A tagged wrong answer gets a tailored message instead of the generic
+     "look again", and is tallied per learner in profile.mis = { id: { n, last, topics: { topicId: n } } } for the
+     Grown-ups page now and the parent dashboard / targeted worksheets later. */
+  const misOf = (q, v) => (q && q.m && v !== '' && v != null ? q.m[mkey(v)] || null : null);
+  function logMis(q, hit) {
+    const p = me(); if (!p || !hit || !MIS[hit.id]) return;
+    const t = (p.mis = p.mis || {}), r = (t[hit.id] = t[hit.id] || { n: 0, topics: {} });
+    r.n++; r.last = Date.now(); if (q.topic) r.topics[q.topic] = (r.topics[q.topic] || 0) + 1;
+    save();
+  }
+  const misList = list => list.length ? `<div class="fb hint misbox"><b>🤔 Tricky spots this round</b><ul>${list.map(h => `<li>${h.msg}</li>`).join('')}</ul></div>` : '';
+  function misRows() {
+    const t = (me() && me().mis) || {}, ids = Object.keys(t).filter(id => MIS[id]).sort((a, b) => t[b].n - t[a].n);
+    if (!ids.length) return '<p class="muted" style="margin:0">No common mix-ups yet. When a wrong answer matches a typical mistake (like forgetting to regroup), it is counted here.</p>';
+    return `<table class="prog"><tr><th>Mix-up</th><th>Times</th><th>Seen in</th></tr>${ids.slice(0, 8).map(id => {
+      const tp = Object.entries(t[id].topics || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([tid]) => topic(tid)).filter(Boolean);
+      return `<tr><td>${esc(MIS[id])}</td><td>${t[id].n}</td><td>${tp.map(x => `${x.icon} ${esc(x.name)}`).join('<br>')}</td></tr>`;
+    }).join('')}</table>`;
+  }
+
+  /* ---------- growing garden (MPA-13) ----------
+     Effort, not speed or perfect scores, grows the garden: finishing any round (practice, review or mock), fixing a
+     mistake on a later try, and coming back on a new day each add growth points. Points only ever go up, so a missed
+     day never costs anything. No leaderboards, timers or purchases. Stored in profile.garden = { pts, day }. */
+  const GROW = { round: 3, fix: 1, day: 2 };
+  const GARDEN = [[0, '🌱', 'Sprout'], [4, '🌷', 'Tulip'], [10, '🌻', 'Sunflower'], [18, '🐞', 'Ladybug'], [28, '🌳', 'Tree'], [40, '🦋', 'Butterfly'],
+    [54, '🐝', 'Bee'], [70, '🍄', 'Mushroom'], [88, '🐌', 'Snail'], [108, '🌼', 'Daisy'], [130, '🐿️', 'Squirrel'], [155, '🍓', 'Strawberry'],
+    [182, '🐦', 'Bird'], [212, '🌵', 'Cactus'], [245, '🐢', 'Turtle'], [280, '🌸', 'Blossom'], [320, '🦔', 'Hedgehog'], [365, '🍎', 'Apple tree'],
+    [415, '🦉', 'Owl'], [470, '🌈', 'Rainbow']];
+  const EXTRA = [['🌺', 'Hibiscus'], ['🌹', 'Rose'], ['🪻', 'Hyacinth'], ['🌾', 'Wheat'], ['🍀', 'Clover'], ['🐇', 'Bunny']], EXTRA_EVERY = 60;
+  const gardenOf = p => (p.garden = p.garden || { pts: 0, day: 0 });
+  /* everything unlocked at a points total; past the list, a bonus plant every EXTRA_EVERY points so the garden keeps growing */
+  function gardenItems(pts) {
+    const out = GARDEN.filter(g => pts >= g[0]).map(g => ({ at: g[0], em: g[1], name: g[2] })), last = GARDEN[GARDEN.length - 1][0];
+    for (let i = 0, at = last + EXTRA_EVERY; at <= pts; i++, at += EXTRA_EVERY) out.push({ at, em: EXTRA[i % EXTRA.length][0], name: EXTRA[i % EXTRA.length][1] });
+    return out;
+  }
+  function gardenNext(pts) {
+    const g = GARDEN.find(x => x[0] > pts); if (g) return { at: g[0], em: g[1], name: g[2] };
+    const last = GARDEN[GARDEN.length - 1][0], i = Math.floor((pts - last) / EXTRA_EVERY), e = EXTRA[i % EXTRA.length];
+    return { at: last + (i + 1) * EXTRA_EVERY, em: e[0], name: e[1] };
+  }
+  /* award growth for a finished round; returns what grew so the result screen can show it */
+  function growRound(fixes) {
+    const p = me(); if (!p) return null;
+    const g = gardenOf(p), before = gardenItems(g.pts).length, parts = [['Finished a round', GROW.round]];
+    if (fixes) parts.push([`Fixed ${fixes} mistake${fixes > 1 ? 's' : ''}`, fixes * GROW.fix]);
+    if (g.day !== today()) parts.push([g.day ? 'Came back on a new day' : 'First day in the garden', GROW.day]);
+    const gain = parts.reduce((s, x) => s + x[1], 0);
+    g.pts += gain; g.day = today(); save();
+    return { gain, parts, fresh: gardenItems(g.pts).slice(before) };
+  }
+  function growHtml(gr) {
+    if (!gr) return '';
+    return `<div class="card growbox"><div class="row"><span class="growic" aria-hidden="true">🌱</span><div><b>Your garden grew! +${gr.gain} 💧</b>
+      <div class="muted">${gr.parts.map(x => `${x[0]} +${x[1]}`).join(' · ')}</div></div></div>
+      ${gr.fresh.length ? `<p class="newgrow">New in your garden: ${gr.fresh.map(x => `<span>${x.em} ${esc(x.name)}</span>`).join(' ')}</p>` : ''}
+      <a class="btn alt sm" href="#/garden">🏡 See my garden</a></div>`;
+  }
+  function gardenMini() {
+    const g = gardenOf(me()), items = gardenItems(g.pts), nx = gardenNext(g.pts), prev = items[items.length - 1].at;
+    const pct = Math.round(100 * (g.pts - prev) / (nx.at - prev));
+    return `<a class="card gmini" href="#/garden"><div class="row"><h2 style="margin:0">🏡 My garden</h2><div class="spacer"></div><b>${g.pts} 💧</b></div>
+      <div class="gplot sm">${items.slice(-14).map(x => `<span title="${esc(x.name)}">${x.em}</span>`).join('')}</div>
+      <div class="meter"><i style="width:${pct}%"></i></div><small class="muted">${nx.at - g.pts} more 💧 to grow a ${esc(nx.name)} ${nx.em}</small></a>`;
+  }
+  function viewGarden() {
+    const g = gardenOf(me()), items = gardenItems(g.pts), nx = gardenNext(g.pts);
+    app.innerHTML = `<a class="crumb" href="#/">← Home</a><div class="stack"><h1>🏡 ${esc(me().name)}’s garden</h1>
+      <div class="card"><div class="gplot">${items.map(x => `<span title="${esc(x.name)}"><i>${x.em}</i><small>${esc(x.name)}</small></span>`).join('')}<span class="locked" title="Coming next"><i>${nx.em}</i><small>${nx.at - g.pts} 💧 to go</small></span></div></div>
+      <div class="stats"><div class="stat"><b>${g.pts} 💧</b>growth points</div><div class="stat"><b>${items.length}</b>plants and animals</div></div>
+      <div class="card stack"><h3 style="margin:0">How your garden grows</h3><ul style="margin:0">
+        <li>Finish a practice round, a review round or a mock contest: <b>+${GROW.round} 💧</b></li>
+        <li>Fix a mistake by trying again: <b>+${GROW.fix} 💧</b> each time</li>
+        <li>Come back on a new day: <b>+${GROW.day} 💧</b></li></ul>
+        <p class="muted" style="margin:0">Your garden never wilts. If you miss a day, everything you grew stays right here, waiting for you.</p></div>
+      <div class="row"><a class="btn go" href="#/">▶ Keep practicing</a></div></div>`;
+  }
+
   /* half credit shown as ½ */
   const fmtScore = s => s % 1 ? `${Math.floor(s)}½` : String(s);
   const lvTag = l => `${LV[l].ic} ${LV[l].name}`;
@@ -105,6 +185,7 @@
     const card = g => `<a class="gcard" style="background:${g.color}" href="#/g/${g.id}"><span class="big">${g.emoji}</span><h2>${g.name}</h2><div>${topicsOf(g.id).length} topics</div><div class="meter"><i style="width:${Math.round(100 * got(g.id) / total(g.id))}%"></i></div><small>★ ${got(g.id)} / ${total(g.id)}</small></a>`;
     app.innerHTML = `<div class="hello"><div class="avatar">${p.av}</div><div><h1>Hi, ${esc(p.name)}!</h1><div class="muted">Pick a grade and start learning.</div></div></div>
       ${reviewCard()}
+      ${gardenMini()}
       <div class="grades">${GRADES.filter(g => !g.contest).map(card).join('')}</div>
       <h2 style="margin-top:26px">🏅 Contest Prep</h2><p class="muted" style="margin-top:0">Brain-teaser practice in the style of Math Kangaroo and MOEMS, with timed mock contests. Great once the grade topics feel comfortable.</p>
       <div class="grades">${GRADES.filter(g => g.contest).map(card).join('')}</div>
@@ -146,17 +227,30 @@
     if (me().lv !== l) { me().lv = l; save(); }
     /* MPA-9 adaptive difficulty: one question pool per level; the chosen level is only the starting point.
        2 first-try answers in a row step up one level, 2 misses in a row step down one level. */
-    const sd = seedNow(), pools = { 1: makeSet([id], 10, sd, 1), 2: makeSet([id], 10, sd + 1, 2), 3: makeSet([id], 10, sd + 2, 3) };
-    Z = { t, l, cur: l, up: 0, down: 0, pools, used: new Set(), n: 10, qs: [], res: [], i: 0, score: 0, tries: 0, max: LV[l].tries, input: '', locked: false };
+    /* MPA-45: pools skip facts this learner saw in their last few rounds of the topic, and are a little larger than the
+       round so the round can still avoid repeats when it moves between levels */
+    const sd = seedNow(), avoid = recentSet(id), pools = { 1: makeSet([id], POOL, sd, 1, avoid), 2: makeSet([id], POOL, sd + 1, 2, avoid), 3: makeSet([id], POOL, sd + 2, 3, avoid) };
+    Z = { t, l, cur: l, up: 0, down: 0, pools, used: new Set(), ans: {}, n: 10, qs: [], res: [], i: 0, score: 0, tries: 0, max: LV[l].tries, input: '', locked: false, fix: 0, mis: [] };
     Z.qs.push(drawQ());
     renderQ();
   }
-  /* next question from the current level's pool, skipping anything already shown this round */
+  /* next question from the current level's pool: never a fact already shown this round (same math, any picture or
+     wording, MPA-45), and while possible no answer more than twice in the round */
   function drawQ() {
-    const pool = Z.pools[Z.cur], sig = q => q.t + '|' + q.v;
-    const q = pool.find(x => !Z.used.has(sig(x))) || pool[Z.qs.length % pool.length];
-    Z.used.add(sig(q));
+    const pool = Z.pools[Z.cur], fresh = x => !(x.fk || []).some(k => Z.used.has(k)), okAns = x => (Z.ans[mkey(x.a)] || 0) < ANS_CAP;
+    const q = pool.find(x => fresh(x) && okAns(x)) || pool.find(fresh) || pool[Z.qs.length % pool.length];
+    (q.fk || []).forEach(k => Z.used.add(k)); Z.ans[mkey(q.a)] = (Z.ans[mkey(q.a)] || 0) + 1;
     return q;
+  }
+  /* ---------- recent facts per learner and topic (MPA-45) ----------
+     profile.seen = { topicId: [fact keys…] }, newest last, at most RECENT keys per topic (about 3 rounds). Keys are short
+     hashes, so this stays small. Used only to prefer fresh facts; it never blocks a round. */
+  const POOL = 14, ANS_CAP = 2, RECENT = 30;
+  const recentSet = id => new Set(((me() && me().seen) || {})[id] || []);
+  function remember(id, qs) {
+    const p = me(); if (!p) return;
+    const sn = (p.seen = p.seen || {}), list = (sn[id] || []).concat(...qs.map(q => q.fk || []));
+    sn[id] = [...new Set(list.reverse())].reverse().slice(-RECENT);
   }
   function startReview() {
     const due = revDue().sort((a, b) => a.due - b.due).slice(0, REVIEW_N);
@@ -164,9 +258,9 @@
     for (let i = due.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [due[i], due[j]] = [due[j], due[i]]; }
     /* spread topics out so the same topic is not shown twice in a row when avoidable */
     for (let i = 1; i < due.length; i++) if (due[i].topic === due[i - 1].topic) { const j = due.findIndex((r, k) => k > i && r.topic !== due[i - 1].topic); if (j > 0) [due[i], due[j]] = [due[j], due[i]]; }
-    const sd = seedNow(), qs = due.map((r, k) => makeOne(r.topic, r.gen, sd + k, r.lv)).filter(Boolean);
+    const sd = seedNow(), used = new Set(), qs = due.map((r, k) => { const q = makeOne(r.topic, r.gen, sd + k, r.lv, used); if (q) (q.fk || []).forEach(x => used.add(x)); return q; }).filter(Boolean);
     if (!qs.length) return go('/');
-    Z = { review: true, t: topic(qs[0].topic), l: qs[0].lv, n: qs.length, qs, res: [], retired: 0, i: 0, score: 0, tries: 0, max: LV[qs[0].lv].tries, input: '', locked: false };
+    Z = { review: true, t: topic(qs[0].topic), l: qs[0].lv, n: qs.length, qs, res: [], retired: 0, i: 0, score: 0, tries: 0, max: LV[qs[0].lv].tries, input: '', locked: false, fix: 0, mis: [] };
     renderQ();
   }
   /* called once per question when it locks (right, or out of tries) */
@@ -191,7 +285,7 @@
     app.innerHTML = `<a class="crumb" href="${Z.review ? '#/' : '#/t/' + Z.t.id}">✕ Quit</a>
       <div class="qtop"><div class="bar"><i style="width:${Math.round(Z.i * 100 / Z.n)}%;background:${g.color}"></i></div><b>${Z.i + 1}/${Z.n}</b><span class="lvb l${ql}">${Z.review ? '🔁 ' : ''}${LV[ql].ic} ${LV[ql].name}</span>${ql === 1 ? '<button class="speak" data-act="hint" aria-label="Hint">💡</button>' : ''}<button class="speak" data-act="speak" aria-label="Read aloud">🔊</button></div>
       ${Z.review ? `<div class="muted" style="margin:-4px 0 8px">Review · ${Z.t.icon} ${esc(Z.t.name)}</div>` : ''}<div class="card qcard"><div class="qprompt">${q.t.replace('{_}', blank)}</div><div class="qvis">${q.v}</div>${ans}<div id="hintbox"></div><div id="fb"></div></div>`;
-    Z.tries = 0; Z.locked = false; Z.input = ''; Z.max = LV[ql].tries;
+    Z.tries = 0; Z.locked = false; Z.input = ''; Z.max = LV[ql].tries; Z.hit = null;
     if (store.read) speak(q.say || q.t);
     window.scrollTo(0, 0);
   }
@@ -201,19 +295,21 @@
     const q = Z.qs[Z.i], fb = document.getElementById('fb'), ok = q.c ? String(val) === q.a : (val !== '' && Number(val) === Number(q.a));
     const last = Z.i === Z.n - 1, next = `<div style="margin-top:12px;text-align:center"><button class="btn go" data-act="next" id="nextBtn">${last ? (Z.review ? 'Finish review ✅' : 'See my stars ⭐') : 'Next →'}</button></div>`;
     if (ok) {
-      Z.locked = true; settle(Z.tries === 0); if (Z.tries === 0) burst();
+      Z.locked = true; settle(Z.tries === 0); if (Z.tries === 0) burst(); else Z.fix++;
       document.querySelectorAll('.choice').forEach(b => { if (b.dataset.v === String(val)) b.classList.add('right'); });
       fb.innerHTML = `<div class="fb ok">${Z.tries === 0 ? '🎉 Great job!' : '✅ You got it!'}${q.e ? `<p>${q.e}</p>` : ''}</div>` + next;
     } else {
       Z.tries++;
+      const hit = misOf(q, val);
+      if (hit) { Z.hit = hit; logMis(q, hit); if (!Z.mis.some(h => h.id === hit.id)) Z.mis.push(hit); }
       document.querySelectorAll('.choice').forEach(b => { if (b.dataset.v === String(val)) { b.classList.add('wrong'); b.disabled = true; } });
       if (Z.tries >= Z.max || (q.c && q.c.length - Z.tries <= 1)) {
         Z.locked = true; settle(false);
         document.querySelectorAll('.choice').forEach(b => { if (b.dataset.v === q.a) b.classList.add('right'); });
-        fb.innerHTML = `<div class="fb no">Not quite. The answer is <b>${esc(q.a)}</b>${q.u ? ' ' + q.u : ''}.${q.e ? `<p>${q.e}</p>` : ''}</div>` + next;
+        fb.innerHTML = `<div class="fb no">Not quite. The answer is <b>${esc(q.a)}</b>${q.u ? ' ' + q.u : ''}.${Z.hit ? `<p class="mis">🤔 ${Z.hit.msg}</p>` : ''}${q.e ? `<p>${q.e}</p>` : ''}</div>` + next;
       } else {
         Z.input = ''; showBlank();
-        fb.innerHTML = `<div class="fb hint">Almost! ${q.lv === 1 ? '💡 Hint: ' + Z.t.learn[0] : 'Look again and try one more time. 💪'}</div>`;
+        fb.innerHTML = `<div class="fb hint">${hit ? `🤔 ${hit.msg} Try again. 💪` : `Almost! ${q.lv === 1 ? '💡 Hint: ' + Z.t.learn[0] : 'Look again and try one more time. 💪'}`}</div>`;
       }
     }
     const nb = document.getElementById('nextBtn'); if (nb) nb.focus({ preventScroll: true });
@@ -225,10 +321,10 @@
   }
   function finishReview() {
     const ok = Z.res.filter(Boolean).length, left = revDue().length, later = revAll().length - left;
-    const msg = ok === Z.n ? 'You remembered them all! 🧠' : ok >= Z.n / 2 ? 'Great remembering! 🧠' : 'Good practice! These will come back to help you remember.';
+    const msg = ok === Z.n ? 'You remembered them all! 🧠' : ok >= Z.n / 2 ? 'Great remembering! 🧠' : 'Good practice! These will come back to help you remember.', gr = growRound(Z.fix);
     app.innerHTML = `<div class="card result stack"><div style="font-size:3rem">🔁</div><h1>${msg}</h1>
       <div class="stats"><div class="stat"><b>${ok}/${Z.n}</b>right on first try</div><div class="stat"><b>${Z.retired}</b>learned for good 🌟</div>${later ? `<div class="stat"><b>${later}</b>coming back another day</div>` : ''}</div>
-      <p class="muted" style="margin:0">Review rounds help you remember. They don’t change your stars.</p>
+      <p class="muted" style="margin:0">Review rounds help you remember. They don’t change your stars.</p>${misList(Z.mis)}${growHtml(gr)}
       <div class="row" style="justify-content:center">${left ? `<a class="btn go" href="#/r" data-rerev="1">🔁 Review ${Math.min(left, REVIEW_N)} more</a>` : ''}<a class="btn" href="#/">🏠 Home</a></div></div>`;
     if (ok) burst();
     window.scrollTo(0, 0);
@@ -240,7 +336,9 @@
     lvs[Z.l] = Math.max(lvs[Z.l] || 0, stars);
     const endL = Z.qs[Z.n - 1].lv, path = Z.qs.map(q => q.lv).filter((l, i, a) => i === 0 || l !== a[i - 1]);
     p.prog[id] = { best: Math.max(old.best, stars), att: old.att + 1, last: s, lastL: Z.l, endL, lvs, date: Date.now() };
+    remember(id, Z.qs);
     save();
+    const gr = growRound(Z.fix);
     const list = topicsOf(Z.t.g), nx = list[list.findIndex(t => t.id === id) + 1];
     /* suggest starting next time where the round ended, otherwise the usual star-based nudge */
     const up = endL > Z.l ? endL : stars === 3 && Z.l < 3 ? Z.l + 1 : 0, down = endL < Z.l ? endL : stars <= 1 && Z.l > 1 ? Z.l - 1 : 0;
@@ -249,7 +347,7 @@
     app.innerHTML = `<div class="card result stack"><div style="font-size:3rem">${stars ? '🏆' : '💪'}</div><h1>${msg}</h1><div>${starsHtml(stars)}</div>
       <div class="stats"><div class="stat"><b>${fmtScore(s)}/10</b>points (right on first try)</div><div class="stat"><b>${lvTag(endL)}</b>level you ended on</div><div class="stat"><b>${lvs[Z.l]}★</b>best on ${LV[Z.l].name}</div></div>
       <p class="muted" style="margin:0">Your path: ${path.map(lvTag).join(' → ')}${half ? `<br>Questions easier than ${LV[Z.l].name} count half a point.` : ''}</p>
-      ${Z.l === 3 && stars === 3 ? '<p><b>💎 Hard master!</b></p>' : ''}
+      ${Z.l === 3 && stars === 3 ? '<p><b>💎 Hard master!</b></p>' : ''}${misList(Z.mis)}${growHtml(gr)}
       <div class="row" style="justify-content:center">${up ? `<a class="btn warn" href="#/q/${id}?l=${up}">Try ${LV[up].name} ${LV[up].ic}</a>` : ''}${down ? `<a class="btn warn" href="#/q/${id}?l=${down}">Try ${LV[down].name} ${LV[down].ic} first</a>` : ''}<a class="btn go" href="#/q/${id}?l=${Z.l}" data-redo="1">↻ Practice again</a>${revDue().length ? '<a class="btn alt" href="#/r">🔁 Review</a>' : ''}${nx ? `<a class="btn" href="#/t/${nx.id}">Next topic →</a>` : ''}<a class="btn alt" href="#/w?t=${id}">🖨️ Worksheet</a><a class="btn alt" href="#/g/${Z.t.g}">All topics</a></div></div>`;
     if (stars) burst();
     window.scrollTo(0, 0);
@@ -296,13 +394,15 @@
     const score = res.reduce((s, r) => s + (r.ok ? r.pts : 0), 0), max = res.reduce((s, r) => s + r.pts, 0), correct = res.filter(r => r.ok).length;
     const p = me(); p.mock = p.mock || {}; const key = g.id + ':' + M.kind, prev = p.mock[key];
     if (!prev || score / max >= prev.score / prev.max) p.mock[key] = { score, max, correct, n: res.length, secs, date: Date.now() };
+    res.forEach(r => { r.hit = r.ok ? null : misOf(r.q, r.a); if (r.hit) logMis(r.q, r.hit); });
     save();
+    const gr = growRound(0);
     const pct = score / max, msg = pct >= .85 ? 'Contest star! 🌟' : pct >= .6 ? 'Strong work! 💪' : pct >= .35 ? 'Good start. Review and try again.' : 'Tough contest! Every puzzle you review makes the next one easier.';
     app.innerHTML = `<div class="card result stack"><div style="font-size:3rem">${pct >= .6 ? '🏅' : '🧩'}</div><h1>${msg}</h1>
       <div class="stats"><div class="stat"><b>${score}/${max}</b>${max === correct ? 'points' : 'points'}</div><div class="stat"><b>${correct}/${res.length}</b>correct</div><div class="stat"><b>${mmss(secs)}</b>of ${M.cfg.min}:00 used</div></div>
-      <div class="row" style="justify-content:center"><a class="btn go" href="#/m/${g.id}?k=${M.kind}" data-remock="1">↻ New mock</a><a class="btn alt" href="#/g/${g.id}">Back to topics</a><a class="btn alt" href="#/w?g=${g.id}&l=4">🖨️ Print a mock</a></div></div>
+      ${growHtml(gr)}<div class="row" style="justify-content:center"><a class="btn go" href="#/m/${g.id}?k=${M.kind}" data-remock="1">↻ New mock</a><a class="btn alt" href="#/g/${g.id}">Back to topics</a><a class="btn alt" href="#/w?g=${g.id}&l=4">🖨️ Print a mock</a></div></div>
       <h2 style="margin-top:20px">Review</h2>
-      <div class="review">${res.map((r, i) => `<details class="rv ${r.ok ? 'ok' : 'no'}"${r.ok ? '' : ' open'}><summary>${r.ok ? '✅' : r.a === '' ? '⬜' : '❌'} <b>${i + 1}.</b> ${r.ok ? 'Correct' : r.a === '' ? 'Not answered' : 'Your answer: ' + esc(r.a)} <span class="muted">· ${r.pts} pt${r.pts > 1 ? 's' : ''}</span>${r.ok ? '' : ` · Answer: <b>${esc(r.q.a)}</b>`}</summary><div class="qprompt" style="font-size:1.05rem">${r.q.t}</div><div class="qvis">${r.q.v}</div><div class="fb ${r.ok ? 'ok' : 'hint'}">${r.q.e}</div></details>`).join('')}</div>`;
+      <div class="review">${res.map((r, i) => `<details class="rv ${r.ok ? 'ok' : 'no'}"${r.ok ? '' : ' open'}><summary>${r.ok ? '✅' : r.a === '' ? '⬜' : '❌'} <b>${i + 1}.</b> ${r.ok ? 'Correct' : r.a === '' ? 'Not answered' : 'Your answer: ' + esc(r.a)} <span class="muted">· ${r.pts} pt${r.pts > 1 ? 's' : ''}</span>${r.ok ? '' : ` · Answer: <b>${esc(r.q.a)}</b>`}</summary><div class="qprompt" style="font-size:1.05rem">${r.q.t}</div><div class="qvis">${r.q.v}</div>${r.hit ? `<div class="fb no">🤔 ${r.hit.msg}</div>` : ''}<div class="fb ${r.ok ? 'ok' : 'hint'}">${r.q.e}</div></details>`).join('')}</div>`;
     window.scrollTo(0, 0);
   }
 
@@ -359,7 +459,9 @@
         <label class="row"><input type="checkbox" id="readToggle" ${store.read ? 'checked' : ''} style="width:22px;height:22px"> Read questions aloud automatically</label>
         ${installEv ? '<button class="btn" data-act="install">⬇️ Install MathPath on this device</button>' : '<p class="muted" style="margin:0">To install: in Chrome/Edge use the install icon in the address bar; on iPhone/iPad tap Share → Add to Home Screen. After the first visit the app works offline.</p>'}
         ${me() ? `<p class="muted" style="margin:0">🔁 Review list: ${revAll().length} question type${revAll().length === 1 ? '' : 's'} to revisit (${revDue().length} due today). Missed questions come back after 1 and 3 days and leave the list after two correct reviews in a row.</p>` : ''}
+        ${me() ? `<p class="muted" style="margin:0">🏡 Garden: ${gardenOf(me()).pts} growth points, ${gardenItems(gardenOf(me()).pts).length} plants and animals. Points come from effort (finishing rounds, fixing mistakes, coming back on a new day), never from speed or perfect scores, and are never taken away.</p>` : ''}
         <div class="row"><a class="btn warn" href="#/w">🖨️ Make a worksheet</a><button class="btn alt" data-act="who">Switch learner</button></div></div>
+      ${me() ? `<div class="card stack"><h3 style="margin:0">🤔 Common mix-ups</h3><p class="muted" style="margin:0">Wrong answers that match a typical mistake. Useful for choosing what to practice together.</p>${misRows()}</div>` : ''}
       <div class="card">${rows}<button class="btn alt sm" data-act="reset" style="margin-top:14px">Reset progress for this learner</button></div>
       <p class="muted" style="font-size:.85rem">Progress is stored only on this device. Grade 1, 2, 3 and 5 topic titles and order follow enVisionMath Common Core (Pearson, 2012–2015). Kindergarten and Grade 4 use the 14- and 16-topic Common Core lists from secondary sources and may differ slightly from your edition. Questions are original practice items, not copied from the books. MathPath is an independent project and is not affiliated with or endorsed by Pearson or Savvas Learning Company.</p></div>`;
   }
@@ -380,6 +482,7 @@
     if (p[0] === 'm') return startMock(p[1], qp.get('k'));
     if (p[0] === 'w') return viewWS(qp);
     if (p[0] === 'grownups') return viewGrown();
+    if (p[0] === 'garden') return viewGarden();
     viewHome();
   }
   window.addEventListener('hashchange', route);
@@ -429,7 +532,7 @@
     if (a === 'wsnew') { W.seed = seedNow(); return refreshSheets(); }
     if (a === 'print') { if (!W.ids.length) return; return window.print(); }
     if (a === 'install' && installEv) { installEv.prompt(); installEv = null; return; }
-    if (a === 'reset') { if (confirm('Reset all stars, stickers and review questions for ' + me().name + '?')) { me().prog = {}; me().rev = {}; save(); viewGrown(); } return; }
+    if (a === 'reset') { if (confirm('Reset all stars, stickers, review questions, mix-up counts and the garden for ' + me().name + '?')) { me().prog = {}; me().rev = {}; me().mis = {}; me().seen = {}; me().garden = { pts: 0, day: 0 }; save(); viewGrown(); } return; }
   });
   document.addEventListener('input', e => {
     if (e.target.id === 'mAns' && M) {

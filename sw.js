@@ -1,5 +1,5 @@
 /* MathPath service worker: cache-first app shell so it works fully offline. */
-const CACHE = 'mathpath-v5';
+const CACHE = 'mathpath-v7';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './curriculum.js', './curriculum35.js', './contest.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png'];
 
