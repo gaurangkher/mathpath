@@ -40,6 +40,28 @@ Without the secrets the job logs a warning and skips. Use this **or** the Git-co
 
 Connect the repo in Netlify; `netlify.toml` already sets the build command and publish directory.
 
+## Content audit
+
+```sh
+node scripts/content_audit.js            # table + issues in the terminal
+node scripts/content_audit.js --md       # Markdown report
+node scripts/content_audit.js --check    # exit 1 if any ERROR (used in CI)
+node scripts/content_audit.js --grade 1  # one grade only; also --rounds N, --json FILE
+```
+
+Generates practice rounds for every topic at Easy, Medium and Hard and reports number size per level,
+distinct questions, repeated answers, repeated facts within a round, and word-problem share. It checks
+that Hard is harder than Medium (MPA-44: larger numbers, or for facts within 20 at least 60% that bridge ten;
+topics with a `cap` from their standard, like K within 10, only need a higher median), that Grade 1 Hard facts
+within 20 bridge ten at least 60% of the time, that no round repeats a fact or has 3+ questions with the same
+answer (MPA-45), and that K–2 operations topics have enough word problems (MPA-48, warning only). Needs only Node.js.
+CI runs it as the `content-audit` job and fails the build on any ERROR; the report is on the workflow run's Summary page.
+
+Level profiles: generators say what Easy / Medium / Hard mean with `L(e, m, h)`, `pair()` and `diff()` in
+`curriculum.js` (see the comment there). Medium is unchanged. Practice rounds de-duplicate by `factKeys()`
+(the math, not the HTML), cap repeated answers at 2 per 10, and skip facts the learner saw in their last
+~3 rounds of the topic (`profile.seen`).
+
 ## Notes
 
 - `research/` holds copyrighted reference books and is git-ignored; only `research/standards-map/` is tracked.
