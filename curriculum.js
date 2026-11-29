@@ -105,6 +105,11 @@
     'hour-hand-next': 'Reads the hour as the next number once the hour hand moves past',
     'coins-counted': 'Counts the coins instead of adding their values',
     'equals-answer': 'Reads the equal sign as “the answer comes next”',
+    'count-start': 'Counts the starting number when counting on or back',
+    'drop-zero': 'Drops a zero when multiplying by a multiple of 10',
+    'one-step': 'Stops after the first step of a two-step problem',
+    'area-perimeter': 'Mixes up area and perimeter',
+    'half-perimeter': 'Adds only two sides (or uses half the perimeter) for a rectangle’s perimeter',
     'added-both': 'Adds the numbers shown instead of finding the missing part',
     'count-by-ones': 'Counts on by ones instead of by the skip-count number',
     'add-denominators': 'Adds or subtracts the denominators too',
@@ -398,17 +403,6 @@
     if (t === 1) { const [a, b] = pair(1, max, hmax); return mis(Q(`{_} + ${b} = ${a + b}`, '', a, null, `${a} + ${b} = ${a + b}, so the missing number is ${a}.`), [[a + 2 * b, 'added-both', `${a + b} is the total. Find the missing part: what plus ${b} makes ${a + b}?`]]); }
     const [c, a] = diff(1, max, hmax); return mis(Q(`${c} ${MINUS} {_} = ${a}`, '', c - a, null, `${c} ${MINUS} ${c - a} = ${a}.`), [[c + a, 'added-both', `Start with ${c} and take some away to leave ${a}. The missing number is smaller than ${c}.`]]);
   };
-  const gTrueFalse = (max, hmax) => () => {
-    const [a, b] = pair(1, max, hmax); let c = a + b; const tr = rnd() < .5;
-    if (!tr) c += pick([-2, -1, 1, 2]); if (c < 0) c = a + b + 1;
-    const ok = c === a + b;
-    return Q('Is this true or false?', `<div class="big2">${a} + ${b} = ${c}</div>`, ok ? 'true' : 'false', ['true', 'false'], `${a} + ${b} = ${a + b}, so it is ${ok ? 'true' : 'false'}.`);
-  };
-  const gEqSides = () => {
-    const T = ri(6, 18), a = ri(2, T - 2), c = ri(1, T - 1);
-    const why = `The = sign means both sides are worth the same. The left side is ${T}, so ${c} + ? must also make ${T}.`;
-    return mis(Q(`${a} + ${T - a} = ${c} + {_}`, '', T - c, null, `${a} + ${T - a} = ${T}. ${c} + ${T - c} = ${T}.`), [[T, 'equals-answer', why], [T + c, 'equals-answer', why]]);
-  };
   const gFactFamily = (max, hmax) => () => {
     const [a, b] = pair(1, max, hmax), s = a + b;
     return Q(`${a} + ${b} = ${s}, so ${s} ${MINUS} ${b} = {_}`, '', a, null, `Addition and subtraction are partners: ${s} ${MINUS} ${b} = ${a}.`);
@@ -600,7 +594,10 @@
     do { a = ri(21, 99); b = ri(11, a - 1); g++; } while (g < 500 && ((a % 10) < (b % 10)) !== regroup);
     return mis(Q(`${a} ${MINUS} ${b} = {_}`, '', a - b, null, regroup ? `Not enough ones, so trade 1 ten for 10 ones. ${a} ${MINUS} ${b} = ${a - b}.` : `Subtract tens and ones: ${a} ${MINUS} ${b} = ${a - b}.`), misSub(a, b));
   };
+  /* Hard (MPA-47, 2.NBT.B.7): regroup in both the ones and the tens (367 + 285, 532 − 276) most of the time */
+  const both3 = sub => { let a, b, g = 0; do { a = riU(sub ? 300 : 150, sub ? 999 : 699); b = riU(111, sub ? a - 100 : 999 - a); g++; } while (g < 500 && (sub ? !(a % 10 < b % 10 && Math.floor(a / 10) % 10 <= Math.floor(b / 10) % 10) : !(a % 10 + b % 10 >= 10 && Math.floor(a / 10) % 10 + Math.floor(b / 10) % 10 >= 9))); return [a, b]; };
   const gAdd3 = () => {
+    if (_lv === 3 && rnd() < .6) { const [a, b] = both3(false); return mis(Q(`${a} + ${b} = {_}`, '', a + b, null, `Ones: ${a % 10} + ${b % 10} = ${a % 10 + b % 10}, regroup 1 ten. Tens: regroup again into hundreds. ${a} + ${b} = ${a + b}.`), misAdd(a, b)); }
     const m = ri(0, 2); let a, b;
     if (m === 0) { a = ri(1, 8) * 100; b = ri(1, 9 - a / 100) * 100; }
     else if (m === 1) { a = ri(1, 80) * 10; b = ri(1, Math.min(90, Math.floor((999 - a) / 10))) * 10; }
@@ -608,6 +605,7 @@
     return mis(Q(`${a} + ${b} = {_}`, '', a + b, null, `Add by place value: ${a} + ${b} = ${a + b}.`), misAdd(a, b));
   };
   const gSub3 = () => {
+    if (_lv === 3 && rnd() < .6) { const [a, b] = both3(true); return mis(Q(`${a} ${MINUS} ${b} = {_}`, '', a - b, null, `Not enough ones: trade 1 ten for 10 ones. Then not enough tens: trade 1 hundred for 10 tens. ${a} ${MINUS} ${b} = ${a - b}.`), misSub(a, b)); }
     const m = ri(0, 2); let a, b;
     if (m === 0) { a = ri(2, 9) * 100; b = ri(1, a / 100 - 1) * 100; }
     else if (m === 1) { a = ri(20, 99) * 10; b = ri(1, a / 10 - 1) * 10; }
@@ -621,6 +619,202 @@
     return Q('What is the name of this shape?', shape(draw), s, ['triangle', 'quadrilateral', 'pentagon', 'hexagon'], `A shape with ${n} sides is a ${s}.`);
   };
 
+
+  /* ---------- MPA-50: standards gaps (1.OA.C.5, 1.OA.D.7, 1.OA.A.2, 2.MD.B.5–6, 2.MD.D.9) ---------- */
+  /* number line from lo to hi with a tick every `step` (labels every `lab`), optional jumps [{from, to}] drawn as arcs and
+     an optional point. Works for counting on (+1 jumps), counting back, and open-number-line jumps by tens and ones. */
+  function numLine(lo, hi, step, lab, o) {
+    o = o || {};
+    const x0 = 16, x1 = 324, X = v => (x0 + (x1 - x0) * (v - lo) / (hi - lo)).toFixed(1), y = 62;
+    let s = `<line x1="${x0 - 6}" y1="${y}" x2="${x1 + 6}" y2="${y}" stroke="#334" stroke-width="2.5"/>`;
+    for (let v = lo; v <= hi; v += step) {
+      const big = (v - lo) % lab === 0;
+      s += `<line x1="${X(v)}" y1="${y - (big ? 8 : 5)}" x2="${X(v)}" y2="${y + (big ? 8 : 5)}" stroke="#334" stroke-width="${big ? 2 : 1.2}"/>`;
+      if (big && !(o.hide || []).includes(v)) s += `<text x="${X(v)}" y="${y + 24}" text-anchor="middle" font-size="12" font-weight="700" fill="#334">${v}</text>`;
+    }
+    (o.jumps || []).forEach(j => {
+      const a = +X(j.from), b = +X(j.to), m = (a + b) / 2, h = Math.min(22, 8 + Math.abs(b - a) / 4);
+      s += `<path d="M${a} ${y - 3} Q${m} ${y - 3 - h * 2} ${b} ${y - 3}" fill="none" stroke="#d6336c" stroke-width="2"/><polygon points="${b},${y - 3} ${b + (b > a ? -6 : 6)},${y - 10} ${b + (b > a ? -1 : 1)},${y - 12}" fill="#d6336c"/>`;
+      if (j.label) s += `<text x="${m}" y="${y - 8 - h}" text-anchor="middle" font-size="11" font-weight="800" fill="#d6336c">${j.label}</text>`;
+    });
+    (o.marks || []).forEach(v => { s += `<circle cx="${X(v)}" cy="${y}" r="6" fill="#1c7ed6" stroke="#fff" stroke-width="2"/>`; });
+    if (o.point !== undefined) s += `<circle cx="${X(o.point)}" cy="${y}" r="8" fill="#e5484d" stroke="#fff" stroke-width="2"/>`;
+    return S(340, 96, s, 'nl');
+  }
+  /* 1.OA.C.5: relate counting on / counting back to adding and subtracting.
+     Easy: within 10, jumps of 1–3 shown. Medium: within 20, jumps of 1–4. Hard: count on to subtract (13 − 9: count on from 9),
+     or jumps of 4–6 that cross ten. */
+  const gCountOn = sub => () => {
+    const M = L(10, 20, 20);
+    if (_lv === 3 && rnd() < .5) {
+      const b = riU(5, 9), c = riU(11, Math.min(18, b + 6)), a = c - b, jumps = Array.from({ length: a }, (_, i) => ({ from: b + i, to: b + i + 1 }));
+      return mis(Q(`${c} ${MINUS} ${b} = {_}. Count on from ${b} to ${c}. How many jumps?`, numLine(0, 20, 1, 5, { marks: [b, c] }), a, null, `Start at ${b} and count on to ${c}: ${jumps.map(j => j.to).join(', ')}. That is ${a} jumps, so ${c} ${MINUS} ${b} = ${a}.`), [[c, 'added-both', `Count the jumps from ${b} to ${c}, not the number you land on.`]]);
+    }
+    const b = L(riU(1, 3), riU(1, 4), riU(4, 6));
+    let a;
+    if (_lv === 3) a = sub ? riU(11, 16) : riU(5, 9); else a = sub ? riU(b + 1, M) : riU(0, M - b);
+    if (sub && _lv === 3 && a % 10 >= b) a = 10 + riU(0, b - 1);   /* cross back over ten: 13 − 5 */
+    if (!sub && _lv === 3 && a + b <= 10) a = 11 - b + riU(0, Math.min(3, 9 - (11 - b)));
+    const end = sub ? a - b : a + b, jumps = Array.from({ length: b }, (_, i) => sub ? { from: a - i, to: a - i - 1 } : { from: a + i, to: a + i + 1 });
+    const t = sub ? `Start at ${a}. Count back ${b}. ${a} ${MINUS} ${b} = {_}` : `Start at ${a}. Count on ${b}. ${a} + ${b} = {_}`;
+    return mis(Q(t, numLine(0, M, 1, 5, { jumps, marks: [a] }), end, null, `${sub ? 'Count back' : 'Count on'} ${b} from ${a}: ${jumps.map(j => j.to).join(', ')}. You land on ${end}.`),
+      [[sub ? a + b : a - b, 'op-swap', sub ? `Counting back means the number gets smaller.` : `Counting on means the number gets bigger.`], [sub ? end + 1 : end - 1, 'count-start', `Don't count the number you start on. The first jump lands on ${sub ? a - 1 : a + 1}.`]]);
+  };
+  /* 1.OA.D.7: is the equation true? Easy: a + b = c. Medium: also c = a + b (answer on the left) and n = n.
+     Hard: operations on both sides (4 + 5 = 3 + 6), subtraction, and turn-around facts. */
+  const gTrueFalse = (max, hmax) => () => {
+    const [a, b] = pair(1, max, hmax), s = a + b, near = () => s + pick([-2, -1, 1, 2]) || s + 1, k = L(0, ri(0, 2), riU(0, 3)), tr = rnd() < .5;
+    let eq, ok, why;
+    if (k === 0) { const c = tr ? s : near(); eq = `${a} + ${b} = ${c}`; ok = c === s; why = `${a} + ${b} = ${s}, so it is ${ok ? 'true' : 'false'}.`; }
+    else if (k === 1) { const c = tr ? s : near(); eq = `${c} = ${a} + ${b}`; ok = c === s; why = `The = sign can come first. ${a} + ${b} is ${s}, so ${c} = ${a} + ${b} is ${ok ? 'true' : 'false'}.`; }
+    else if (k === 2) { const c = riU(1, s - 1), d = tr ? s - c : s - c + pick([-1, 1]) || s - c + 1; eq = `${a} + ${b} = ${c} + ${d}`; ok = c + d === s; why = `Both sides must be worth the same. ${a} + ${b} = ${s} and ${c} + ${d} = ${c + d}, so it is ${ok ? 'true' : 'false'}.`; }
+    else { const c = tr ? a : a + pick([-1, 1]) || a + 1; eq = `${s} ${MINUS} ${b} = ${c}`; ok = c === a; why = `${s} ${MINUS} ${b} = ${a}, so it is ${ok ? 'true' : 'false'}.`; }
+    const q = Q(`Is this true or false?<div class="big2">${eq}</div>`, '', ok ? 'true' : 'false', ['true', 'false'], why);
+    /* a false "answer first" equation such as 8 = 5 + 3 → children who read = as "the answer comes next" call it false */
+    if (k === 1 && ok) return mis(q, [['false', 'equals-answer', 'The = sign means “is the same as”. The total can be on either side.']]);
+    return q;
+  };
+  /* 1.OA.D.7–8 equal sign as balance: a + b = c + ?. Easy: totals to 10, the blank is a plain partner. Medium: totals to 18.
+     Hard: totals 11–20 and the blank can be on either side (? + 6 = 7 + 8). */
+  const gEqSides = () => {
+    const Tt = L(riU(4, 10), riU(6, 18), riU(11, 20)), a = riU(1, Tt - 1), c = riU(1, Tt - 1), left = _lv === 3 && rnd() < .5;
+    const why = `The = sign means both sides are worth the same. ${a} + ${Tt - a} = ${Tt}, so the other side must also make ${Tt}.`;
+    const t = left ? `{_} + ${c} = ${a} + ${Tt - a}` : `${a} + ${Tt - a} = ${c} + {_}`;
+    return mis(Q(t, '', Tt - c, null, `${a} + ${Tt - a} = ${Tt}. ${c} + ${Tt - c} = ${Tt}.`), [[Tt, 'equals-answer', why], [Tt + c, 'equals-answer', why]]);
+  };
+  /* 1.OA.A.2 three addends in a story. Easy: total to 10. Medium/Hard: total to 20; Hard puts a make-ten pair first and last. */
+  const gWord3 = () => {
+    const n1 = pick(NAMES), th = pick(THINGS)[0], M = L(10, 20, 20);
+    let a, b, c;
+    if (_lv === 3) { a = riU(2, 8); c = 10 - a; b = riU(2, Math.min(9, M - 10)); }
+    else { a = riU(2, Math.floor(M / 3) + 1); b = riU(2, Math.floor(M / 3) + 1); c = riU(2, Math.max(2, Math.min(9, M - a - b))); }
+    const places = shuf(['in a box', 'in a bag', 'on the table', 'on a shelf']);
+    return Q(`${n1} has ${a} ${th} ${places[0]}, ${b} ${th} ${places[1]} and ${c} ${th} ${places[2]}. How many ${th} does ${n1} have in all? {_}`, '', a + b + c, null,
+      a + c === 10 ? `Look for a ten: ${a} + ${c} = 10. Then 10 + ${b} = ${a + b + c}.` : `Add two numbers first: ${a} + ${b} = ${a + b}. Then ${a + b} + ${c} = ${a + b + c}.`);
+  };
+  /* 2.MD.B.6: whole numbers as points on a number line, and sums/differences as jumps (open number line).
+     Easy: 0–100 by tens, points on tens. Medium: points on fives, jumps of one ten and some ones.
+     Hard: ticks every 2 between labels (read 46), or two-digit ± two-digit as jumps of tens then ones. */
+  const gNumLine2 = () => {
+    if (rnd() < .5) {
+      const lo = L(0, 10 * riU(0, 5), 10 * riU(1, 6)), hi = lo + L(100, 50, 20), step = L(10, 5, 2), lab = L(20, 10, 10), p = lo + step * riU(1, (hi - lo) / step - 1);
+      return Q('What number is at the red point? {_}', numLine(lo, hi, step, lab, { point: p }), p, null, `The ticks count by ${step}s. Count on from ${lo}: the point is at ${p}.`);
+    }
+    const sub = rnd() < .5, tens = L(riU(1, 3), riU(1, 3), riU(2, 4)) * 10, ones = L(0, riU(1, 9), riU(2, 9)), b = tens + ones;
+    const a = sub ? riU(b + 10, 99) : riU(10, 99 - b), mid = sub ? a - tens : a + tens, end = sub ? a - b : a + b;
+    const lo = Math.max(0, Math.floor(Math.min(a, end) / 10) * 10 - 10), hi = Math.min(lo + 100, Math.ceil(Math.max(a, end) / 10) * 10 + 10);
+    const jumps = [{ from: a, to: mid, label: `${sub ? MINUS : '+'}${tens}` }]; if (ones) jumps.push({ from: mid, to: end, label: `${sub ? MINUS : '+'}${ones}` });
+    return mis(Q(`The jumps show ${a} ${sub ? MINUS : '+'} ${b}. Where do they land? {_}`, numLine(lo, hi, 10, 10, { jumps, marks: [a] }), end, null, `${sub ? 'Jump back' : 'Jump'} ${tens} to ${mid}${ones ? `, then ${ones} more to ${end}` : ''}.`), sub ? misSub(a, b) : misAdd(a, b));
+  };
+  /* 2.MD.B.5 measurement word problems within 100 (same units). Hard adds "how much longer" and two-step. */
+  const gMeasureWord = () => {
+    const o = pick([['ribbon', 'cm'], ['rope', 'feet'], ['string', 'inches'], ['path', 'meters'], ['scarf', 'inches']]), n = pick(NAMES), M = L(30, 70, 99), k = L(ri(0, 1), ri(0, 2), riU(1, 3));
+    if (k === 0) { const [a, b] = pair(4, M); return mis(Q(`${n} has a ${o[0]} ${a} ${o[1]} long and another ${b} ${o[1]} long. How long are they put end to end? {_} ${o[1]}`, '', a + b, null, `${a} + ${b} = ${a + b} ${o[1]}.`), misAdd(a, b)); }
+    if (k === 1) { const [a, b] = diff(4, M); return mis(Q(`A ${o[0]} is ${a} ${o[1]} long. ${n} cuts off ${b} ${o[1]}. How long is it now? {_} ${o[1]}`, '', a - b, null, `${a} ${MINUS} ${b} = ${a - b} ${o[1]}.`), misSub(a, b)); }
+    if (k === 2) { const [a, b] = diff(4, M); return mis(Q(`${n}'s ${o[0]} is ${a} ${o[1]} long. A friend's ${o[0]} is ${b} ${o[1]} long. How much longer is ${n}'s ${o[0]}? {_} ${o[1]}`, '', a - b, null, `Compare by subtracting: ${a} ${MINUS} ${b} = ${a - b} ${o[1]}.`), [[a + b, 'op-swap', '“How much longer” asks for the difference, so subtract.']].concat(misSub(a, b))); }
+    const a = riU(40, 90), b = riU(10, 30), c = riU(5, Math.min(30, a - b - 1));
+    return Q(`A ${o[0]} is ${a} ${o[1]} long. ${n} cuts off ${b} ${o[1]}, then another ${c} ${o[1]}. How long is it now? {_} ${o[1]}`, '', a - b - c, null, `${a} ${MINUS} ${b} = ${a - b}. ${a - b} ${MINUS} ${c} = ${a - b - c} ${o[1]}.`);
+  };
+  /* whole-number line plot (2.MD.D.9) */
+  function linePlotW(lo, counts, unit) {
+    const n = counts.length, gap = Math.min(44, 300 / n), W = gap * n + 24, ym = Math.max(...counts, 1), base = 18 + ym * 18;
+    let s = `<line x1="6" y1="${base}" x2="${W - 6}" y2="${base}" stroke="#334" stroke-width="2.5"/>`;
+    counts.forEach((c, i) => {
+      const x = 12 + gap * i + gap / 2;
+      s += `<line x1="${x}" y1="${base - 6}" x2="${x}" y2="${base + 6}" stroke="#334" stroke-width="2"/><text x="${x}" y="${base + 22}" text-anchor="middle" font-size="12" font-weight="700" fill="#334">${lo + i}</text>`;
+      for (let j = 0; j < c; j++) s += `<text x="${x}" y="${base - 6 - j * 18}" text-anchor="middle" font-size="16" font-weight="800" fill="#e5484d">✕</text>`;
+    });
+    s += `<text x="${W / 2}" y="${base + 40}" text-anchor="middle" font-size="11" fill="#666">length (${unit})</text>`;
+    return S(W, base + 46, s, 'lplot');
+  }
+  /* 2.MD.D.9: measure several objects, show the lengths on a line plot, answer questions.
+     Easy: read one column. Medium: how many in all, or most common length. Hard: how many longer/shorter than, or the
+     difference between the longest and shortest. */
+  const gLinePlotM = () => {
+    const it = pick([['pencils', 'inches'], ['crayons', 'centimeters'], ['leaves', 'inches'], ['shoes', 'inches'], ['sticks', 'inches']]), lo = riU(2, 6), w = L(4, 5, riU(5, 7));
+    let counts; do { counts = Array.from({ length: w }, () => riU(0, 4)); } while (counts.reduce((x, y) => x + y, 0) < 5 || counts[0] === 0 || new Set(counts).size < 3);
+    const last = counts.length - 1 - [...counts].reverse().findIndex(c => c > 0);
+    const v = linePlotW(lo, counts, it[1]), n = pick(NAMES), intro = `${n} measured some ${it[0]} and made this line plot.`, k = L(0, ri(0, 2), riU(1, 3));
+    if (k === 0) { const i = riU(0, w - 1); return Q(`${intro} How many ${it[0]} are ${lo + i} ${it[1]} long? {_}`, v, counts[i], null, `Count the ✕ marks above ${lo + i}: ${counts[i]}.`); }
+    if (k === 1) { const t = counts.reduce((x, y) => x + y, 0); return Q(`${intro} How many ${it[0]} did ${n} measure? {_}`, v, t, null, `Each ✕ is one ${it[0].replace(/s$/, '')}: ${counts.join(' + ')} = ${t}.`); }
+    if (k === 2) { const i = riU(1, w - 2), longer = rnd() < .5, c = longer ? counts.slice(i + 1).reduce((x, y) => x + y, 0) : counts.slice(0, i).reduce((x, y) => x + y, 0); return Q(`${intro} How many ${it[0]} are ${longer ? 'longer' : 'shorter'} than ${lo + i} ${it[1]}? {_}`, v, c, null, `Count the ✕ marks ${longer ? 'to the right' : 'to the left'} of ${lo + i}: ${c}.`); }
+    return Q(`${intro} How much longer is the longest one than the shortest one? {_} ${it[1]}`, v, last, null, `The longest is ${lo + last} ${it[1]} and the shortest is ${lo} ${it[1]}: ${lo + last} ${MINUS} ${lo} = ${last}.`);
+  };
+
+  /* ---------- MPA-47: two-digit addition and subtraction, Grades 1–2 ---------- */
+  /* 1.NBT.C.4: 2-digit + 1-digit shown with blocks. Easy: no new ten (23 + 4). Medium: half make a new ten.
+     Hard: always make a new ten, with the ones close to a ten (47 + 6, 58 + 7). */
+  const gAddOnes2d = () => {
+    const newTen = L(false, rnd() < .5, true); let a, b, g = 0;
+    do { a = L(riU(11, 49), riU(11, 79), riU(15, 89)); b = L(riU(1, 6), riU(1, 9), riU(4, 9)); g++; } while (g < 300 && (a + b > 99 || ((a % 10 + b % 10 >= 10) !== newTen) || (_lv === 3 && a % 10 < 5)));
+    const t = Math.floor(a / 10), o = a % 10;
+    return mis(Q(`${a} + ${b} = {_}`, `<div class="eqv">${baseTen(0, t, o)}<span class="op">+</span>${baseTen(0, 0, b)}</div>`, a + b, null,
+      newTen ? `${o} ones + ${b} ones = ${o + b} ones. Make a new ten: ${t} tens + 1 ten = ${t + 1} tens, and ${o + b - 10} ones left. ${a + b}.` : `Add the ones: ${o} + ${b} = ${o + b}. The tens stay ${t}. ${a + b}.`), misAdd(a, b));
+  };
+  /* 2-digit − 1-digit shown with blocks (the last ones are crossed out). Easy: enough ones (37 − 4). Medium: half need a
+     ten broken into ones. Hard: always break a ten (52 − 7). */
+  const gSubOnes2d = () => {
+    const regroup = L(false, rnd() < .5, true); let a, b, g = 0;
+    do { a = L(riU(15, 49), riU(21, 89), riU(21, 95)); b = L(riU(1, 5), riU(1, 9), riU(4, 9)); g++; } while (g < 300 && ((a % 10 < b) !== regroup || a - b < 10));
+    const t = Math.floor(a / 10), o = a % 10;
+    return mis(Q(`${a} ${MINUS} ${b} = {_}`, baseTen(0, t, o), a - b, null,
+      regroup ? `Only ${o} ones, so break 1 ten into 10 ones: ${t - 1} tens and ${o + 10} ones. Take away ${b}: ${o + 10 - b} ones left. ${a - b}.` : `Take ${b} from the ${o} ones: ${o - b} left. The tens stay ${t}. ${a - b}.`), misSub(a, b));
+  };
+  /* 1.NBT.C.4 model question: which blocks show the sum? Choices are pictures A/B/C; the distractors show typical mistakes
+     (the tens added as ones, or the ones not regrouped / tens not changed). Easy: tens + tens. Medium: 2-digit + tens.
+     Hard: 2-digit + tens or 2-digit + 1-digit across a ten. Subtraction mirrors it (76 − 30). */
+  const gTensModel = sub => () => {
+    const k = L(0, 1, rnd() < .5 ? 1 : 2); let a, b;
+    if (k === 0) { a = 10 * riU(2, 6); b = 10 * riU(1, sub ? a / 10 - 1 : 9 - a / 10); }
+    else if (k === 1) { a = riU(sub ? 31 : 11, sub ? 99 : 69); b = 10 * riU(1, sub ? Math.floor(a / 10) - 1 : Math.floor((99 - a) / 10)); }
+    else { if (sub) { a = riU(21, 98); if (a % 10 > 7) a -= 2; b = riU(a % 10 + 1, 9); } else { a = riU(13, 88); if (a % 10 === 0) a += 3; b = riU(10 - a % 10, 9); if (a + b > 99) a -= 10; } }
+    const r = sub ? a - b : a + b, bt = n => baseTen(0, Math.floor(n / 10), n % 10);
+    const wrong = new Set([sub ? (k === 2 ? r + 10 : a - b / 10) : (k === 2 ? r - 10 : a + b / 10), r + (rnd() < .5 ? 10 : -10), r + (rnd() < .5 ? 1 : -1)].filter(v => v > 0 && v < 100 && v !== r));
+    const opts = shuf([r, ...shuf([...wrong]).slice(0, 2)]), L3 = ['A', 'B', 'C'].slice(0, opts.length), ans = L3[opts.indexOf(r)];
+    const q = Q(`Which blocks show ${a} ${sub ? MINUS : '+'} ${b}?`, `<div class="two">${opts.map((n, i) => `<div class="grp"><b>${L3[i]}</b>${bt(n)}</div>`).join('')}</div>`, ans, L3,
+      `${a} ${sub ? MINUS : '+'} ${b} = ${r}: ${Math.floor(r / 10)} tens and ${r % 10} ones. That is picture ${ans}.`);
+    const tw = sub ? a - b / 10 : a + b / 10, ti = opts.indexOf(tw);
+    if (k <= 1 && ti >= 0) mis(q, [[L3[ti], 'tens-as-ones', `${b} is ${b / 10} tens. Only the tens change; the ones stay ${a % 10}.`]]);
+    if (k === 2) { const ni = opts.indexOf(sub ? r + 10 : r - 10); if (ni >= 0) mis(q, [[L3[ni], sub ? 'regroup-no-reduce' : 'no-carry', sub ? 'After you trade a ten for 10 ones, there is one ten less.' : `The ones make ${a % 10 + b}. That is a new ten, so the tens go up by 1.`]]); }
+    return q;
+  };
+  /* 2.NBT.B.6: add up to four two-digit numbers. Easy: three numbers, one pair makes a ten in the ones. Medium: three numbers.
+     Hard: four numbers with a sum up to 200. */
+  const gAddMany = () => {
+    const n = L(3, 3, 4), hi = L(30, 45, 60); let v, s, g = 0;
+    do { v = Array.from({ length: n }, () => riU(11, hi)); if (_lv === 1) v[2] = 10 * riU(1, 2) + (10 - v[0] % 10) % 10; s = v.reduce((x, y) => x + y, 0); g++; } while (g < 300 && (s > L(99, 120, 200) || v.some(x => x < 10)));
+    const tip = n === 4 ? `Add two at a time: ${v[0]} + ${v[1]} = ${v[0] + v[1]}, ${v[2]} + ${v[3]} = ${v[2] + v[3]}, then ${v[0] + v[1]} + ${v[2] + v[3]} = ${s}.` : `Add the tens: ${v.map(x => Math.floor(x / 10) * 10).join(' + ')} = ${v.reduce((x, y) => x + Math.floor(y / 10) * 10, 0)}. Add the ones: ${v.map(x => x % 10).join(' + ')} = ${v.reduce((x, y) => x + y % 10, 0)}. Total ${s}.`;
+    const ones = v.reduce((x, y) => x + y % 10, 0), tens = v.reduce((x, y) => x + Math.floor(y / 10), 0);
+    return mis(Q(`${v.join(' + ')} = {_}`, '', s, null, tip), [[tens * 10 + ones % 10, 'no-carry', `The ones add up to ${ones}. Regroup ${Math.floor(ones / 10)} ten${ones >= 20 ? 's' : ''} into the tens place.`]]);
+  };
+  /* 2.NBT.B.5 missing addend / count up to subtract: 45 + _ = 72. Easy: no regrouping. Medium: either. Hard: always across a ten,
+     total near 100 (or within 1,000 at g2_11 via max). */
+  const gMissAdd2d = (max) => () => {
+    max = max || 99; const regroup = L(false, rnd() < .5, true); let a, b, g = 0;
+    do { a = riU(11, Math.round(max * .7)); b = riU(11, max - a); g++; } while (g < 400 && ((a % 10 + b % 10 >= 10) !== regroup || (_lv === 3 && a + b < max * .6)));
+    const c = a + b, first = rnd() < .5;
+    return mis(Q(first ? `${a} + {_} = ${c}` : `{_} + ${a} = ${c}`, '', b, null, `Count up from ${a} to ${c}${max <= 99 ? `: ${a} → ${Math.ceil(a / 10) * 10 === a ? a + 10 : Math.ceil(a / 10) * 10} → … → ${c}` : ''}. Or subtract: ${c} ${MINUS} ${a} = ${b}.`),
+      [[c + a, 'added-both', `${c} is the total. Find the missing part: ${c} ${MINUS} ${a}.`]].concat(misSub(c, a)));
+  };
+  /* subtract across zero: 70 − 26 (2-digit) or 300 − 145 / 405 − 168 (3-digit). Easy: 2-digit from a ten. Medium: from tens or
+     hundreds. Hard: 3-digit with a zero in the tens (or both zeros), so you regroup twice. */
+  const gSubZero = d => () => {
+    let a, b;
+    if (d === 2) { a = 10 * L(riU(3, 6), riU(3, 9), riU(5, 9)); do { b = riU(11, a - 2); } while (b % 10 === 0); }
+    else if (_lv === 3) { a = rnd() < .5 ? 100 * riU(3, 9) : 100 * riU(3, 9) + riU(1, 5); do { b = riU(101, a - 11); } while (b % 10 <= a % 10 || Math.floor(b / 10) % 10 === 0); }
+    else { a = L(100 * riU(2, 5), rnd() < .5 ? 100 * riU(2, 9) : 10 * riU(11, 99), 0); do { b = riU(11, Math.min(a - 2, L(99, 499, 0))); } while (b % 10 === 0); }
+    return mis(Q(`${a} ${MINUS} ${b} = {_}`, '', a - b, null, `There are no ones to take from, so regroup${a % 100 === 0 && a >= 100 ? ': 1 hundred → 10 tens, then 1 ten → 10 ones' : ''}. ${a} ${MINUS} ${b} = ${a - b}. Check: ${a - b} + ${b} = ${a}.`), misSub(a, b));
+  };
+  /* check subtraction with addition (2.NBT.B.9), and estimate to see if an answer is reasonable */
+  const gCheckSub = max => () => {
+    max = max || 99; let a, b, g = 0;
+    do { a = riU(Math.round(max * .3), max); b = riU(11, a - 5); g++; } while (g < 300 && (_lv === 3 ? a % 10 >= b % 10 : _lv === 1 && a % 10 < b % 10));
+    const r = a - b, k = L(0, ri(0, 1), riU(1, 2));
+    if (k === 0) return mis(Q(`${a} ${MINUS} ${b} = ${r}. Check with addition: ${r} + ${b} = {_}`, '', a, null, `If ${a} ${MINUS} ${b} = ${r}, then ${r} + ${b} must be ${a}.`), misAdd(r, b));
+    if (k === 1) { const wr = placeWise(a, b, true), shown = rnd() < .5 ? r : wr, ok = shown === r; return Q(`${pick(NAMES)} says ${a} ${MINUS} ${b} = ${shown}. Add to check: is it right?`, '', ok ? 'yes' : 'no', ['yes', 'no'], `${shown} + ${b} = ${shown + b}${ok ? `, which is ${a}. It checks!` : `, not ${a}. The answer is ${r}.`}`); }
+    const ro = x => Math.round(x / 10) * 10, est = ro(a) - ro(b), shown = rnd() < .5 || r < 45 ? r : r + pick([-40, -30, 30, 40]), ok = Math.abs(shown - est) <= 10 && shown === r;
+    return Q(`${a} ${MINUS} ${b}: is ${shown} a reasonable answer? Estimate: ${ro(a)} ${MINUS} ${ro(b)} = ${est}.`, '', ok ? 'yes' : 'no', ['yes', 'no'], `${shown} is ${Math.abs(shown - est) <= 10 ? 'close to' : 'far from'} ${est}. The exact answer is ${r}.`);
+  };
   /* ---------- topic map ----------
      Grade 1 and Grade 2 follow the Topic titles/order of enVisionMath Common Core (Pearson, 2012),
      as listed in the Internet Archive catalog records. Kindergarten follows the 14-topic list used by the
@@ -646,17 +840,17 @@
   add('K', 'k14', 'Describe and Compare Measurable Attributes', '📏', 'K.MD.A.1–2', ['Line things up at one end to see which is longer.', 'Compare height and weight: taller, shorter, heavier, lighter.'], () => bars2(9, 5) + '<p>A is longer than B.</p>', [gLonger, gAttr]);
 
   /* Grade 1 — enVisionMath Common Core (2012), Topics 1–16 */
-  add('1', 'g1_1', 'Understanding Addition', '➕', '1.OA.A.1, 1.OA.C.6', ['Add to join two parts into a whole.', 'Use pictures or count on: 4 + 3 → 5, 6, 7.'], () => `<div class="eqv">${objs('🌸', 4)}<span class="op">+</span>${objs('🌸', 3)}</div><div class="big">4 + 3 = 7</div>`, [gAddPic(10, false, 20), gAddEq(1, 10, 20), gWord(2, 10, ['add'], 20)]);
-  add('1', 'g1_2', 'Understanding Subtraction', '➖', '1.OA.A.1, 1.OA.C.6', ['Subtract to take apart or compare.', 'Count back, or think “what plus ___ makes the total?”'], () => objs('🍓', 8, 5, 3) + `<div class="big">8 ${MINUS} 3 = 5</div>`, [gSubPic(10, false, 20), gSubEq(1, 10, 20), gWord(2, 10, ['sub', 'cmp'], 20)]);
+  add('1', 'g1_1', 'Understanding Addition', '➕', '1.OA.A.1, 1.OA.C.5–6', ['Add to join two parts into a whole.', 'Use pictures or count on: 4 + 3 → 5, 6, 7.'], () => `<div class="eqv">${objs('🌸', 4)}<span class="op">+</span>${objs('🌸', 3)}</div><div class="big">4 + 3 = 7</div>`, [gAddPic(10, false, 20), gAddEq(1, 10, 20), gWord(2, 10, ['add'], 20), gCountOn(false)]);
+  add('1', 'g1_2', 'Understanding Subtraction', '➖', '1.OA.A.1, 1.OA.C.5–6', ['Subtract to take apart or compare.', 'Count back, or think “what plus ___ makes the total?”'], () => objs('🍓', 8, 5, 3) + `<div class="big">8 ${MINUS} 3 = 5</div>`, [gSubPic(10, false, 20), gSubEq(1, 10, 20), gWord(2, 10, ['sub', 'cmp'], 20), gCountOn(true)]);
   add('1', 'g1_3', 'Five and Ten Relationships', '🖐️', '1.OA.C.6', ['Use five and ten frames to see number partners.', '3 and 2 make 5. 6 and 4 make 10.'], () => tenFrame(6) + '<div class="big">6 + 4 = 10</div>', [gPartner5, gPartner10(false), gFrame(0, 10), gDecompose]);
   add('1', 'g1_4', 'Addition and Subtraction', '👨‍👩‍👧', '1.OA.A.1, 1.OA.B.3–4', ['Addition and subtraction are partners.', '5 + 3 = 8, so 8 − 3 = 5.'], () => '<div class="big">5 + 3 = 8<br>8 ' + MINUS + ' 3 = 5</div>', [gFactFamily(10, 20), gWord(2, 10, ['add', 'sub', 'cmp'], 20), gMissing(10, 20)]);
-  add('1', 'g1_5', 'Addition Facts to 20', '🧮', '1.OA.C.6', ['Doubles: 6 + 6 = 12. Near doubles: 6 + 7 is one more.', 'Make a ten: 9 + 4 → 9 + 1 = 10, then 10 + 3 = 13.'], () => '<div class="big">8 + 5 → 8 + 2 = 10<br>10 + 3 = 13</div>', [gDoubles, gMake10, gAddEq(2, 20), gWord(3, 20, ['add'])]);
-  add('1', 'g1_6', 'Subtraction Facts to 20', '🔻', '1.OA.C.6, 1.OA.D.7–8', ['Think addition: for 13 − 6, think 6 + ? = 13.', 'The equal sign (=) means both sides are the same amount.'], () => '<div class="big">13 ' + MINUS + ' 6 = 7<br>because 6 + 7 = 13</div>', [gSubEq(2, 20), gThinkAdd, gFactFamily(20), gWord(3, 20, ['sub', 'cmp'])]);
+  add('1', 'g1_5', 'Addition Facts to 20', '🧮', '1.OA.A.2, 1.OA.C.6', ['Doubles: 6 + 6 = 12. Near doubles: 6 + 7 is one more.', 'Make a ten: 9 + 4 → 9 + 1 = 10, then 10 + 3 = 13. With three numbers, look for a ten first.'], () => '<div class="big">8 + 5 → 8 + 2 = 10<br>10 + 3 = 13</div>', [gDoubles, gMake10, gAddEq(2, 20), gWord(3, 20, ['add']), gWord3]);
+  add('1', 'g1_6', 'Subtraction Facts to 20', '🔻', '1.OA.C.6, 1.OA.D.7–8', ['Think addition: for 13 − 6, think 6 + ? = 13.', 'The equal sign (=) means both sides are the same amount.'], () => '<div class="big">13 ' + MINUS + ' 6 = 7<br>because 6 + 7 = 13</div>', [gSubEq(2, 20), gThinkAdd, gFactFamily(20), gWord(3, 20, ['sub', 'cmp']), gTrueFalse(10, 20), gEqSides]);
   add('1', 'g1_7', 'Counting and Number Patterns to 120', '🔢', '1.NBT.A.1', ['Count forward to 120 from any number.', 'Count by 2s, 5s and 10s. 10 more is the next row down on a hundred chart.'], () => '<div class="seq big">5, 10, 15, 20, 25 …</div>', [gSkip([1], 120, true), gSkip([2, 5, 10], 100, true), gNeighbor(90, 119), gMoreLess(10, 100, [1, 10])]);
   add('1', 'g1_8', 'Tens and Ones', '🧱', '1.NBT.B.2', ['A ten is a group of 10 ones.', '3 tens and 4 ones is 34.'], () => baseTen(0, 3, 4) + '<div class="big">34</div>', [gTensOnes]);
   add('1', 'g1_9', 'Comparing and Ordering Numbers to 100', '🐊', '1.NBT.B.3', ['Compare the tens first. If tens match, compare the ones.', 'The symbols < and > open toward the bigger number.'], () => '<div class="big">47 &lt; 52</div><p>4 tens is less than 5 tens.</p>', [gCompareNum(10, 99), gOrder3(10, 99), gCompareNum(10, 99)]);
-  add('1', 'g1_10', 'Adding with Tens and Ones', '🔟', '1.NBT.C.4–5', ['Add tens to tens and ones to ones.', '10 more changes only the tens digit.'], () => '<div class="big">30 + 20 = 50<br>34 + 10 = 44</div>', [gAddTens1, gMoreLess(10, 80, [10], 'more'), gAddTens1]);
-  add('1', 'g1_11', 'Subtracting with Tens and Ones', '🔻', '1.NBT.C.5–6', ['Subtract tens like ones: 5 tens − 2 tens = 3 tens.', '10 less changes only the tens digit.'], () => '<div class="big">50 ' + MINUS + ' 20 = 30<br>56 ' + MINUS + ' 20 = 36</div>', [gSubTens, gMoreLess(20, 90, [10], 'less'), gSubTens]);
+  add('1', 'g1_10', 'Adding with Tens and Ones', '🔟', '1.NBT.C.4–5', ['Add tens to tens and ones to ones.', '10 more changes only the tens digit.'], () => '<div class="big">30 + 20 = 50<br>34 + 10 = 44</div>', [gAddTens1, gAddOnes2d, gTensModel(false), gMoreLess(10, 80, [10], 'more')]);
+  add('1', 'g1_11', 'Subtracting with Tens and Ones', '🔻', '1.NBT.C.5–6', ['Subtract tens like ones: 5 tens − 2 tens = 3 tens.', '10 less changes only the tens digit.'], () => '<div class="big">50 ' + MINUS + ' 20 = 30<br>56 ' + MINUS + ' 20 = 36</div>', [gSubTens, gTensModel(true), gSubOnes2d, gMoreLess(20, 90, [10], 'less')]);
   add('1', 'g1_12', 'Length', '📐', '1.MD.A.1–2', ['Line up units end to end with no gaps.', 'Count how many units long an object is.'], () => unitBar(5, '📎') + '<p>5 paper clips long</p>', [gUnits, gLonger]);
   add('1', 'g1_13', 'Time', '🕒', '1.MD.B.3', ['The short hand shows the hour. The long hand shows the minutes.', 'Long hand on 12 = o’clock. On 6 = half past.'], () => clock(3, 0) + clock(3, 30), [gClock('hour'), gClock('half')]);
   add('1', 'g1_14', 'Using Data to Answer Questions', '📊', '1.MD.C.4', ['Tally marks count by fives.', 'Read a picture graph or bar graph to answer questions.'], () => tally(7) + '<p>7</p>', [gTally, gGraph('pic'), gGraph('bar')]);
@@ -664,22 +858,22 @@
   add('1', 'g1_16', 'Fractions of Shapes', '🍕', '1.G.A.3', ['Halves are 2 equal parts. Fourths are 4 equal parts.', 'Equal parts are the same size.'], () => fraction(2, 1, 'circle') + fraction(4, 1, 'circle') + '<p>one half &nbsp; one fourth</p>', [gFracName([2, 4]), gFracName([2]), gFracName([4])]);
 
   /* Grade 2 — enVisionMath Common Core (2012), Topics 1–16 */
-  add('2', 'g2_1', 'Understanding Addition and Subtraction', '🔄', '2.OA.A.1, 2.OA.B.2', ['Read the story. Ask: am I joining, taking away, or comparing?', 'Addition and subtraction are partners: 7 + 8 = 15, so 15 − 8 = 7.'], () => '<div class="big">Mia has 24. Leo has 15.<br>24 ' + MINUS + ' 15 = 9</div>', [gWord(3, 20, ['add', 'sub', 'cmp']), gMissing(20), gFactFamily(20)]);
+  add('2', 'g2_1', 'Understanding Addition and Subtraction', '🔄', '2.OA.A.1, 2.OA.B.2', ['Read the story. Ask: am I joining, taking away, or comparing?', 'Addition and subtraction are partners: 7 + 8 = 15, so 15 − 8 = 7. The = sign means both sides are worth the same.'], () => '<div class="big">Mia has 24. Leo has 15.<br>24 ' + MINUS + ' 15 = 9</div>', [gWord(3, 20, ['add', 'sub', 'cmp']), gMissing(20), gFactFamily(20), gTrueFalse(20), gEqSides]);
   add('2', 'g2_2', 'Addition Strategies', '⚡', '2.OA.B.2', ['Doubles: 7 + 7 = 14. Near doubles: 7 + 8 is one more.', 'Make a ten: 8 + 5 → 8 + 2 = 10, then 10 + 3 = 13.'], () => '<div class="big">8 + 5 → 8 + 2 = 10<br>10 + 3 = 13</div>', [gDoubles, gMake10, gAddEq(2, 20)]);
   add('2', 'g2_3', 'Subtraction Strategies', '🧠', '2.OA.B.2', ['Think addition: for 15 − 8, think 8 + ? = 15.', 'Count up or back to find the difference.'], () => '<div class="big">15 ' + MINUS + ' 8 = 7<br>because 8 + 7 = 15</div>', [gThinkAdd, gSubEq(2, 20), gFactFamily(20)]);
   add('2', 'g2_4', 'Working with Equal Groups', '🔲', '2.OA.C.3–4', ['Even numbers make pairs with none left over.', 'An array has equal rows. Add each row: 3 + 3 + 3 = 9.'], () => array(3, 3) + '<div class="big">3 + 3 + 3 = 9</div>', [gEvenOdd(20), gArray, gEvenOdd(98)]);
   add('2', 'g2_5', 'Place Value to 100', '🧱', '2.NBT.A.1–2', ['10 ones make 1 ten.', 'Count by 5s and 10s to 100.'], () => baseTen(0, 4, 7) + '<div class="big">47</div>', [gTensOnes, gSkip([5, 10], 100, true), gMoreLess(10, 89, [10])]);
   add('2', 'g2_6', 'Mental Addition', '💭', '2.NBT.B.5, 2.NBT.B.8', ['Add tens in your head: 30 + 20 = 50.', '10 more changes only the tens digit.'], () => '<div class="big">34 + 10 = 44<br>34 + 20 = 54</div>', [gAddTens1, gMoreLess(10, 89, [10], 'more'), gAddEq(10, 60)]);
   add('2', 'g2_7', 'Mental Subtraction', '💭', '2.NBT.B.5, 2.NBT.B.8', ['Subtract tens in your head: 70 − 30 = 40.', '10 less changes only the tens digit.'], () => '<div class="big">56 ' + MINUS + ' 10 = 46<br>56 ' + MINUS + ' 20 = 36</div>', [gSubTens, gMoreLess(20, 99, [10], 'less'), gSubEq(10, 60)]);
-  add('2', 'g2_8', 'Adding Two-Digit Numbers', '➕', '2.NBT.B.5', ['Add tens, add ones. If ones make 10 or more, regroup.', '38 + 27: 8 + 7 = 15 → 1 ten and 5 ones.'], () => '<div class="big">38 + 27 = 65</div>', [gAdd2d(false), gAdd2d(true), gAdd2d(true)]);
-  add('2', 'g2_9', 'Subtracting Two-Digit Numbers', '➖', '2.NBT.B.5', ['Subtract tens, subtract ones.', 'Not enough ones? Trade 1 ten for 10 ones.'], () => '<div class="big">62 ' + MINUS + ' 28 = 34</div>', [gSub2d(false), gSub2d(true), gSub2d(true)]);
+  add('2', 'g2_8', 'Adding Two-Digit Numbers', '➕', '2.NBT.B.5–6', ['Add tens, add ones. If ones make 10 or more, regroup.', '38 + 27: 8 + 7 = 15 → 1 ten and 5 ones. Adding 3 or 4 numbers? Add two at a time, or look for tens.'], () => '<div class="big">38 + 27 = 65</div>', [gAdd2d(true), gAddMany, gMissAdd2d(), gAdd2d(false), gWord(11, 99, ['add', 'cmp'], 99)]);
+  add('2', 'g2_9', 'Subtracting Two-Digit Numbers', '➖', '2.NBT.B.5, 2.NBT.B.9', ['Subtract tens, subtract ones.', 'Not enough ones? Trade 1 ten for 10 ones. Check by adding: 34 + 28 = 62.'], () => '<div class="big">62 ' + MINUS + ' 28 = 34</div>', [gSub2d(true), gSubZero(2), gCheckSub(), gMissAdd2d(), gSub2d(false), gWord(11, 99, ['sub', 'cmp'], 99)]);
   add('2', 'g2_10', 'Place Value to 1,000', '🏗️', '2.NBT.A.1–4, 2.NBT.B.8', ['100 ones = 1 hundred. 10 tens = 1 hundred.', '3 hundreds, 4 tens, 2 ones is 342. Compare hundreds first.'], () => baseTen(3, 4, 2) + '<div class="big">342</div>', [gPV3, gCompareNum(100, 999), gOrder3(), gSkip([5, 10, 100], 1000, true), gMoreLess(100, 800, [10, 100])]);
-  add('2', 'g2_11', 'Three-Digit Addition and Subtraction', '🏔️', '2.NBT.B.7, 2.NBT.B.9', ['Add and subtract by place value: hundreds with hundreds, tens with tens.', 'Use mental math and drawings.'], () => '<div class="big">300 + 400 = 700</div>', [gAdd3, gSub3]);
+  add('2', 'g2_11', 'Three-Digit Addition and Subtraction', '🏔️', '2.NBT.B.7, 2.NBT.B.9', ['Add and subtract by place value: hundreds with hundreds, tens with tens.', 'Use mental math and drawings.'], () => '<div class="big">300 + 400 = 700</div>', [gAdd3, gSub3, gSubZero(3), gMissAdd2d(999)]);
   add('2', 'g2_12', 'Geometry', '🔺', '2.G.A.1–3', ['A quadrilateral has 4 sides. A pentagon has 5. A hexagon has 6.', 'Halves, thirds and fourths are equal shares.'], () => fraction(3, 1, 'circle') + shape('pentagon'), [gShapes2, gSides(['triangle', 'square', 'pentagon', 'hexagon']), gFracName([2, 3, 4])]);
   add('2', 'g2_13', 'Counting Money', '🪙', '2.MD.C.8', ['Penny 1¢, nickel 5¢, dime 10¢, quarter 25¢.', 'Count the biggest coins first.'], () => coins(['Q', 'D', 'N', 'P']) + '<p>25, 35, 40, 41 → 41¢</p>', [gCoins]);
   add('2', 'g2_14', 'Money', '💵', '2.MD.C.8', ['100 cents make 1 dollar.', 'Count by 5s, 10s and 25s to find the value of coins.'], () => coins(['D', 'D', 'D', 'N']) + '<p>10, 20, 30, 35 → 35¢</p>', [gMoney2, gCoins]);
-  add('2', 'g2_15', 'Measuring Length', '📏', '2.MD.A.1–4', ['Line the object up with 0. Read the number at its end.', 'Inches, feet, centimeters and meters are units of length.'], () => ruler(6, 'in') + '<p>6 inches</p>', [gRuler, gUnitPick, gMeasureDiff]);
-  add('2', 'g2_16', 'Time, Graphs, and Data', '⏰', '2.MD.C.7, 2.MD.D.10', ['Count by 5s around the clock for minutes. a.m. is morning; p.m. is afternoon and night.', 'Read each bar or picture row. To compare, subtract.'], () => clock(4, 25) + '<p>4:25</p>', [gClock('five'), gAmPm, gGraph('bar'), gGraph('pic')]);
+  add('2', 'g2_15', 'Measuring Length', '📏', '2.MD.A.1–4, 2.MD.B.5–6', ['Line the object up with 0. Read the number at its end.', 'Inches, feet, centimeters and meters are units of length. A number line is like a ruler: equal jumps for equal amounts.'], () => ruler(6, 'in') + '<p>6 inches</p>', [gRuler, gUnitPick, gMeasureDiff, gMeasureWord, gNumLine2]);
+  add('2', 'g2_16', 'Time, Graphs, and Data', '⏰', '2.MD.C.7, 2.MD.D.9–10', ['Count by 5s around the clock for minutes. a.m. is morning; p.m. is afternoon and night.', 'Read each bar or picture row. To compare, subtract. A line plot puts one ✕ above the number line for each thing measured.'], () => clock(4, 25) + '<p>4:25</p>', [gClock('five'), gAmPm, gGraph('bar'), gGraph('pic'), gLinePlotM]);
 
   /* MPA-44: topics whose standard caps the numbers (K.OA within 10, 1.OA.C.6 make ten, 1.NBT.C within 100) cannot reach further at Hard;
      their Hard is harder by structure instead (both parts big, missing parts, no counters). The audit reads cap. */
