@@ -34,15 +34,15 @@ covered 7 · thin 15 · gap 0 · app-only 0
 
 ## Grade 1
 
-covered 3 · thin 16 · gap 2 · app-only 0
+covered 4 · thin 17 · gap 0 · app-only 0
 
 | Standard | Domain | Status | App topics | Book activities |
 |---|---|---|---|---|
 | 1.OA.1 | Operations and Algebraic Thinking | covered | g1_1, g1_2, g1_4 | Word Problems—Adding To and Taking From; Word Problems—Putting Together, Taking Apart, and Comparing; Adding When Both Addends Are Unknown |
-| 1.OA.2 | Operations and Algebraic Thinking | gap | — | Word Problems with Three Addends |
+| 1.OA.2 | Operations and Algebraic Thinking | thin | g1_5 | Word Problems with Three Addends |
 | 1.OA.3 | Operations and Algebraic Thinking | thin | g1_4 | Spin and Add |
 | 1.OA.4 | Operations and Algebraic Thinking | thin | g1_4 | Finding Unknown Addends |
-| 1.OA.5 | Operations and Algebraic Thinking | gap | — | Counting Forward and Backward |
+| 1.OA.5 | Operations and Algebraic Thinking | covered | g1_1, g1_2 | Counting Forward and Backward |
 | 1.OA.6 | Operations and Algebraic Thinking | covered | g1_1, g1_2, g1_3, g1_5, g1_6 | Addition and Subtraction Bingo; Addition and Subtraction Using Tens |
 | 1.OA.7 | Operations and Algebraic Thinking | thin | g1_6 | True or False Equations Game |
 | 1.OA.8 | Operations and Algebraic Thinking | thin | g1_6 | Addition and Subtraction Equations Game |
@@ -62,7 +62,7 @@ covered 3 · thin 16 · gap 2 · app-only 0
 
 ## Grade 2
 
-covered 6 · thin 16 · gap 4 · app-only 0
+covered 7 · thin 19 · gap 0 · app-only 0
 
 | Standard | Domain | Status | App topics | Book activities |
 |---|---|---|---|---|
@@ -75,19 +75,19 @@ covered 6 · thin 16 · gap 4 · app-only 0
 | 2.NBT.3 | Number and Operations in Base Ten | thin | g2_10 | Puzzles and Expanding Numbers |
 | 2.NBT.4 | Number and Operations in Base Ten | thin | g2_10 | Comparing Numbers through 999 |
 | 2.NBT.5 | Number and Operations in Base Ten | covered | g2_6, g2_7, g2_8, g2_9 | Addition and Subtraction Bingo within 100 |
-| 2.NBT.6 | Number and Operations in Base Ten | gap | — | Making Addition Problems |
+| 2.NBT.6 | Number and Operations in Base Ten | thin | g2_8 | Making Addition Problems |
 | 2.NBT.7 | Number and Operations in Base Ten | thin | g2_11 | Creating Drawings That Represent Addition and Subtraction |
 | 2.NBT.8 | Number and Operations in Base Ten | covered | g2_6, g2_7, g2_10 | Mental Math Go Around |
-| 2.NBT.9 | Number and Operations in Base Ten | thin | g2_11 | Explaining Addition and Subtraction Operations |
+| 2.NBT.9 | Number and Operations in Base Ten | covered | g2_9, g2_11 | Explaining Addition and Subtraction Operations |
 | 2.MD.1 | Measurement and Data | thin | g2_15 | Measuring Objects with the Appropriate Tools |
 | 2.MD.2 | Measurement and Data | thin | g2_15 | Measurements and Length Units |
 | 2.MD.3 | Measurement and Data | thin | g2_15 | Estimating Lengths |
 | 2.MD.4 | Measurement and Data | thin | g2_15 | Expressing Differences in Lengths |
-| 2.MD.5 | Measurement and Data | gap | — | Solving Measurement Word Problems |
-| 2.MD.6 | Measurement and Data | gap | — | Constructing Number Line Diagramsto Show Addition and Subtraction |
+| 2.MD.5 | Measurement and Data | thin | g2_15 | Solving Measurement Word Problems |
+| 2.MD.6 | Measurement and Data | thin | g2_15 | Constructing Number Line Diagramsto Show Addition and Subtraction |
 | 2.MD.7 | Measurement and Data | thin | g2_16 | Time on the Internet; Matching Time Cards |
 | 2.MD.8 | Measurement and Data | covered | g2_13, g2_14 | A Book about Math and Money; The Money Quiz Game |
-| 2.MD.9 | Measurement and Data | gap | — | Measurement and Line Plots |
+| 2.MD.9 | Measurement and Data | thin | g2_16 | Measurement and Line Plots |
 | 2.MD.10 | Measurement and Data | thin | g2_16 | Constructing Picture Graphs and Bar Graphs |
 | 2.G.1 | Geometry | thin | g2_12 | Identifying and Classifying Shapes; Drawing and Naming Shapes |
 | 2.G.2 | Geometry | thin | g2_12 | Partitioning Rectangles into Squares |
@@ -95,7 +95,7 @@ covered 6 · thin 16 · gap 4 · app-only 0
 
 ## Grade 3
 
-covered 4 · thin 18 · gap 3 · app-only 0
+covered 4 · thin 21 · gap 0 · app-only 0
 
 | Standard | Domain | Status | App topics | Book activities |
 |---|---|---|---|---|
@@ -106,11 +106,11 @@ covered 4 · thin 18 · gap 3 · app-only 0
 | 3.OA.5 | Operations and Algebraic Thinking | covered | g3_4, g3_6 | Applying Properties |
 | 3.OA.6 | Operations and Algebraic Thinking | thin | g3_8 | Number Scramble |
 | 3.OA.7 | Operations and Algebraic Thinking | covered | g3_5, g3_6, g3_8 | Multiplication and Division Bingo |
-| 3.OA.8 | Operations and Algebraic Thinking | gap | — | Which Equation? |
+| 3.OA.8 | Operations and Algebraic Thinking | thin | g3_3 | Which Equation? |
 | 3.OA.9 | Operations and Algebraic Thinking | thin | g3_5 | Color the Multiples |
 | 3.NBT.1 | Number and Operations in Base Ten | covered | g3_1, g3_2 | It's Around … |
 | 3.NBT.2 | Number and Operations in Base Ten | covered | g3_2, g3_3 | Helping Zero Find a Place; Finding Sums and Differences |
-| 3.NBT.3 | Number and Operations in Base Ten | gap | — | What Does It Equal? |
+| 3.NBT.3 | Number and Operations in Base Ten | thin | g3_6 | What Does It Equal? |
 | 3.NF.1 | Number and Operations—Fractions | thin | g3_9 | Making Fraction Bars |
 | 3.NF.2 | Number and Operations—Fractions | thin | g3_9 | Placing Fractions on the Number Line |
 | 3.NF.3 | Number and Operations—Fractions | thin | g3_10 | Squares and Fractions; Balancing Fractions |
@@ -123,11 +123,11 @@ covered 4 · thin 18 · gap 3 · app-only 0
 | 3.MD.7 | Measurement and Data | thin | g3_14 | Tiling and Finding Area; Decomposing Areas |
 | 3.MD.8 | Measurement and Data | thin | g3_13 | Area and Finding Perimeter; Perimeter and Finding Area; Designing a Vegetable Garden |
 | 3.G.1 | Geometry | thin | g3_11 | Classifying Quadrilaterals |
-| 3.G.2 | Geometry | gap | — | Decomposing Figures |
+| 3.G.2 | Geometry | thin | g3_9 | Decomposing Figures |
 
 ## Grade 4
 
-covered 1 · thin 26 · gap 1 · app-only 0
+covered 1 · thin 27 · gap 0 · app-only 0
 
 | Standard | Domain | Status | App topics | Book activities |
 |---|---|---|---|---|
@@ -151,7 +151,7 @@ covered 1 · thin 26 · gap 1 · app-only 0
 | 4.NF.7 | Number and Operations—Fractions | thin | g4_12 | Decimal Battle |
 | 4.MD.1 | Measurement and Data | thin | g4_13 | Our Two Units of Measurement |
 | 4.MD.2 | Measurement and Data | thin | g4_13 | Word Problems with Measurement |
-| 4.MD.3 | Measurement and Data | gap | — | Measuring Rectangles |
+| 4.MD.3 | Measurement and Data | thin | g4_13 | Measuring Rectangles |
 | 4.MD.4 | Measurement and Data | thin | g4_11 | Pencils and Line Plots |
 | 4.MD.5 | Measurement and Data | thin | g4_15 | Making an Angle |
 | 4.MD.6 | Measurement and Data | thin | g4_15 | Measuring Angles Virtually; Angle Estimate and Measure Game |
@@ -195,16 +195,7 @@ covered 4 · thin 22 · gap 0 · app-only 0
 
 ## Gaps (in the book, not claimed by any app topic)
 
-- **1.OA.2** (Operations and Algebraic Thinking): Word Problems with Three Addends
-- **1.OA.5** (Operations and Algebraic Thinking): Counting Forward and Backward
-- **2.NBT.6** (Number and Operations in Base Ten): Making Addition Problems
-- **2.MD.5** (Measurement and Data): Solving Measurement Word Problems
-- **2.MD.6** (Measurement and Data): Constructing Number Line Diagramsto Show Addition and Subtraction
-- **2.MD.9** (Measurement and Data): Measurement and Line Plots
-- **3.OA.8** (Operations and Algebraic Thinking): Which Equation?
-- **3.NBT.3** (Number and Operations in Base Ten): What Does It Equal?
-- **3.G.2** (Geometry): Decomposing Figures
-- **4.MD.3** (Measurement and Data): Measuring Rectangles
+- none
 
 ## Topics mapped to standards that are not in the books
 

@@ -22,10 +22,10 @@ K.G.4,K,Geometry,yes,Analyzing and Comparing Two-Dimensional Shapes; Virtual Two
 K.G.5,K,Geometry,yes,Making Models,k13,1,thin
 K.G.6,K,Geometry,yes,Combining Shapes,k13,1,thin
 1.OA.1,1,Operations and Algebraic Thinking,yes,"Word Problems—Adding To and Taking From; Word Problems—Putting Together, Taking Apart, and Comparing; Adding When Both Addends Are Unknown","g1_1, g1_2, g1_4",3,covered
-1.OA.2,1,Operations and Algebraic Thinking,yes,Word Problems with Three Addends,,0,gap
+1.OA.2,1,Operations and Algebraic Thinking,yes,Word Problems with Three Addends,g1_5,1,thin
 1.OA.3,1,Operations and Algebraic Thinking,yes,Spin and Add,g1_4,1,thin
 1.OA.4,1,Operations and Algebraic Thinking,yes,Finding Unknown Addends,g1_4,1,thin
-1.OA.5,1,Operations and Algebraic Thinking,yes,Counting Forward and Backward,,0,gap
+1.OA.5,1,Operations and Algebraic Thinking,yes,Counting Forward and Backward,"g1_1, g1_2",2,covered
 1.OA.6,1,Operations and Algebraic Thinking,yes,Addition and Subtraction Bingo; Addition and Subtraction Using Tens,"g1_1, g1_2, g1_3, g1_5, g1_6",5,covered
 1.OA.7,1,Operations and Algebraic Thinking,yes,True or False Equations Game,g1_6,1,thin
 1.OA.8,1,Operations and Algebraic Thinking,yes,Addition and Subtraction Equations Game,g1_6,1,thin
@@ -51,19 +51,19 @@ K.G.6,K,Geometry,yes,Combining Shapes,k13,1,thin
 2.NBT.3,2,Number and Operations in Base Ten,yes,Puzzles and Expanding Numbers,g2_10,1,thin
 2.NBT.4,2,Number and Operations in Base Ten,yes,Comparing Numbers through 999,g2_10,1,thin
 2.NBT.5,2,Number and Operations in Base Ten,yes,Addition and Subtraction Bingo within 100,"g2_6, g2_7, g2_8, g2_9",4,covered
-2.NBT.6,2,Number and Operations in Base Ten,yes,Making Addition Problems,,0,gap
+2.NBT.6,2,Number and Operations in Base Ten,yes,Making Addition Problems,g2_8,1,thin
 2.NBT.7,2,Number and Operations in Base Ten,yes,Creating Drawings That Represent Addition and Subtraction,g2_11,1,thin
 2.NBT.8,2,Number and Operations in Base Ten,yes,Mental Math Go Around,"g2_6, g2_7, g2_10",3,covered
-2.NBT.9,2,Number and Operations in Base Ten,yes,Explaining Addition and Subtraction Operations,g2_11,1,thin
+2.NBT.9,2,Number and Operations in Base Ten,yes,Explaining Addition and Subtraction Operations,"g2_9, g2_11",2,covered
 2.MD.1,2,Measurement and Data,yes,Measuring Objects with the Appropriate Tools,g2_15,1,thin
 2.MD.2,2,Measurement and Data,yes,Measurements and Length Units,g2_15,1,thin
 2.MD.3,2,Measurement and Data,yes,Estimating Lengths,g2_15,1,thin
 2.MD.4,2,Measurement and Data,yes,Expressing Differences in Lengths,g2_15,1,thin
-2.MD.5,2,Measurement and Data,yes,Solving Measurement Word Problems,,0,gap
-2.MD.6,2,Measurement and Data,yes,Constructing Number Line Diagramsto Show Addition and Subtraction,,0,gap
+2.MD.5,2,Measurement and Data,yes,Solving Measurement Word Problems,g2_15,1,thin
+2.MD.6,2,Measurement and Data,yes,Constructing Number Line Diagramsto Show Addition and Subtraction,g2_15,1,thin
 2.MD.7,2,Measurement and Data,yes,Time on the Internet; Matching Time Cards,g2_16,1,thin
 2.MD.8,2,Measurement and Data,yes,A Book about Math and Money; The Money Quiz Game,"g2_13, g2_14",2,covered
-2.MD.9,2,Measurement and Data,yes,Measurement and Line Plots,,0,gap
+2.MD.9,2,Measurement and Data,yes,Measurement and Line Plots,g2_16,1,thin
 2.MD.10,2,Measurement and Data,yes,Constructing Picture Graphs and Bar Graphs,g2_16,1,thin
 2.G.1,2,Geometry,yes,Identifying and Classifying Shapes; Drawing and Naming Shapes,g2_12,1,thin
 2.G.2,2,Geometry,yes,Partitioning Rectangles into Squares,g2_12,1,thin
@@ -75,11 +75,11 @@ K.G.6,K,Geometry,yes,Combining Shapes,k13,1,thin
 3.OA.5,3,Operations and Algebraic Thinking,yes,Applying Properties,"g3_4, g3_6",2,covered
 3.OA.6,3,Operations and Algebraic Thinking,yes,Number Scramble,g3_8,1,thin
 3.OA.7,3,Operations and Algebraic Thinking,yes,Multiplication and Division Bingo,"g3_5, g3_6, g3_8",3,covered
-3.OA.8,3,Operations and Algebraic Thinking,yes,Which Equation?,,0,gap
+3.OA.8,3,Operations and Algebraic Thinking,yes,Which Equation?,g3_3,1,thin
 3.OA.9,3,Operations and Algebraic Thinking,yes,Color the Multiples,g3_5,1,thin
 3.NBT.1,3,Number and Operations in Base Ten,yes,It's Around …,"g3_1, g3_2",2,covered
 3.NBT.2,3,Number and Operations in Base Ten,yes,Helping Zero Find a Place; Finding Sums and Differences,"g3_2, g3_3",2,covered
-3.NBT.3,3,Number and Operations in Base Ten,yes,What Does It Equal?,,0,gap
+3.NBT.3,3,Number and Operations in Base Ten,yes,What Does It Equal?,g3_6,1,thin
 3.NF.1,3,Number and Operations—Fractions,yes,Making Fraction Bars,g3_9,1,thin
 3.NF.2,3,Number and Operations—Fractions,yes,Placing Fractions on the Number Line,g3_9,1,thin
 3.NF.3,3,Number and Operations—Fractions,yes,Squares and Fractions; Balancing Fractions,g3_10,1,thin
@@ -92,7 +92,7 @@ K.G.6,K,Geometry,yes,Combining Shapes,k13,1,thin
 3.MD.7,3,Measurement and Data,yes,Tiling and Finding Area; Decomposing Areas,g3_14,1,thin
 3.MD.8,3,Measurement and Data,yes,Area and Finding Perimeter; Perimeter and Finding Area; Designing a Vegetable Garden,g3_13,1,thin
 3.G.1,3,Geometry,yes,Classifying Quadrilaterals,g3_11,1,thin
-3.G.2,3,Geometry,yes,Decomposing Figures,,0,gap
+3.G.2,3,Geometry,yes,Decomposing Figures,g3_9,1,thin
 4.OA.1,4,Operations and Algebraic Thinking,yes,Multiplication Tic-Tac-Toe,g4_3,1,thin
 4.OA.2,4,Operations and Algebraic Thinking,yes,What's the Problem?,g4_6,1,thin
 4.OA.3,4,Operations and Algebraic Thinking,yes,Equations and Problems,g4_6,1,thin
@@ -113,7 +113,7 @@ K.G.6,K,Geometry,yes,Combining Shapes,k13,1,thin
 4.NF.7,4,Number and Operations—Fractions,yes,Decimal Battle,g4_12,1,thin
 4.MD.1,4,Measurement and Data,yes,Our Two Units of Measurement,g4_13,1,thin
 4.MD.2,4,Measurement and Data,yes,Word Problems with Measurement,g4_13,1,thin
-4.MD.3,4,Measurement and Data,yes,Measuring Rectangles,,0,gap
+4.MD.3,4,Measurement and Data,yes,Measuring Rectangles,g4_13,1,thin
 4.MD.4,4,Measurement and Data,yes,Pencils and Line Plots,g4_11,1,thin
 4.MD.5,4,Measurement and Data,yes,Making an Angle,g4_15,1,thin
 4.MD.6,4,Measurement and Data,yes,Measuring Angles Virtually; Angle Estimate and Measure Game,g4_15,1,thin

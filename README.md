@@ -65,4 +65,5 @@ Level profiles: generators say what Easy / Medium / Hard mean with `L(e, m, h)`,
 ## Notes
 
 - `research/` holds copyrighted reference books and is git-ignored; only `research/standards-map/` is tracked.
-- Regenerate the standards coverage map with `python3 research/standards-map/build_standards_map.py` (needs the books locally).
+- Regenerate the standards coverage map with `python3 research/standards-map/build_standards_map.py` (needs the books locally). Every K–5 standard in the books is now claimed by at least one topic (0 gaps, MPA-50); when adding a generator for a
+  new standard, add it to the topic's `std` field and re-run the script.
