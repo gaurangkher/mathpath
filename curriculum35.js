@@ -4,6 +4,7 @@
 (function (root) {
   'use strict';
   const MP = root.MP, H = MP._h, G = MP._g, T = MP.T;
+  const { hint, hp } = H;
   const { L, riU, ri, pick, shuf, rnd, nChoices, wChoices, Q, S, MINUS, EM, NAMES, THINGS, objs, bars2, fraction, shape, clock, array, mis, misAdd, misSub, symWhy } = H;
   const X = '×', DIV = '÷';
   const add = (g, id, name, icon, std, learn, demo, gens) => T.push({ g, id, name, icon, std, learn, demo, gens });
@@ -174,15 +175,32 @@
     return Q(`${p} ${DIV} ${a} = {_}`, '', b, null, `Think: ${a} ${X} ? = ${p}. ${a} ${X} ${b} = ${p}.`);
   };
   const gFactFamMul = () => { const a = ri(2, 9), b = ri(2, 9); return Q(`${a} ${X} ${b} = ${a * b}, so ${a * b} ${DIV} ${b} = {_}`, '', a, null, `Multiplication and division are partners.`); };
+  /* MPA-39 staged hints for fractions: fraction strip → number line → the rule */
+  const ORD = { 2: 'halves', 3: 'thirds', 4: 'fourths', 5: 'fifths', 6: 'sixths', 8: 'eighths', 10: 'tenths', 12: 'twelfths' }, ordn = d => ORD[d] || d + 'ths';
+  const hFracPart = (d, s, kind) => [
+    hp(fraction(d, 0, kind), `Cut the shape into its ${d} equal parts. Count all the parts.`),
+    hp(fnl(d, s), `Each part is 1/${d}. Count one jump on the number line for each shaded part.`),
+    hp('', `Top number: how many parts are shaded. Bottom number: how many equal parts in all. ?/${d}`)];
+  function hFracCmp(a, b, c, d) {
+    const strips = b <= 12 && d <= 12 && a <= b && c <= d;
+    const rule = b === d ? `Same bottom number: the parts are the same size, so compare the tops: ${a} and ${c}.`
+      : a === c ? `Same top number: ${a} parts each. ${ordn(Math.max(b, d))} are smaller pieces than ${ordn(Math.min(b, d))}, so which fraction is smaller?`
+        : `Make the bottoms the same: ${a}/${b} = ${a * lcm(b, d) / b}/${lcm(b, d)} and ${c}/${d} = ${c * lcm(b, d) / d}/${lcm(b, d)}. Now compare the tops.`;
+    return [strips ? hp(`<div class="two">${fraction(b, a, 'rect')}${fraction(d, c, 'rect')}</div>`, 'Make both fractions with strips of the same size. Which strip has more shaded?') : null,
+      strips ? hp(`<div class="two">${fnl(b, a)}${fnl(d, c)}</div>`, 'Put both on number lines. The one farther from 0 is greater.') : null, hp('', rule)];
+  }
   const gFracVis = dens => () => {
     const d = pick(dens), s = ri(1, d - 1), kind = pick(['circle', 'rect']), ans = `${s}/${d}`, pool = [ans]; let g = 0;
     while (pool.length < 4 && g++ < 200) { const dd = rnd() < .6 ? d : pick(dens), ss = ri(1, dd - 1), t = `${ss}/${dd}`; if (ss * d !== s * dd && !pool.includes(t) && pool.every(x => { const [xn, xd] = x.split('/').map(Number); return xn * dd !== ss * xd; })) pool.push(t); }
-    return Q('What fraction of the shape is shaded?', fraction(d, s, kind), ans, shuf(pool), `${d} equal parts, ${s} shaded: ${s}/${d}.`);
+    return hint(Q('What fraction of the shape is shaded?', fraction(d, s, kind), ans, shuf(pool), `${d} equal parts, ${s} shaded: ${s}/${d}.`), hFracPart(d, s, kind));
   };
   const gFracNL = dens => () => {
     const d = pick(dens), k = ri(1, d - 1), ans = `${k}/${d}`, pool = [ans]; let g = 0;
     while (pool.length < 4 && g++ < 200) { const dd = rnd() < .6 ? d : pick(dens), kk = ri(1, dd - 1), t = `${kk}/${dd}`; if (kk * d !== k * dd && !pool.includes(t) && pool.every(x => { const [xn, xd] = x.split('/').map(Number); return xn * dd !== kk * xd; })) pool.push(t); }
-    return Q('What fraction does the point show?', fnl(d, k), ans, shuf(pool), `The space from 0 to 1 is split into ${d} equal parts. The point is ${k} parts from 0.`);
+    return hint(Q('What fraction does the point show?', fnl(d, k), ans, shuf(pool), `The space from 0 to 1 is split into ${d} equal parts. The point is ${k} parts from 0.`), [
+      hp(fraction(d, 0, 'rect'), `Fold a paper strip into ${d} equal parts. Each part is 1/${d} of the strip.`),
+      hp(fraction(d, k, 'rect'), `The number line is like the strip. Shade one part for each jump from 0 to the point.`),
+      hp('', `Count the jumps from 0 to the point: that number goes on top. ${d} equal parts make 1, so ${d} goes on the bottom: ?/${d}`)]);
   };
   const cmpQ = (a, b, c, d, vis) => {
     const l = a * d, r = c * b, ans = l < r ? '<' : l > r ? '>' : '=';
@@ -190,7 +208,7 @@
     const big = ans === '<' ? `${c}/${d}` : `${a}/${b}`, tags = [];
     if (ans !== '=') tags.push(a === c && b !== d ? [ans === '<' ? '>' : '<', 'bigger-denominator', `Same number of parts shaded, but ${Math.max(b, d)}ths are smaller pieces than ${Math.min(b, d) === 2 ? 'halves' : Math.min(b, d) + 'ths'}. More pieces in the whole means each piece is smaller.`]
       : [ans === '<' ? '>' : '<', 'symbol-reversed', symWhy(big, ans)]);
-    return mis(Q('Which symbol goes in the circle?', bars + `<div class="big2">${fr(a, b)} <span class="circ">○</span> ${fr(c, d)}</div>`, ans, ['<', '>', '='], `Compare ${a}/${b} and ${c}/${d}: ${ans === '=' ? 'they are equal.' : ans === '<' ? `${a}/${b} is less.` : `${a}/${b} is greater.`}`), tags);
+    return hint(mis(Q('Which symbol goes in the circle?', bars + `<div class="big2">${fr(a, b)} <span class="circ">○</span> ${fr(c, d)}</div>`, ans, ['<', '>', '='], `Compare ${a}/${b} and ${c}/${d}: ${ans === '=' ? 'they are equal.' : ans === '<' ? `${a}/${b} is less.` : `${a}/${b} is greater.`}`), tags), hFracCmp(a, b, c, d));
   };
   const gFracCmp = (dens, vis) => () => {
     const t = ri(0, 2);
@@ -200,7 +218,10 @@
   };
   const gFracEq = (dens, ks, vis) => () => {
     const d = pick(dens), n = ri(1, d - 1), k = pick(ks);
-    return Q(`${fr(n, d)} = ${fr('{_}', d * k)}`, vis ? `<div class="two">${fraction(d, n, 'rect')}${fraction(d * k, n * k, 'rect')}</div>` : '', n * k, null, `Multiply the top and bottom by ${k}: ${n}/${d} = ${n * k}/${d * k}.`);
+    return hint(Q(`${fr(n, d)} = ${fr('{_}', d * k)}`, vis ? `<div class="two">${fraction(d, n, 'rect')}${fraction(d * k, n * k, 'rect')}</div>` : '', n * k, null, `Multiply the top and bottom by ${k}: ${n}/${d} = ${n * k}/${d * k}.`), [
+      d * k <= 24 ? hp(`<div class="two">${fraction(d, n, 'rect')}${fraction(d * k, 0, 'rect')}</div>`, `Make ${n}/${d} with a fraction strip. Next to it, a strip of the same size cut into ${d * k} parts: each ${d === 2 ? 'half' : `1/${d}`} is now ${k} smaller parts.`) : null,
+      hp(fnl(d, n), `${n}/${d} on a number line. Split every part into ${k}: the point does not move, but now there are ${k} times as many parts before it.`),
+      hp('', `${d} × ${k} = ${d * k} on the bottom, so multiply the top by ${k} too: ${n} × ${k} = ?`)]);
   };
   const gQuadName = () => {
     const quads = ['square', 'rectangle', 'rhombus', 'trapezoid'], others = ['triangle', 'pentagon', 'hexagon'], sh = pick(quads.concat(others));
@@ -324,11 +345,17 @@
   const gFracOrder = () => {
     const d = pick([4, 6, 8, 10, 12]), s = new Set(); while (s.size < 3) s.add(ri(1, d - 1));
     const arr = [...s], g = rnd() < .5, v = g ? Math.max(...arr) : Math.min(...arr);
-    return Q(`Which fraction is the <b>${g ? 'greatest' : 'least'}</b>?`, '', `${v}/${d}`, arr.map(x => `${x}/${d}`), `The denominators match, so compare the numerators.`);
+    return hint(Q(`Which fraction is the <b>${g ? 'greatest' : 'least'}</b>?`, '', `${v}/${d}`, arr.map(x => `${x}/${d}`), `The denominators match, so compare the numerators.`), [
+      hp(`<div class="two">${arr.map(x => fraction(d, x, 'rect')).join('')}</div>`, `Make each fraction with a strip of ${d} equal parts.`),
+      hp(`<div class="two">${arr.map(x => fnl(d, x)).join('')}</div>`, `Put each fraction on a number line. The ${g ? 'greatest is farthest from 0' : 'least is closest to 0'}.`),
+      hp('', `All the parts are ${ordn(d)}, so the fraction with the ${g ? 'biggest' : 'smallest'} top number is the ${g ? 'greatest' : 'least'}.`)]);
   };
   const gFracBench = () => {
     const d = pick([3, 4, 5, 6, 8, 10]), n = ri(1, 2 * d - 1), ans = 2 * n < d ? '<' : 2 * n > d ? '>' : '=';
-    return Q('Which symbol goes in the circle?', `<div class="big2">${fr(n, d)} <span class="circ">○</span> ${fr(1, 2)}</div>`, ans, ['<', '>', '='], `Half of ${d} is ${d / 2}. ${n}/${d} is ${ans === '<' ? 'less than' : ans === '>' ? 'greater than' : 'equal to'} 1/2.`);
+    return hint(Q('Which symbol goes in the circle?', `<div class="big2">${fr(n, d)} <span class="circ">○</span> ${fr(1, 2)}</div>`, ans, ['<', '>', '='], `Half of ${d} is ${d / 2}. ${n}/${d} is ${ans === '<' ? 'less than' : ans === '>' ? 'greater than' : 'equal to'} 1/2.`), [
+      n <= d ? hp(`<div class="two">${fraction(d, n, 'rect')}${fraction(2, 1, 'rect')}</div>`, `Make ${n}/${d} with a strip, and 1/2 with a strip of the same size.`) : hp(`<div class="two">${fraction(d, d, 'rect')}${fraction(d, n - d, 'rect')}</div>`, `${n}/${d} is more than one whole strip of ${d} parts.`),
+      n <= d ? hp(fnl(d, n), `Find ${n}/${d} on a number line. 1/2 is exactly halfway between 0 and 1.`) : null,
+      hp('', `Half of ${d} parts is ${d % 2 ? `${(d - 1) / 2} and a half` : d / 2} parts. Is ${n} more than, less than or the same as that?`)]);
   };
   const gFracAddLike = () => { const d = ri(4, 12), a = ri(1, d - 2), b = ri(1, d - a); return Q(`${fr(a, d)} + ${fr(b, d)} = ${fr('{_}', d)}`, '', a + b, null, `Add the numerators. Keep the denominator ${d}.`); };
   const gFracSubLike = () => { const d = ri(4, 12), a = ri(2, d), b = ri(1, a - 1); return Q(`${fr(a, d)} ${MINUS} ${fr(b, d)} = ${fr('{_}', d)}`, '', a - b, null, `Subtract the numerators. Keep the denominator ${d}.`); };
@@ -543,7 +570,8 @@
       return mis(Q(`The shaded part is 1/${n} of the shape's area. The shaded part has an area of ${each} square units. What is the area of the whole shape? {_} square units`, v, whole, null, `The whole is ${n} equal parts: ${n} ${X} ${each} = ${whole}.`), [[each + n, 'mul-as-add', `There are ${n} equal parts of ${each} square units each, so multiply: ${n} ${X} ${each}.`]]);
     }
     const ans = `1/${n}`, pool = [ans, `2/${n}`, `1/${n + 1}`, `1/${n === 2 ? 3 : n - 1}`, `${n - 1}/${n}`].filter((x, i, a) => a.indexOf(x) === i && x !== '1/1');
-    return mis(Q(`The shape is split into ${n} parts with equal area. What fraction of the whole area is the shaded part?`, v, ans, shuf(pool.slice(0, 4)), `${n} equal parts, so each part is 1/${n} of the area.`), [[`${n - 1}/${n}`, 'unshaded-parts', `That names the white parts. One part is shaded: 1 of ${n}.`]], true);
+    return hint(mis(Q(`The shape is split into ${n} parts with equal area. What fraction of the whole area is the shaded part?`, v, ans, shuf(pool.slice(0, 4)), `${n} equal parts, so each part is 1/${n} of the area.`), [[`${n - 1}/${n}`, 'unshaded-parts', `That names the white parts. One part is shaded: 1 of ${n}.`]], true), [
+      hp(fraction(n, 0, kind), 'Cut the shape out along the lines. Are all the parts the same size? Count them.'), hp(fnl(n, 1), 'One part is one jump on a number line split into the same number of parts.'), hp('', '1 shaded part out of how many equal parts? 1/?')]);
   };
   /* 3.OA.D.8: two-step word problems with addition and subtraction (and at Hard, equal groups). Answers within 1,000. */
   const gTwoStep3 = () => {

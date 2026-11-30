@@ -30,7 +30,7 @@
   const seedNow = () => (Math.random() * 2147483647) | 0 || 1;
   /* difficulty levels: Easy has hints and 3 tries, Medium has 2 tries, Hard has 1 try and no hints */
   const LV = { 1: { name: 'Easy', ic: '🟢', tries: 3 }, 2: { name: 'Medium', ic: '🟡', tries: 2 }, 3: { name: 'Hard', ic: '🔴', tries: 1 } };
-  const LVNOTE = { 1: 'Smaller numbers, fewer answer choices, a 💡 hint button, and 3 tries per question.', 2: 'Grade-level questions with 2 tries.', 3: 'Bigger numbers and trickier questions. One try per question and no hints.' };
+  const LVNOTE = { 1: 'Smaller numbers, fewer answer choices, a 💡 hint button (objects, then a picture, then the number sentence), and 3 tries per question.', 2: 'Grade-level questions with 2 tries.', 3: 'Bigger numbers and trickier questions. One try per question and no hints.' };
   const myLv = () => (me() && me().lv) || 2;
   /* progress saved before levels existed counts as Medium */
   const lvStars = (id, l) => { const p = prog(id); return p.lvs ? (p.lvs[l] || 0) : (l === 2 ? p.best : 0); };
@@ -238,7 +238,9 @@
      wording, MPA-45), and while possible no answer more than twice in the round */
   function drawQ() {
     const pool = Z.pools[Z.cur], fresh = x => !(x.fk || []).some(k => Z.used.has(k)), okAns = x => (Z.ans[mkey(x.a)] || 0) < ANS_CAP;
-    const q = pool.find(x => fresh(x) && okAns(x)) || pool.find(fresh) || pool[Z.qs.length % pool.length];
+    /* MPA-48: slots 2, 5, 8 of a round are word problems when the topic has them (same rule as makeSet) */
+    const story = x => !Z.t.w || Z.qs.length % 3 !== 1 || x.w;
+    const q = pool.find(x => fresh(x) && okAns(x) && story(x)) || pool.find(x => fresh(x) && okAns(x)) || pool.find(fresh) || pool[Z.qs.length % pool.length];
     (q.fk || []).forEach(k => Z.used.add(k)); Z.ans[mkey(q.a)] = (Z.ans[mkey(q.a)] || 0) + 1;
     return q;
   }
@@ -283,11 +285,23 @@
       : `${hasTok ? '' : `<div class="ansbox" id="blank"></div>${q.u ? ' ' + q.u : ''}`}
          <div class="pad${q.k === 'dec' ? ' dec' : ''}">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-act="k" data-v="${n}">${n}</button>`).join('')}${q.k === 'dec' ? '<button data-act="k" data-v="." aria-label="Decimal point">.</button>' : '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>'}<button data-act="k" data-v="0">0</button>${q.k === 'dec' ? '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>' : ''}<button class="enter${q.k === 'dec' ? ' wide' : ''}" data-act="k" data-v="enter" aria-label="Check">✔</button></div>`;
     app.innerHTML = `<a class="crumb" href="${Z.review ? '#/' : '#/t/' + Z.t.id}">✕ Quit</a>
-      <div class="qtop"><div class="bar"><i style="width:${Math.round(Z.i * 100 / Z.n)}%;background:${g.color}"></i></div><b>${Z.i + 1}/${Z.n}</b><span class="lvb l${ql}">${Z.review ? '🔁 ' : ''}${LV[ql].ic} ${LV[ql].name}</span>${ql === 1 ? '<button class="speak" data-act="hint" aria-label="Hint">💡</button>' : ''}<button class="speak" data-act="speak" aria-label="Read aloud">🔊</button></div>
+      <div class="qtop"><div class="bar"><i style="width:${Math.round(Z.i * 100 / Z.n)}%;background:${g.color}"></i></div><b>${Z.i + 1}/${Z.n}</b><span class="lvb l${ql}">${Z.review ? '🔁 ' : ''}${LV[ql].ic} ${LV[ql].name}</span>${ql === 1 ? `<button class="speak" data-act="hint" id="hintBtn" aria-label="Hint${q.h ? `, step 1 of ${q.h.length}` : ''}">💡</button>` : ''}<button class="speak" data-act="speak" aria-label="Read aloud">🔊</button></div>
       ${Z.review ? `<div class="muted" style="margin:-4px 0 8px">Review · ${Z.t.icon} ${esc(Z.t.name)}</div>` : ''}<div class="card qcard"><div class="qprompt">${q.t.replace('{_}', blank)}</div><div class="qvis">${q.v}</div>${ans}<div id="hintbox"></div><div id="fb"></div></div>`;
-    Z.tries = 0; Z.locked = false; Z.input = ''; Z.max = LV[ql].tries; Z.hit = null;
+    Z.tries = 0; Z.locked = false; Z.input = ''; Z.max = LV[ql].tries; Z.hit = null; Z.hs = 0;
     if (store.read) speak(q.say || q.t);
     window.scrollTo(0, 0);
+  }
+  /* MPA-39 staged hints: each 💡 press shows the next stage, from objects to a drawn model to the number sentence.
+     Questions without q.h keep the topic's Learn card as the hint. */
+  const HSTAGE = ['🧸 Use objects', '✏️ Draw it', '🔢 Write it'];
+  function showHint() {
+    const q = Z && Z.qs[Z.i], hb = document.getElementById('hintbox'), btn = document.getElementById('hintBtn');
+    if (!q || !hb) return;
+    if (!q.h) { hb.innerHTML = `<div class="fb hint">💡 ${Z.t.learn.join(' ')}</div>`; return; }
+    Z.hs = Math.min(q.h.length, (Z.hs || 0) + 1);
+    hb.innerHTML = `<div class="fb hint hints">${q.h.slice(0, Z.hs).map((h, i) => `<div class="hstage${i === Z.hs - 1 ? ' new' : ''}"><b>${q.h.length > 1 ? `${i + 1}. ` : ''}${HSTAGE[q.h.length === 3 ? i : Math.min(2, i + 3 - q.h.length)]}</b>${h}</div>`).join('')}</div>`;
+    if (btn) { const done = Z.hs >= q.h.length; btn.disabled = done; btn.setAttribute('aria-label', done ? 'All hints shown' : `Hint, step ${Z.hs + 1} of ${q.h.length}`); }
+    const nw = hb.querySelector('.hstage.new'); if (nw && nw.scrollIntoView) nw.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
   function showBlank() { const b = document.getElementById('blank'); if (b) b.innerHTML = Z.input || '&nbsp;&nbsp;'; }
   function submit(val) {
@@ -309,7 +323,10 @@
         fb.innerHTML = `<div class="fb no">Not quite. The answer is <b>${esc(q.a)}</b>${q.u ? ' ' + q.u : ''}.${Z.hit ? `<p class="mis">🤔 ${Z.hit.msg}</p>` : ''}${q.e ? `<p>${q.e}</p>` : ''}</div>` + next;
       } else {
         Z.input = ''; showBlank();
-        fb.innerHTML = `<div class="fb hint">${hit ? `🤔 ${hit.msg} Try again. 💪` : `Almost! ${q.lv === 1 ? '💡 Hint: ' + Z.t.learn[0] : 'Look again and try one more time. 💪'}`}</div>`;
+        /* MPA-39: at Easy a wrong try reveals the next staged hint (objects → picture → number sentence) when the question has one */
+        const staged = q.lv === 1 && q.h && Z.hs < q.h.length;
+        fb.innerHTML = `<div class="fb hint">${hit ? `🤔 ${hit.msg} Try again. 💪` : `Almost! ${q.lv === 1 ? (staged ? '💡 Here is a hint. 👇' : '💡 Hint: ' + Z.t.learn[0]) : 'Look again and try one more time. 💪'}`}</div>`;
+        if (staged) showHint();
       }
     }
     const nb = document.getElementById('nextBtn'); if (nb) nb.focus({ preventScroll: true });
@@ -517,7 +534,7 @@
       return showBlank();
     }
     if (a === 'lvl') { me().lv = +el.dataset.l; save(); return viewTopic(el.dataset.id); }
-    if (a === 'hint') { const hb = document.getElementById('hintbox'); if (hb) hb.innerHTML = `<div class="fb hint">💡 ${Z.t.learn.join(' ')}</div>`; return; }
+    if (a === 'hint') return showHint();
     if (a === 'mgo') { M.i = +el.dataset.i; M.confirm = false; return drawMock(); }
     if (a === 'mch') { M.ans[M.i] = M.ans[M.i] === el.dataset.v ? '' : el.dataset.v; return drawMock(); }
     if (a === 'mprev') { M.i = Math.max(0, M.i - 1); M.confirm = false; return drawMock(); }

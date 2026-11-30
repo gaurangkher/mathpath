@@ -22,7 +22,10 @@
      ERROR  duplicate-fact   a round contains the same fact twice (MPA-45)
      ERROR  answer-cap       a round has 3+ questions with the same answer, in a topic with 5+ possible answers (MPA-45)
      WARN   small-pool       numeric topic with fewer than 100 distinct questions at a level (MPA-45)
-     WARN   few-word         operations topic (K-2 OA/NBT) with under 25% word problems at Medium (MPA-48)
+     ERROR  few-word         K-2 operations topic (OA/NBT) or G2 money/measurement topic (2.MD.B.5, 2.MD.C.8) with a round
+                             under 25% word problems, at any level (MPA-48)
+     ERROR  story-types      a Common Core add/subtract problem type (CCSS Table 1) never appears in Grades 1-2, or Hard
+                             rounds in Grades 1-2 never show start-unknown or compare bigger/smaller-unknown problems (MPA-48)
 
    "Size" is a rough proxy: it sees numbers in the prompt text only, not structure (bridging ten, regrouping,
    start-unknown) or numbers drawn in pictures. A topic passing the size checks is not proof that Hard is hard.
@@ -48,7 +51,7 @@ const text = s => String(s).replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').rep
 const isWord = q => {
   const t = text(q.t);
   return t.split(' ').length >= 9 && (NAMES.some(n => new RegExp('\\b' + n + '\\b').test(t)) ||
-    /\b(There are|bag|box|pack|class|garden|store|tank|jug|bottle|rope|ribbon|team|bus|farm)/i.test(t));
+    /\b(There are|There is|bag|box|pack|class|garden|store|tank|jug|bottle|rope|ribbon|team|bus|farm|pond|park|tree|page|points)/i.test(t));
 };
 /* the fact behind a question, so that a repeat is caught even when it looks different:
    prompt text + answer + picture, with each distinct emoji renamed a, b, c… in order of first appearance, so
@@ -73,7 +76,8 @@ const bridge = q => {
 };
 const nums = q => (text(q.t).match(/\d[\d,]*\.?\d*/g) || []).map(x => +x.replace(/,/g, '')).filter(isFinite);
 const median = a => a.length ? a[Math.floor(a.length / 2)] : 0;
-const OPS = /\.(OA|NBT)\./;
+const OPS = /\.(OA|NBT)\./, MONEY_LEN = /2\.MD\.(B\.5|C\.8)/;
+const storyTypes = { all: new Set(), hard: new Set() };
 
 const LV = { 1: 'Easy', 2: 'Medium', 3: 'Hard' };
 const topics = MP.T.filter(t => !ONLY || t.g === ONLY);
@@ -82,11 +86,12 @@ const rows = [], issues = [];
 for (const t of topics) {
   const r = { grade: t.g, id: t.id, name: t.name, std: t.std, levels: {} };
   for (const lv of [1, 2, 3]) {
-    const sizes = [], distinct = new Set(), allAns = new Set(); let word = 0, n = 0, repAns = 0, dupRounds = 0, facts = 0, bridged = 0, ansCap = 0;
+    const sizes = [], distinct = new Set(), allAns = new Set(); let minWord = PER, word = 0, n = 0, repAns = 0, dupRounds = 0, facts = 0, bridged = 0, ansCap = 0;
     for (let s = 0; s < ROUNDS; s++) {
-      const qs = MP.makeSet([t.id], PER, 1000 + s * 7 + lv, lv), keys = new Set(), ans = new Set(), ansN = {}; let dup = false;
+      const qs = MP.makeSet([t.id], PER, 1000 + s * 7 + lv, lv), keys = new Set(), ans = new Set(), ansN = {}; let dup = false, rw = 0;
       for (const q of qs) {
-        n++; if (isWord(q)) word++;
+        n++; if (isWord(q)) { word++; rw++; }
+        if (q.sty && (t.g === '1' || t.g === '2')) { storyTypes.all.add(q.sty); if (lv === 3) storyTypes.hard.add(q.sty); }
         const br = bridge(q); if (br !== null) { facts++; if (br) bridged++; }
         ansN[q.a] = (ansN[q.a] || 0) + 1; allAns.add(q.a);
         const ns = nums(q); sizes.push(ns.length ? Math.max(...ns) : 0);
@@ -95,11 +100,12 @@ for (const t of topics) {
         if (ans.has(q.a)) repAns++; ans.add(q.a);
       }
       if (dup) dupRounds++;
+      minWord = Math.min(minWord, rw);
       if (Math.max(...Object.values(ansN)) > 2) ansCap++;
     }
     sizes.sort((a, b) => a - b);
     r.levels[lv] = { med: median(sizes), p90: sizes[Math.floor(sizes.length * 0.9)] || 0, distinct: distinct.size, of: n,
-      repAns: +(repAns / ROUNDS).toFixed(1), dupFact: dupRounds, ansCap, word: Math.round(100 * word / n),
+      repAns: +(repAns / ROUNDS).toFixed(1), dupFact: dupRounds, ansCap, word: Math.round(100 * word / n), minWord: Math.round(100 * minWord / PER),
       distinctAns: allAns.size, facts, bridge: facts ? Math.round(100 * bridged / facts) : null };
   }
   const L = r.levels, numeric = L[2].med >= 5;
@@ -114,8 +120,17 @@ for (const t of topics) {
   for (const lv of [1, 2, 3]) if (L[lv].ansCap && L[lv].distinctAns >= 5) issues.push(['ERROR', 'answer-cap', t, `${LV[lv]}: ${L[lv].ansCap}/${ROUNDS} rounds have 3+ questions with the same answer`]);
   for (const lv of [1, 2, 3]) if (L[lv].dupFact) issues.push(['ERROR', 'duplicate-fact', t, `${LV[lv]}: ${L[lv].dupFact}/${ROUNDS} rounds repeat a fact`]);
   if (numeric) for (const lv of [1, 2, 3]) if (L[lv].distinct < 100) issues.push(['WARN', 'small-pool', t, `${LV[lv]}: only ${L[lv].distinct} distinct questions in ${L[lv].of}`]);
-  if (['K', '1', '2'].includes(t.g) && OPS.test(t.std) && L[2].word < 25) issues.push(['WARN', 'few-word', t, `${L[2].word}% word problems at Medium`]);
+  if ((['K', '1', '2'].includes(t.g) && OPS.test(t.std)) || (t.g === '2' && MONEY_LEN.test(t.std)))
+    for (const lv of [1, 2, 3]) if (L[lv].minWord < 25) issues.push(['ERROR', 'few-word', t, `${LV[lv]}: a round has only ${L[lv].minWord}% word problems (need 25%)`]);
   rows.push(r);
+}
+
+/* MPA-48: all 15 CCSS Table 1 situation types reachable in Grades 1-2, and Hard shows the hardest ones */
+if (!ONLY || ONLY === '1' || ONLY === '2') {
+  const miss = (MP.STORY_TYPES || []).filter(x => !storyTypes.all.has(x)), dummy = { id: 'G1-2', name: 'word problems' };
+  if (miss.length) issues.push(['ERROR', 'story-types', dummy, `problem types never shown: ${miss.join(', ')}`]);
+  const hardNeed = [['addS', 'takeS'], ['cmpBm', 'cmpBf'], ['cmpSm', 'cmpSf']].filter(g => !g.some(x => storyTypes.hard.has(x)));
+  if (hardNeed.length) issues.push(['ERROR', 'story-types', dummy, `Hard never shows: ${hardNeed.map(g => g.join('/')).join(', ')}`]);
 }
 
 /* ---------- report ---------- */
