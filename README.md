@@ -54,13 +54,26 @@ distinct questions, repeated answers, repeated facts within a round, and word-pr
 that Hard is harder than Medium (MPA-44: larger numbers, or for facts within 20 at least 60% that bridge ten;
 topics with a `cap` from their standard, like K within 10, only need a higher median), that Grade 1 Hard facts
 within 20 bridge ten at least 60% of the time, that no round repeats a fact or has 3+ questions with the same
-answer (MPA-45), and that K–2 operations topics have enough word problems (MPA-48, warning only). Needs only Node.js.
+answer (MPA-45), that every round of a K–2 operations topic or a G2 money/measurement topic is at least 25% word problems, and
+that all 15 Common Core add/subtract problem types appear in Grades 1–2, with start-unknown and compare bigger/smaller-unknown
+problems at Hard (MPA-48). Needs only Node.js.
 CI runs it as the `content-audit` job and fails the build on any ERROR; the report is on the workflow run's Summary page.
 
 Level profiles: generators say what Easy / Medium / Hard mean with `L(e, m, h)`, `pair()` and `diff()` in
 `curriculum.js` (see the comment there). Medium is unchanged. Practice rounds de-duplicate by `factKeys()`
 (the math, not the HTML), cap repeated answers at 2 per 10, and skip facts the learner saw in their last
 ~3 rounds of the topic (`profile.seen`).
+
+Word problems (MPA-48): `gStory` in `curriculum.js` covers the CCSS Table 1 situations (add to, take from, put together /
+take apart, compare; result, change, start, total, addend and both-addends unknown; "more" and "fewer" wording) in short,
+read-aloud sentences (`q.say`). Easy shows a bar model; Hard uses start-unknown, both-addends and compare problems whose keyword
+points the wrong way (tagged `op-swap`). Two-step, place-value, money, 3-digit and count-on stories have their own generators.
+Story generators are listed in `topic.w`; practice rounds reserve slots 2, 5 and 8 of each topic for them.
+
+Staged hints (MPA-39): a question can carry `q.h = [objects, drawing, number sentence]`. On Easy the 💡 button shows one stage
+per press and a wrong try reveals the next one; Medium and Hard have no hint button. Bare equations within 100 get hints
+automatically (`autoHint`); stories and the fraction generators (g3_9, g4_8 and the topics that share them) build their own.
+Stages show the unknown as “?”, never the answer. Questions without `q.h` fall back to the topic's Learn card.
 
 ## Notes
 

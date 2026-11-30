@@ -86,6 +86,16 @@ a{color:var(--pri)}
 .fb.no{background:var(--badbg);color:#a12a2e}
 .fb.hint{background:#fff6dd;color:#7a5a00}
 .fb p{margin:.3em 0 0;font-weight:500}
+/* staged hints (MPA-39) */
+.hints{display:grid;gap:10px}
+.hstage{border-left:4px solid #f0c040;padding-left:10px}
+.hstage.new{animation:hpop .3s ease-out}
+@keyframes hpop{from{opacity:0;transform:translateY(4px)}}
+@media (prefers-reduced-motion:reduce){.hstage.new{animation:none}}
+.hstage .hvis{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin:6px 0}
+.hstage .hvis svg{max-width:100%;height:auto}
+.speak:disabled{opacity:.4;cursor:default}
+.vis.bm{max-width:100%;height:auto}
 .speak{border:0;background:#eef0ff;border-radius:12px;padding:6px 12px;font-weight:700}
 @keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 
