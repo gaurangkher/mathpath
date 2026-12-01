@@ -2,6 +2,7 @@
 (function () {
   'use strict';
   const { T, GRADES, MIS, mkey, makeSet, makeOne, MINUS } = window.MP;
+  const NOTES = window.MP.NOTES || {};
   const app = document.getElementById('app');
   const KEY = 'mathpath:v1';
   const AVS = ['🦊', '🐼', '🐯', '🐸', '🦄', '🐙', '🚀', '🦖'];
@@ -206,6 +207,15 @@
     app.innerHTML = `<a class="crumb" href="#/">← Home</a><div class="row" style="margin-bottom:12px"><h1 style="margin:0">${g.emoji} ${g.name}</h1><div class="spacer"></div><a class="btn alt sm" href="#/w?g=${g.id}">🖨️ Worksheets</a></div>${mockBox}
       <div class="topics" style="--gc:${g.color}">${topicsOf(gid).map((t, i) => `<a class="tcard" href="#/t/${t.id}"><span class="ic">${t.icon}</span><span><b>${i + 1}. ${esc(t.name)}</b>${starsHtml(prog(t.id).best)} ${pips(t.id)}<br><small>${t.std}</small></span></a>`).join('')}</div>`;
   }
+  /* MPA-42: adult-facing notes, hidden from learners unless a grown-up turns them on in Grown-ups settings */
+  function notesHtml(t) {
+    const n = NOTES[t.id];
+    if (!store.notes || !n) return '';
+    return `<details class="card gnotes"><summary>👩‍🏫 For grown-ups: about this topic</summary>
+      <h4>Why it matters</h4><p style="margin:0">${n.why}</p>
+      <h4>Common misconceptions</h4><ul>${n.mis.map(x => `<li>${x.m}<br><span class="fix">Try: ${x.fix}</span></li>`).join('')}</ul>
+      <h4>Talk about it</h4><ol>${n.ask.map(q => `<li>${q}</li>`).join('')}</ol></details>`;
+  }
   function viewTopic(id) {
     const t = topic(id); if (!t) return go('/');
     const g = gradeOf(t.g), l = myLv();
@@ -216,7 +226,7 @@
         <div class="lvpick" role="group" aria-label="Difficulty level">${[1, 2, 3].map(n => `<button data-act="lvl" data-l="${n}" data-id="${t.id}" class="l${n}${n === l ? ' on' : ''}" aria-pressed="${n === l}"><span>${LV[n].ic} ${LV[n].name}</span>${starsHtml(lvStars(t.id, n))}</button>`).join('')}</div>
         <p class="muted lvnote">${LVNOTE[l]}</p></div>
       <div class="row"><a class="btn go" href="#/q/${t.id}?l=${l}">▶ Practice · ${LV[l].name}</a><a class="btn alt" href="#/w?t=${t.id}&l=${l}">🖨️ Print worksheet</a></div>
-      <div class="row muted">Best: ${starsHtml(prog(t.id).best)} &nbsp; Rounds played: ${prog(t.id).att}</div></div>`;
+      <div class="row muted">Best: ${starsHtml(prog(t.id).best)} &nbsp; Rounds played: ${prog(t.id).att}</div>${notesHtml(t)}</div>`;
   }
 
   /* ---------- practice ---------- */
@@ -359,12 +369,13 @@
     const list = topicsOf(Z.t.g), nx = list[list.findIndex(t => t.id === id) + 1];
     /* suggest starting next time where the round ended, otherwise the usual star-based nudge */
     const up = endL > Z.l ? endL : stars === 3 && Z.l < 3 ? Z.l + 1 : 0, down = endL < Z.l ? endL : stars <= 1 && Z.l > 1 ? Z.l - 1 : 0;
-    const half = Z.qs.some((q, i) => Z.res[i] && q.lv < Z.l);
+    const half = Z.qs.some((q, i) => Z.res[i] && q.lv < Z.l), missed = roundMisses();
     const msg = stars === 3 ? 'Amazing work! 🌟' : stars === 2 ? 'Great job! Keep going!' : stars === 1 ? 'Nice try! Practice makes it easier.' : 'Good effort! Read the lesson and try again.';
     app.innerHTML = `<div class="card result stack"><div style="font-size:3rem">${stars ? '🏆' : '💪'}</div><h1>${msg}</h1><div>${starsHtml(stars)}</div>
       <div class="stats"><div class="stat"><b>${fmtScore(s)}/10</b>points (right on first try)</div><div class="stat"><b>${lvTag(endL)}</b>level you ended on</div><div class="stat"><b>${lvs[Z.l]}★</b>best on ${LV[Z.l].name}</div></div>
       <p class="muted" style="margin:0">Your path: ${path.map(lvTag).join(' → ')}${half ? `<br>Questions easier than ${LV[Z.l].name} count half a point.` : ''}</p>
       ${Z.l === 3 && stars === 3 ? '<p><b>💎 Hard master!</b></p>' : ''}${misList(Z.mis)}${growHtml(gr)}
+      ${missed.length ? `<p style="margin:0"><a class="btn alt sm" href="${missLink(missed, Z.l)}">🖨️ Worksheet from this round’s mistakes</a></p>` : ''}
       <div class="row" style="justify-content:center">${up ? `<a class="btn warn" href="#/q/${id}?l=${up}">Try ${LV[up].name} ${LV[up].ic}</a>` : ''}${down ? `<a class="btn warn" href="#/q/${id}?l=${down}">Try ${LV[down].name} ${LV[down].ic} first</a>` : ''}<a class="btn go" href="#/q/${id}?l=${Z.l}" data-redo="1">↻ Practice again</a>${revDue().length ? '<a class="btn alt" href="#/r">🔁 Review</a>' : ''}${nx ? `<a class="btn" href="#/t/${nx.id}">Next topic →</a>` : ''}<a class="btn alt" href="#/w?t=${id}">🖨️ Worksheet</a><a class="btn alt" href="#/g/${Z.t.g}">All topics</a></div></div>`;
     if (stars) burst();
     window.scrollTo(0, 0);
@@ -424,7 +435,63 @@
   }
 
   /* ---------- worksheets ---------- */
-  let W = { g: 'K', ids: [], n: 12, l: 2, seed: seedNow(), key: true, head: true };
+  let W = { g: 'K', ids: [], mix: null, n: 12, l: 2, seed: seedNow(), key: true, head: true, err: '' };
+  const WS_N = [8, 10, 12, 16, 20, 24, 30];
+  const ramp = (i, n) => i < n / 3 ? 1 : i < 2 * n / 3 ? 2 : 3;
+  const itemKey = m => m.topic + '.' + m.gen;
+  /* ---------- targeted worksheets + worksheet codes (MPA-17) ----------
+     A worksheet is fully decided by its level, question count, seed and what it draws from, so that tuple is its short code:
+       L-N-SEED-item-item…   (N and SEED in base 36)
+     An item is a topic id (normal worksheet) or topicId.gen (one question type of a topic, used by mistake worksheets).
+     Example: 4-c-k3x9q-g2_8.1-g2_9.0 → Easy→Hard ramp, 12 questions, two question types. Same code, same sheet and key. */
+  function wsCode() {
+    return [W.l, W.n.toString(36), (W.seed >>> 0).toString(36)].concat(W.mix ? W.mix.map(itemKey) : W.ids).join('-');
+  }
+  /* returns { l, n, seed, ids } or { l, n, seed, mix }, or null when the code is not valid */
+  function parseCode(c) {
+    const p = String(c || '').trim().replace(/\s+/g, '').split('-');
+    if (p.length < 4) return null;
+    const l = +p[0], n = parseInt(p[1], 36), seed = parseInt(p[2], 36), its = p.slice(3);
+    if (![1, 2, 3, 4].includes(l) || !WS_N.includes(n) || !(seed > 0) || its.length > 24) return null;
+    if (its.every(x => !x.includes('.'))) {
+      if (!its.every(id => topic(id)) || new Set(its.map(id => topic(id).g)).size > 1) return null;
+      return { l, n, seed, ids: its };
+    }
+    const mix = its.map(x => { const [id, g] = x.split('.'), t = topic(id), gen = +g; return t && /^\d+$/.test(g || '') && gen < t.gens.length ? { topic: id, gen } : null; });
+    return mix.every(Boolean) ? { l, n, seed, mix } : null;
+  }
+  function applyCode(c) {
+    const r = parseCode(c);
+    if (!r) { W.err = 'That code was not recognised. Check it and try again.'; return false; }
+    Object.assign(W, { l: r.l, n: r.n, seed: r.seed, err: '' });
+    if (r.mix) { W.mix = r.mix; W.ids = []; W.g = topic(r.mix[0].topic).g; }
+    else { W.mix = null; W.ids = r.ids; W.g = topic(r.ids[0]).g; }
+    return true;
+  }
+  /* questions from a list of {topic, gen} question types, round-robin, deterministic for a seed */
+  function makeMix(items, n, sd, level) {
+    const out = [], seen = new Set();
+    for (let i = 0; out.length < n && i < n * 20; i++) {
+      const it = items[out.length % items.length], q = makeOne(it.topic, it.gen, ((sd + i * 7919) >>> 0) || 1, level === 4 ? ramp(out.length, n) : level);
+      if (!q) continue;
+      const k = q.t + '|' + q.v;
+      if (!seen.has(k) || i >= n * 12) { seen.add(k); out.push(q); }
+    }
+    return out;
+  }
+  /* unique question types, most-missed first */
+  const uniqItems = list => { const s = new Set(); return list.filter(m => topic(m.topic) && !s.has(itemKey(m)) && s.add(itemKey(m))); };
+  const roundMisses = () => uniqItems(Z.qs.filter((q, i) => q.gen >= 0 && Z.res[i] === false).map(q => ({ topic: q.topic, gen: q.gen })));
+  const listMisses = () => uniqItems(revAll().sort((a, b) => (b.misses || 1) - (a.misses || 1) || a.due - b.due).map(r => ({ topic: r.topic, gen: r.gen }))).slice(0, 8);
+  /* link to a worksheet built from these question types (level 4 = Easy → Hard ramp) */
+  const missLink = (items, l) => '#/w?c=' + encodeURIComponent([l, (12).toString(36), (seedNow() >>> 0).toString(36)].concat(items.map(itemKey)).join('-'));
+  const PAPER = { letter: { name: 'US Letter', css: 'letter' }, a4: { name: 'A4', css: 'A4' } };
+  const paper = () => (PAPER[store.paper] ? store.paper : 'letter');
+  function setPage() {
+    let el = document.getElementById('pageSize');
+    if (!el) { el = document.createElement('style'); el.id = 'pageSize'; document.head.appendChild(el); }
+    el.textContent = `@page{size:${PAPER[paper()].css};margin:.45in}`;
+  }
   function sheetQ(q, i) {
     const hasTok = q.t.includes('{_}');
     const t = q.t.replace('{_}', '<span class="blank w"></span>');
@@ -432,39 +499,60 @@
     return `<div class="sq"><span class="num">${i + 1}</span><div class="sqb"><div class="sqt">${t}</div>${q.v}${ans}</div></div>`;
   }
   function sheetsHtml() {
-    if (!W.ids.length) return '<div class="card"><p>Choose at least one topic to build a worksheet.</p></div>';
-    const qs = makeSet(W.ids, W.n, W.seed, W.l), g = gradeOf(W.g), lvName = W.l === 4 ? 'Easy → Hard' : LV[W.l].name;
-    const title = W.ids.length === 1 ? topic(W.ids[0]).name : 'Mixed Math Practice';
-    const sub = W.ids.length > 1 ? `<div class="footer-note" style="font-size:12px;margin-top:4px">Topics: ${W.ids.map(id => esc(topic(id).name)).join(' · ')}</div>` : '';
+    if (!W.mix && !W.ids.length) return '<div class="card"><p>Choose at least one topic to build a worksheet.</p></div>';
+    const qs = W.mix ? makeMix(W.mix, W.n, W.seed, W.l) : makeSet(W.ids, W.n, W.seed, W.l), lvName = W.l === 4 ? 'Easy → Hard' : LV[W.l].name;
+    const mixTs = W.mix ? uniqItems(W.mix.map(m => ({ topic: m.topic, gen: 0 }))).map(m => topic(m.topic)) : [];
+    const gNames = W.mix ? GRADES.filter(x => mixTs.some(t => t.g === x.id)) : [gradeOf(W.g)], g = gNames[0];
+    const gLabel = gNames.map(x => x.contest ? x.name : x.name + ' Math').join(' · ');
+    const title = W.mix ? 'Practice from Mistakes' : W.ids.length === 1 ? topic(W.ids[0]).name : 'Mixed Math Practice';
+    const tsShown = W.mix ? mixTs : W.ids.length > 1 ? W.ids.map(topic) : [];
+    const sub = tsShown.length ? `<div class="footer-note" style="font-size:12px;margin-top:4px">Topics: ${tsShown.map(t => esc(t.name)).join(' · ')}</div>` : '';
+    const code = wsCode(), a4 = paper() === 'a4' ? ' a4' : '';
     const meta = W.head ? `<div class="meta"><div>Name: <span class="ln" style="width:200px"></span></div><div>Date: <span class="ln" style="width:110px"></span></div><div>Score: ____ / ${qs.length}</div></div>` : '';
-    const sheet = `<section class="sheet${['K', '1', '2'].includes(W.g) ? '' : ' up'}"><header><h2>${esc(title)}</h2><div>${g.contest ? g.name : g.name + ' Math'} · ${lvName}</div>${sub}${meta}</header><div class="sgrid">${qs.map(sheetQ).join('')}</div><div class="footer-note">MathPath practice sheet</div></section>`;
-    const key = W.key ? `<section class="sheet key"><header><h2>Answer Key</h2><div>${esc(title)} · ${g.name} · ${lvName}</div></header><div class="keygrid">${qs.map((q, i) => `<div><b>${i + 1}.</b> ${esc(q.a)}${q.u ? ' ' + q.u : ''}</div>`).join('')}</div></section>` : '';
+    const sheet = `<section class="sheet${['K', '1', '2'].includes(g.id) ? '' : ' up'}${a4}"><header><h2>${esc(title)}</h2><div>${gLabel} · ${lvName}</div>${sub}${meta}</header><div class="sgrid">${qs.map(sheetQ).join('')}</div><div class="footer-note">MathPath practice sheet · code ${esc(code)}</div></section>`;
+    const key = W.key ? `<section class="sheet key${a4}"><header><h2>Answer Key</h2><div>${esc(title)} · ${gNames.map(x => x.name).join(' · ')} · ${lvName} · code ${esc(code)}</div></header><div class="keygrid">${qs.map((q, i) => `<div><b>${i + 1}.</b> ${esc(q.a)}${q.u ? ' ' + q.u : ''}</div>`).join('')}</div></section>` : '';
     return sheet + key;
   }
   function viewWS(qp) {
     const tid = qp.get('t'), wl = +qp.get('l');
+    W.err = '';
+    if (qp.get('c')) { applyCode(qp.get('c')); return drawWS(); }
     if ([1, 2, 3, 4].includes(wl)) W.l = wl;
-    if (tid && topic(tid)) { W.g = topic(tid).g; W.ids = [tid]; W.seed = seedNow(); }
-    else if (qp.get('g') && gradeOf(qp.get('g'))) { W.g = qp.get('g'); W.ids = []; }
+    if (tid && topic(tid)) { W.g = topic(tid).g; W.ids = [tid]; W.mix = null; W.seed = seedNow(); }
+    else if (qp.get('g') && gradeOf(qp.get('g'))) { W.g = qp.get('g'); W.ids = []; W.mix = null; }
     drawWS();
   }
   function drawWS() {
     const ts = topicsOf(W.g);
+    setPage();
+    const pick = W.mix
+      ? `<div class="mixbox"><b>🎯 Practice from mistakes</b><p class="muted" style="margin:4px 0">Built from ${W.mix.length} question type${W.mix.length > 1 ? 's' : ''} your learner missed:</p>
+        <ul class="mixlist">${W.mix.map(m => { const t = topic(m.topic); return `<li>${t.icon} ${esc(t.name)} <small class="muted">(${gradeOf(t.g).name}, type ${m.gen + 1})</small></li>`; }).join('')}</ul>
+        <button class="btn alt sm" data-act="wsplain">Make a topic worksheet instead</button></div>`
+      : `<label>Grade<select data-ws="g">${GRADES.map(g => `<option value="${g.id}" ${g.id === W.g ? 'selected' : ''}>${g.name}</option>`).join('')}</select></label>
+      <div><b>Topics</b> <button class="btn alt sm" data-act="wsall">All</button> <button class="btn alt sm" data-act="wsnone">None</button>
+      <div class="tlist">${ts.map(t => `<label><input type="checkbox" data-ws="t" value="${t.id}" ${W.ids.includes(t.id) ? 'checked' : ''}> ${t.icon} ${esc(t.name)}</label>`).join('')}</div></div>`;
     app.innerHTML = `<a class="crumb noprint" href="#/">← Home</a><div class="wsgrid"><div class="card controls noprint stack">
       <h2>🖨️ Worksheet maker</h2>
-      <label>Grade<select data-ws="g">${GRADES.map(g => `<option value="${g.id}" ${g.id === W.g ? 'selected' : ''}>${g.name}</option>`).join('')}</select></label>
-      <div><b>Topics</b> <button class="btn alt sm" data-act="wsall">All</button> <button class="btn alt sm" data-act="wsnone">None</button>
-      <div class="tlist">${ts.map(t => `<label><input type="checkbox" data-ws="t" value="${t.id}" ${W.ids.includes(t.id) ? 'checked' : ''}> ${t.icon} ${esc(t.name)}</label>`).join('')}</div></div>
+      ${W.err ? `<div class="fb no" role="alert">${esc(W.err)}</div>` : ''}
+      ${pick}
       <label>Level<select data-ws="l">${[[1, '🟢 Easy'], [2, '🟡 Medium'], [3, '🔴 Hard'], [4, '📈 Easy → Hard']].map(o => `<option value="${o[0]}" ${o[0] === W.l ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label>
-      <label>Questions<select data-ws="n">${[8, 10, 12, 16, 20, 24, 30].map(n => `<option ${n === W.n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label>Questions<select data-ws="n">${WS_N.map(n => `<option ${n === W.n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label>Paper<select data-ws="paper">${Object.keys(PAPER).map(k => `<option value="${k}" ${k === paper() ? 'selected' : ''}>${PAPER[k].name}</option>`).join('')}</select></label>
       <label><input type="checkbox" data-ws="head" ${W.head ? 'checked' : ''}> Name / date / score line</label>
       <label><input type="checkbox" data-ws="key" ${W.key ? 'checked' : ''}> Answer key on a separate page</label>
       <button class="btn alt" data-act="wsnew">🔀 New questions</button>
       <button class="btn warn" data-act="print">🖨️ Print worksheet</button>
-      <p class="muted" style="font-size:.85rem;margin:0">Tip: choose “Save as PDF” in the print dialog to keep a copy. Print answer key pages only for grown-ups.</p></div>
+      <p class="muted" style="font-size:.85rem;margin:0">Tip: choose “Save as PDF” in the print dialog to keep a copy. Print answer key pages only for grown-ups.</p>
+      <div class="wscode"><div>Worksheet code: <b id="wsCode">${W.mix || W.ids.length ? esc(wsCode()) : '–'}</b></div>
+        <p class="muted" style="font-size:.85rem;margin:2px 0 6px">Enter a code to print exactly the same sheet and answer key again.</p>
+        <div class="row"><input class="txt sm" id="codeIn" placeholder="e.g. 2-c-1a2b3c-g1_5" autocomplete="off" spellcheck="false" aria-label="Worksheet code"><button class="btn alt sm" data-act="wscode">Open</button></div></div></div>
       <div class="preview" id="sheets">${sheetsHtml()}</div></div>`;
   }
-  const refreshSheets = () => { const el = document.getElementById('sheets'); if (el) el.innerHTML = sheetsHtml(); };
+  const refreshSheets = () => {
+    const el = document.getElementById('sheets'); if (el) el.innerHTML = sheetsHtml();
+    const c = document.getElementById('wsCode'); if (c) c.textContent = W.mix || W.ids.length ? wsCode() : '–';
+  };
 
   /* ---------- grown-ups ---------- */
   let installEv = null;
@@ -474,10 +562,13 @@
     app.innerHTML = `<a class="crumb" href="#/">← Home</a><div class="stack"><h1>Grown-ups</h1>
       <div class="card stack"><h3>Settings for ${me() ? esc(me().name) : 'this learner'}</h3>
         <label class="row"><input type="checkbox" id="readToggle" ${store.read ? 'checked' : ''} style="width:22px;height:22px"> Read questions aloud automatically</label>
+        <label class="row"><input type="checkbox" id="notesToggle" ${store.notes ? 'checked' : ''} style="width:22px;height:22px"> Show teacher/parent notes on lesson pages</label>
+        <p class="muted" style="margin:-4px 0 0;font-size:.9rem">Background, common misconceptions and discussion questions, folded away at the bottom of the lesson. Available so far for: ${Object.keys(NOTES).filter(topic).map(id => { const t = topic(id); return `<a href="#/t/${id}">${gradeOf(t.g).short === 'K' ? 'K' : 'Gr ' + gradeOf(t.g).short} · ${esc(t.name)}</a>`; }).join(', ')}.</p>
         ${installEv ? '<button class="btn" data-act="install">⬇️ Install MathPath on this device</button>' : '<p class="muted" style="margin:0">To install: in Chrome/Edge use the install icon in the address bar; on iPhone/iPad tap Share → Add to Home Screen. After the first visit the app works offline.</p>'}
         ${me() ? `<p class="muted" style="margin:0">🔁 Review list: ${revAll().length} question type${revAll().length === 1 ? '' : 's'} to revisit (${revDue().length} due today). Missed questions come back after 1 and 3 days and leave the list after two correct reviews in a row.</p>` : ''}
         ${me() ? `<p class="muted" style="margin:0">🏡 Garden: ${gardenOf(me()).pts} growth points, ${gardenItems(gardenOf(me()).pts).length} plants and animals. Points come from effort (finishing rounds, fixing mistakes, coming back on a new day), never from speed or perfect scores, and are never taken away.</p>` : ''}
-        <div class="row"><a class="btn warn" href="#/w">🖨️ Make a worksheet</a><button class="btn alt" data-act="who">Switch learner</button></div></div>
+        <div class="row"><a class="btn warn" href="#/w">🖨️ Make a worksheet</a>${me() && listMisses().length ? `<a class="btn warn" href="${missLink(listMisses(), 4)}">🎯 Worksheet from mistakes</a>` : ''}<button class="btn alt" data-act="who">Switch learner</button></div>
+        ${me() && !listMisses().length ? '<p class="muted" style="margin:0;font-size:.9rem">🎯 A worksheet from mistakes appears here once there are missed questions on the review list.</p>' : ''}</div>
       ${me() ? `<div class="card stack"><h3 style="margin:0">🤔 Common mix-ups</h3><p class="muted" style="margin:0">Wrong answers that match a typical mistake. Useful for choosing what to practice together.</p>${misRows()}</div>` : ''}
       <div class="card">${rows}<button class="btn alt sm" data-act="reset" style="margin-top:14px">Reset progress for this learner</button></div>
       <p class="muted" style="font-size:.85rem">Progress is stored only on this device. Grade 1, 2, 3 and 5 topic titles and order follow enVisionMath Common Core (Pearson, 2012–2015). Kindergarten and Grade 4 use the 14- and 16-topic Common Core lists from secondary sources and may differ slightly from your edition. Questions are original practice items, not copied from the books. MathPath is an independent project and is not affiliated with or endorsed by Pearson or Savvas Learning Company.</p></div>`;
@@ -547,7 +638,9 @@
     if (a === 'wsall') { W.ids = topicsOf(W.g).map(t => t.id); return drawWS(); }
     if (a === 'wsnone') { W.ids = []; return drawWS(); }
     if (a === 'wsnew') { W.seed = seedNow(); return refreshSheets(); }
-    if (a === 'print') { if (!W.ids.length) return; return window.print(); }
+    if (a === 'wsplain') { W.mix = null; W.ids = []; return drawWS(); }
+    if (a === 'wscode') { const v = (document.getElementById('codeIn') || {}).value; if (applyCode(v)) history.replaceState(null, '', '#/w?c=' + encodeURIComponent(wsCode())); return drawWS(); }
+    if (a === 'print') { if (!W.mix && !W.ids.length) return; return window.print(); }
     if (a === 'install' && installEv) { installEv.prompt(); installEv = null; return; }
     if (a === 'reset') { if (confirm('Reset all stars, stickers, review questions, mix-up counts and the garden for ' + me().name + '?')) { me().prog = {}; me().rev = {}; me().mis = {}; me().seen = {}; me().garden = { pts: 0, day: 0 }; save(); viewGrown(); } return; }
   });
@@ -561,8 +654,10 @@
   document.addEventListener('change', e => {
     const el = e.target;
     if (el.id === 'readToggle') { store.read = el.checked; save(); return; }
+    if (el.id === 'notesToggle') { store.notes = el.checked; save(); return; }
     const k = el.dataset && el.dataset.ws; if (!k) return;
-    if (k === 'g') { W.g = el.value; W.ids = []; return drawWS(); }
+    if (k === 'g') { W.g = el.value; W.ids = []; W.mix = null; return drawWS(); }
+    if (k === 'paper') { store.paper = el.value; save(); return drawWS(); }
     if (k === 't') { W.ids = [...document.querySelectorAll('[data-ws="t"]:checked')].map(c => c.value); return refreshSheets(); }
     if (k === 'n') W.n = +el.value;
     if (k === 'l') W.l = +el.value;
@@ -571,6 +666,7 @@
     refreshSheets();
   });
   document.addEventListener('keydown', e => {
+    if (e.target.id === 'codeIn' && e.key === 'Enter') { e.preventDefault(); const b = document.querySelector('[data-act="wscode"]'); if (b) b.click(); return; }
     if (!Z || !/^#\/(q\/|r\b)/.test(location.hash) || Z.locked && e.key !== 'Enter') return;
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
     const q = Z.qs[Z.i];
