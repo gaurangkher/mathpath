@@ -216,12 +216,18 @@
       <h4>Common misconceptions</h4><ul>${n.mis.map(x => `<li>${x.m}<br><span class="fix">Try: ${x.fix}</span></li>`).join('')}</ul>
       <h4>Talk about it</h4><ol>${n.ask.map(q => `<li>${q}</li>`).join('')}</ol></details>`;
   }
+  /* MPA-46: one Learn card per named strategy the topic practises (name, how it works, a worked example) */
+  function stratHtml(t) {
+    const S = window.MP.STRATS || {}, ids = (t.st || []).filter(id => S[id]);
+    if (!ids.length) return '';
+    return `<h3 style="margin-top:14px">Strategies</h3><div class="strats">${ids.map(id => `<div class="strat"><b>${S[id].name}</b><p>${S[id].how}</p><p class="ex">${S[id].ex}</p></div>`).join('')}</div>`;
+  }
   function viewTopic(id) {
     const t = topic(id); if (!t) return go('/');
     const g = gradeOf(t.g), l = myLv();
     app.innerHTML = `<a class="crumb" href="#/g/${g.id}">← ${g.name}</a>
       <div class="stack" style="--gc:${g.color}"><div class="card lesson"><div class="row"><span style="font-size:2.4rem">${t.icon}</span><div><h1 style="margin:0">${esc(t.name)}</h1><small class="muted">${t.std}</small></div></div>
-      <h3 style="margin-top:14px">Learn</h3><ul>${t.learn.map(l => `<li>${l}</li>`).join('')}</ul><div class="demo">${t.demo()}</div></div>
+      <h3 style="margin-top:14px">Learn</h3><ul>${t.learn.map(l => `<li>${l}</li>`).join('')}</ul><div class="demo">${t.demo()}</div>${stratHtml(t)}</div>
       <div class="card stack"><h3 style="margin:0">Choose a level</h3>
         <div class="lvpick" role="group" aria-label="Difficulty level">${[1, 2, 3].map(n => `<button data-act="lvl" data-l="${n}" data-id="${t.id}" class="l${n}${n === l ? ' on' : ''}" aria-pressed="${n === l}"><span>${LV[n].ic} ${LV[n].name}</span>${starsHtml(lvStars(t.id, n))}</button>`).join('')}</div>
         <p class="muted lvnote">${LVNOTE[l]}</p></div>

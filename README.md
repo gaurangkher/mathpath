@@ -75,6 +75,22 @@ per press and a wrong try reveals the next one; Medium and Hard have no hint but
 automatically (`autoHint`); stories and the fraction generators (g3_9, g4_8 and the topics that share them) build their own.
 Stages show the unknown as “?”, never the answer. Questions without `q.h` fall back to the topic's Learn card.
 
+Named strategies (MPA-46): `STRATS` in `curriculum.js` holds one Learn card per strategy (count on, add in any order, doubles,
+near doubles, make a ten, three addends, think addition, subtract to make ten, hundred chart, open number line, break apart,
+make a friendly number, count up). Topics list theirs in `topic.st` (shown under **Strategies** on the lesson page). Strategy
+generators (`gS…`, tagged `SG`) set `q.st`, carry staged hints and misconception tags, and are listed in `topic.s`; practice
+rounds reserve slots 3 and 8 of each topic for them, so G1 Topics 1, 5–7, 10–11, G2 Topics 2, 3, 6–9 and G3 Topics 2–3 have at least one strategy
+question per round. Questions include fill-the-step (8 + 5 → 8 + _ = 10), number-line jumps (read the jumps → equation,
+equation → missing jump), hundred-chart moves and “Which strategy did Mia use?” (at Hard: two children, two strategies).
+
+Word problems Grades 3–5 (MPA-49): `curriculum35.js` adds story generators for every G3–5 operations topic (`MP.OPS35`) plus
+fractions, time intervals, money/decimals and measurement: add/sub to 1,000 and multi-digit, equal groups and sharing, two-step
+problems with a letter for the unknown (3.OA.D.8), remainder interpretation (vans needed / full boxes / left over), like- and
+unlike-denominator fraction stories, fraction × whole and fraction × fraction, decimal stories and multi-step unit conversions.
+They reuse the K–2 engine (`W` tag, read-aloud `q.say`, misconception tags); Hard adds two-step problems (`q.sty = '2step'`).
+The audit fails if an OPS35 topic has a round under 20% word problems, a grade 3–5 never shows two-step problems at Hard, G4/G5
+have no remainder stories, or a strategy topic has a round without a strategy question.
+
 ## Notes
 
 - `research/` holds copyrighted reference books and is git-ignored; only `research/standards-map/` is tracked.

@@ -58,6 +58,11 @@ a{color:var(--pri)}
 .lesson{border-left:8px solid var(--gc,var(--pri))}
 .lesson ul{margin:.4em 0 0;padding-left:1.2em}
 .lesson li{margin:.3em 0}
+.strats{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:6px}
+.strat{background:#fffaf0;border:2px solid #ffe8b3;border-radius:14px;padding:10px 12px}
+.strat b{display:block;font-size:1.02rem}
+.strat p{margin:.3em 0 0}
+.strat .ex{font-weight:700;color:#5b4a00}
 .demo{background:#f8f9ff;border:2px dashed var(--line);border-radius:16px;padding:14px;text-align:center;margin-top:12px}
 .big{font-size:1.8rem;font-weight:800}
 

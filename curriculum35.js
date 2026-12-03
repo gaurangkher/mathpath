@@ -646,4 +646,235 @@
   add('5', 'g5_14', 'Data', '📊', '5.MD.B.2', ['Line plots can show fractions. Count the X marks at each fraction.', 'Read scaled bars and pictures carefully.'], () => linePlot(LPL5, [2, 1, 3, 2, 1]), [gLinePlot5, gScaledBar, gLinePlot5, gScaledPic]);
   add('5', 'g5_15', 'Classifying Plane Figures', '🔷', '5.G.B.3–4', ['Shapes in a group share properties: every square is a rectangle and a rhombus.', 'Classify triangles by sides (equilateral, isosceles, scalene) and angles.'], () => shape('square') + shape('rhombus'), [gClassTF, gQuadBest, gTriBoth, gClassTF]);
   add('5', 'g5_16', 'Coordinate Geometry', '🗺️', '5.G.A.1–2', ['An ordered pair (x, y) names a point: go across x, then up y.', 'The x-axis runs left to right and the y-axis runs up.'], () => coordSvg([{ x: 3, y: 4, n: 'P' }], 6) + '<p>P is at (3, 4)</p>', [gCoordRead, gCoordPlot, gCoordDist, gCoordMove]);
+
+  /* ---------- word problems for Grades 3-5 (MPA-49) ----------
+     Built on the K-2 word-problem engine (MPA-48): short sentences a child can hear read aloud (q.say), a named child or a
+     familiar place, misconception tags (MPA-43) and the W tag, so makeSet keeps slots 2, 5 and 8 of every 10 of a topic for
+     stories (30% of each round, AC ≥ 20%). Easy is one step with friendly numbers; Medium is one step with the topic's full
+     range or a second form (change unknown, compare); Hard adds two-step problems (q.sty '2step'). Division stories ask what
+     to do with the remainder (q.sty 'rem'): one more group, only full groups, or what is left over. */
+  const W = G.W, _lv = MP.lv;
+  const MIS = MP.MIS;
+  Object.assign(MIS, { 'rem-ignore': 'Ignores the remainder when an extra group is needed, or adds a group when only full groups count', 'rem-quotient': 'Gives the quotient when the question asks for what is left over' });
+  const two = () => shuf(NAMES).slice(0, 2);
+  /* read-aloud text: fractions as “3/8”, no blank, no trailing unit */
+  const sayOf = t => String(t).replace(/<span class="fr"><b>([^<]*)<\/b><i>([^<]*)<\/i><\/span>/g, '$1/$2').replace(/<[^>]*>/g, ' ').replace(/\s*\{_\}.*$/, '').replace(/\$\s*$/, '').replace(/\s+/g, ' ').trim();
+  const SQ = (t, v, a, c, e, x) => Q(t, v, a, c, e, Object.assign({ say: sayOf(t) }, x || {}));
+  const m$ = c => (c / 100).toFixed(2);
+  /* fraction as a child would write it: proper n/d, whole, or mixed w r/d (not reduced) */
+  const fmix = (n, d) => n % d === 0 ? String(n / d) : n < d ? `${n}/${d}` : `${Math.floor(n / d)} ${n % d}/${d}`;
+  const uniq = a => a.filter((x, i) => a.indexOf(x) === i);
+
+  /* place-based add/subtract stories. nd: digits (3 within 1,000 for 3.NBT.A.2; 4-6 for 4.NBT.B.4).
+     Easy: total or how many left. Medium: + how many more (compare) and change unknown. Hard: two-step (three periods,
+     or two take-aways), and compare problems. */
+  const BIGX = [
+    { th: 'apples', p1: n => `The store sold ${n} apples in May.`, p2: n => `It sold ${n} apples in June.`, p3: n => `In July it sold ${n} fewer than in June.`, when: ['in May', 'in June'], has: n => `The store has ${n} apples.`, off: n => `It sells ${n} of them.`, off2: n => `Then it sells ${n} more.`, left: 'How many apples are left at the store?' },
+    { th: 'eggs', p1: n => `The farm collected ${n} eggs in the first month.`, p2: n => `It collected ${n} eggs in the second month.`, p3: n => `In the third month it collected ${n} fewer than in the second month.`, when: ['in the first month', 'in the second month'], has: n => `The farm has ${n} eggs.`, off: n => `It ships ${n} eggs to stores.`, off2: n => `Then it ships ${n} more.`, left: 'How many eggs are still at the farm?' },
+    { th: 'people', p1: n => `${n} people came to the park fair on Friday.`, p2: n => `${n} people came on Saturday.`, p3: n => `On Sunday ${n} fewer people came than on Saturday.`, when: ['on Friday', 'on Saturday'], has: n => `The park fair has ${n} tickets to sell.`, off: n => `It sells ${n} tickets on Friday.`, off2: n => `It sells ${n} more on Saturday.`, left: 'How many tickets are not sold yet?' },
+    { th: 'points', p1: n => `The team scored ${n} points last season.`, p2: n => `It scored ${n} points this season.`, p3: n => `Next season it scores ${n} fewer than this season.`, when: ['last season', 'this season'], has: n => `The team needs ${n} points to win the cup.`, off: n => `It has scored ${n} so far.`, off2: n => `In the next game it scores ${n} more.`, left: 'How many more points does the team need?' },
+    { th: 'cans', p1: n => `The class collected ${n} cans in the fall.`, p2: n => `The class collected ${n} cans in the spring.`, p3: n => `In the summer the class collected ${n} fewer than in the spring.`, when: ['in the fall', 'in the spring'], has: n => `The class has ${n} cans to recycle.`, off: n => `They recycle ${n} cans this week.`, off2: n => `Next week they recycle ${n} more.`, left: 'How many cans are left to recycle?' }
+  ];
+  const gBigStory = nd => W(() => {
+    const D = nd === 3 ? 3 : L(4, 5, 6), lo = 10 ** (D - 1), hi = 10 ** D - 1, x = pick(BIGX), f = fmtN, k = L(pick([0, 1]), pick([0, 1, 2, 3]), pick([2, 4, 5]));
+    const cap = Math.floor(hi * L(.6, .8, .95));
+    if (k === 0) { const a = riU(lo, Math.floor(cap / 2)), b = riU(lo, cap - a); return mis(SQ(`${x.p1(f(a))} ${x.p2(f(b))} How many ${x.th} is that in all? {_}`, '', a + b, null, `${f(a)} + ${f(b)} = ${f(a + b)}.`), misAdd(a, b)); }
+    if (k === 1) { const a = riU(Math.ceil(cap / 2), cap), b = riU(lo, a - Math.ceil(lo / 2)); return mis(SQ(`${x.has(f(a))} ${x.off(f(b))} ${x.left} {_}`, '', a - b, null, `${f(a)} ${MINUS} ${f(b)} = ${f(a - b)}.`), [[a + b, 'op-swap', 'Some are taken away, so there are fewer. Subtract.']].concat(misSub(a, b))); }
+    if (k === 2) { const a = riU(Math.ceil(cap / 2), cap), b = riU(lo, a - Math.ceil(lo / 2)); return mis(SQ(`${x.p1(f(a))} ${x.p2(f(b))} How many more ${x.th} ${x.when[0]} than ${x.when[1]}? {_}`, '', a - b, null, `Compare by subtracting: ${f(a)} ${MINUS} ${f(b)} = ${f(a - b)}.`), [[a + b, 'op-swap', '“How many more” asks for the difference, so subtract.']].concat(misSub(a, b))); }
+    if (k === 3) { const a = riU(lo, Math.floor(cap / 2)), b = riU(lo, cap - a); return mis(SQ(`${x.has(f(a + b))} ${x.off(f(a))} ${x.left} {_}`, '', b, null, `${f(a + b)} ${MINUS} ${f(a)} = ${f(b)}.`), misSub(a + b, a)); }
+    if (k === 4) { const a = riU(Math.ceil(hi * .3), Math.floor(hi * .45)), b = riU(Math.ceil(hi * .3), Math.floor(hi * .45)), c = riU(Math.ceil(lo / 2), Math.floor(b / 3)); return mis(SQ(`${x.p1(f(a))} ${x.p2(f(b))} ${x.p3(f(c))} How many ${x.th} in all three? {_}`, '', a + 2 * b - c, null, `Step 1: ${f(b)} ${MINUS} ${f(c)} = ${f(b - c)}. Step 2: ${f(a)} + ${f(b)} + ${f(b - c)} = ${f(a + 2 * b - c)}.`, { sty: '2step' }), [[a + b, 'one-step', `${f(a + b)} is only the first two. Add the third one too: ${f(b)} ${MINUS} ${f(c)}.`], [a + b + c, 'op-swap', `The third one is ${f(c)} FEWER than the second, so it is ${f(b)} ${MINUS} ${f(c)}.`]]); }
+    const a = riU(Math.ceil(hi * .6), hi), b = riU(lo, Math.floor(a * .4)), c = riU(lo, Math.floor(a * .4));
+    return mis(SQ(`${x.has(f(a))} ${x.off(f(b))} ${x.off2(f(c))} ${x.left} {_}`, '', a - b - c, null, `Step 1: ${f(b)} + ${f(c)} = ${f(b + c)}. Step 2: ${f(a)} ${MINUS} ${f(b + c)} = ${f(a - b - c)}.`, { sty: '2step' }), [[a - b, 'one-step', `That is after the first one. Take away the ${f(c)} too.`]]);
+  });
+  /* 3.OA.A.3 equal groups, arrays and sharing stories (within 100). kind 'mul' or 'div'. Easy: up to 5 groups.
+     Medium: up to 10. Hard: unknown group size or number of groups in a multiplication setting, and bigger facts. */
+  const GRP = [['bags', 'marbles', 'bag'], ['boxes', 'crayons', 'box'], ['vases', 'flowers', 'vase'], ['plates', 'cookies', 'plate'], ['packs', 'stickers', 'pack'], ['jars', 'buttons', 'jar']];
+  const gMulDiv3 = kind => W(() => {
+    const [P] = two(), [cn, th, c1] = pick(GRP), g = riU(L(2, 3, 6), L(5, 9, 10)), e = riU(L(2, 3, 6), L(5, 9, 10)), n = g * e, k = kind === 'mul' ? L(0, pick([0, 1]), pick([1, 2])) : L(3, pick([3, 4]), pick([4, 5]));
+    if (k === 0) return mis(SQ(`${P} has ${g} ${cn}. There are ${e} ${th} in each. How many ${th} does ${P} have in all? {_}`, _lv() === 1 ? objs(pick(EM), n, e) : '', n, null, `${g} groups of ${e}: ${g} ${X} ${e} = ${n}.`), [[g + e, 'mul-as-add', `There are ${g} groups with ${e} in each. Multiply: ${g} ${X} ${e}.`]]);
+    if (k === 1) return mis(SQ(`${P} sets up chairs in ${g} rows with ${e} chairs in each row. How many chairs? {_}`, _lv() === 1 ? array(g, e) : '', n, null, `${g} rows of ${e}: ${g} ${X} ${e} = ${n}.`), [[g + e, 'mul-as-add', `An array has equal rows. Multiply the rows by the number in each row.`]]);
+    if (k === 2) return mis(SQ(`${P} has ${n} ${th}. ${P} puts ${e} ${th} in each ${c1}. How many ${cn} does ${P} fill? {_}`, '', g, null, `${g} ${X} ${e} = ${n}, so ${n} ${DIV} ${e} = ${g}.`), [[n - e, 'op-swap', `Find how many groups of ${e} make ${n}: ${n} ${DIV} ${e}.`]]);
+    if (k === 3) return mis(SQ(`${P} shares ${n} ${th} equally into ${g} ${cn}. How many ${th} go in each? {_}`, _lv() === 1 ? objs(pick(EM), n, e) : '', e, null, `${n} ${DIV} ${g} = ${e}. Check: ${g} ${X} ${e} = ${n}.`), [[n - g, 'op-swap', `Sharing equally means dividing: ${n} ${DIV} ${g}.`]]);
+    if (k === 4) return mis(SQ(`${P} packs ${n} ${th} with ${e} in each ${c1}. How many ${cn} does ${P} need? {_}`, '', g, null, `How many groups of ${e} in ${n}? ${n} ${DIV} ${e} = ${g}.`), [[n * e, 'op-swap', 'You are finding how many groups, so divide.']]);
+    return mis(SQ(`${P} puts ${n} ${th} into ${cn} with the same number in each. There are ${g} ${cn}. How many ${th} are in each? {_}`, '', e, null, `${g} ${X} ? = ${n}. ${n} ${DIV} ${g} = ${e}.`), [[n - g, 'op-swap', `${g} ${X} ? = ${n}: divide ${n} by ${g}.`]]);
+  });
+  /* 3.OA.D.8 two-step problems with all four operations and a letter for the unknown.
+     Easy: one step (equal groups). Medium: two steps (× then −/+, − then ÷, + then ÷). Hard: two steps, or which equation with a
+     letter finds the answer. */
+  const gTwoStepL = W(() => {
+    const [P, R] = two(), [cn, th] = pick(GRP), g = riU(L(2, 3, 4), L(5, 9, 9)), e = riU(L(2, 3, 4), L(5, 9, 9)), n = g * e, k = L(0, riU(1, 4), riU(1, 5));
+    if (k === 0) return mis(SQ(`${P} buys ${g} ${cn} of ${th} with ${e} in each. How many ${th} does ${P} buy? {_}`, '', n, null, `${g} ${X} ${e} = ${n}.`), [[g + e, 'mul-as-add', `${g} groups of ${e}: multiply.`]]);
+    if (k === 1) { const c = riU(2, n - 2); return mis(SQ(`${P} buys ${g} ${cn} of ${th} with ${e} in each. ${P} gives ${c} ${th} to ${R}. How many ${th} does ${P} have left? {_}`, '', n - c, null, `Step 1: ${g} ${X} ${e} = ${n}. Step 2: ${n} ${MINUS} ${c} = ${n - c}.`, { sty: '2step' }), [[n, 'one-step', `${n} is how many ${P} bought. ${P} also gives ${c} away.`], [g + e - c, 'mul-as-add', `First find how many in ${g} ${cn} of ${e}: multiply.`]]); }
+    if (k === 2) { const c = riU(3, 30); return mis(SQ(`${P} has ${g} ${cn} with ${e} ${th} in each, and ${c} more ${th}. How many ${th} does ${P} have? {_}`, '', n + c, null, `Step 1: ${g} ${X} ${e} = ${n}. Step 2: ${n} + ${c} = ${n + c}.`, { sty: '2step' }), [[n, 'one-step', `Add the ${c} extra ${th} too.`], [g + e + c, 'mul-as-add', `${g} ${cn} with ${e} in each is ${g} ${X} ${e}.`]]); }
+    if (k === 3) { const c = riU(2, 15); return mis(SQ(`${P} has ${n + c} ${th}. ${P} keeps ${c} and shares the rest equally among ${g} friends. How many ${th} does each friend get? {_}`, '', e, null, `Step 1: ${n + c} ${MINUS} ${c} = ${n}. Step 2: ${n} ${DIV} ${g} = ${e}.`, { sty: '2step' }), [[n, 'one-step', `${n} is how many are shared. Now share them among ${g} friends.`]]); }
+    if (k === 4) { const a = riU(Math.ceil(n / 4), Math.floor(3 * n / 4)); return mis(SQ(`${P} picks ${a} ${th} and ${R} picks ${n - a}. They put them equally into ${g} ${cn}. How many ${th} go in each? {_}`, '', e, null, `Step 1: ${a} + ${n - a} = ${n}. Step 2: ${n} ${DIV} ${g} = ${e}.`, { sty: '2step' }), [[n, 'one-step', `${n} is how many they picked. Now put them into ${g} equal groups.`]]); }
+    const c = riU(2, n - 2), ok = `${g} ${X} ${e} ${MINUS} ${c} = s`, w1 = `${g} + ${e} ${MINUS} ${c} = s`, w2 = `${g} ${X} ${e} + ${c} = s`, w3 = `${c} ${MINUS} ${g} ${X} ${e} = s`;
+    return mis(SQ(`${P} buys ${g} ${cn} with ${e} ${th} in each and gives ${c} away. Let s be the number of ${th} ${P} has left. Which equation finds s?`, '', ok, shuf([ok, w1, w2, w3]), `First multiply to find how many ${P} buys (${g} ${X} ${e} = ${n}), then subtract the ${c} given away: s = ${n - c}.`, { sty: '2step' }),
+      [[w1, 'mul-as-add', `${g} ${cn} with ${e} in each is ${g} ${X} ${e}, not ${g} + ${e}.`], [w2, 'op-swap', `${P} gives ${c} away, so subtract.`]]);
+  });
+  /* 3.NF.A.1, 3.NF.A.3 fraction stories. Easy: what fraction is eaten. Medium: what fraction is left, or compare with the same
+     denominator. Hard: compare with the same numerator, or equivalent fractions (“the same amount”). */
+  const FOOD = [['pizza', 'slices'], ['pan of lasagna', 'pieces'], ['cake', 'pieces'], ['sandwich', 'parts'], ['chocolate bar', 'pieces']];
+  const gFracStory3 = W(() => {
+    const [P, R] = two(), [fd, pc] = pick(FOOD), d = pick(L([2, 3, 4], [3, 4, 6, 8], [4, 6, 8])), k = L(0, pick([0, 1, 2]), pick([1, 3, 4]));
+    if (k <= 1) {
+      let n = riU(1, d - 1); if (2 * n === d && d > 2) n = n === 1 ? 2 : n - 1; const left = k === 1, ans = left ? `${d - n}/${d}` : `${n}/${d}`, flip = left ? `${n}/${d}` : `${d - n}/${d}`;
+      const c = uniq([ans, flip, `${n}/${d - n}`, `${d}/${n}`, `${n + 1}/${d}`]).slice(0, 4);
+      return mis(SQ(`A ${fd} is cut into ${d} equal ${pc}. ${P} eats ${n} of them. What fraction of the ${fd} ${left ? 'is left' : `does ${P} eat`}?`, _lv() === 1 ? fraction(d, n, d === 3 ? 'rect' : 'circle') : '', ans, shuf(c), `${d} equal ${pc}; ${left ? `${d - n} are left` : `${P} eats ${n}`}: ${ans}.`), [[flip, 'unshaded-parts', left ? `${n} were eaten. How many of the ${d} ${pc} are left?` : `${d - n} is how many are left. ${P} ate ${n}.`]], true);
+    }
+    if (k === 2) { const a = riU(1, d - 1); let b = riU(1, d - 1); if (a === b) b = a === d - 1 ? a - 1 : a + 1; const more = a > b ? P : R; return SQ(`${P} ate ${a}/${d} of a ${fd}. ${R} ate ${b}/${d} of the same size ${fd}. Who ate more?`, '', more, [P, R], `Same size pieces (${d}ths): ${Math.max(a, b)}/${d} is more than ${Math.min(a, b)}/${d}.`); }
+    if (k === 3) { const n = riU(1, 2), [d1, d2] = shuf([3, 4, 6, 8]).slice(0, 2), win = d1 < d2 ? P : R, lose = win === P ? R : P; return mis(SQ(`${P} ran ${n}/${d1} of a mile. ${R} ran ${n}/${d2} of a mile. Who ran farther?`, '', win, [P, R], `Both ran ${n} part${n > 1 ? 's' : ''}. ${Math.min(d1, d2)}ths are bigger parts than ${Math.max(d1, d2)}ths, so ${n}/${Math.min(d1, d2)} is farther.`), [[lose, 'bigger-denominator', 'A bigger bottom number means the whole is cut into MORE pieces, so each piece is smaller.']]); }
+    const [a, b] = pick([[1, 2], [1, 3], [1, 4], [2, 3], [3, 4]]), m = b === 4 ? 2 : pick([2, 2, 3].filter(x => b * x <= 8)), same = 'the same amount';
+    return mis(SQ(`${P} ate ${a}/${b} of a ${fd}. ${R} ate ${a * m}/${b * m} of the same size ${fd}. Who ate more?`, '', same, [P, R, same], `${a}/${b} = ${a * m}/${b * m}: they are equivalent fractions, so they ate the same amount.`), [[R, 'bigger-denominator', `${a * m}/${b * m} has more pieces, but each piece is smaller. ${a}/${b} = ${a * m}/${b * m}.`]]);
+  });
+  /* 3.MD.A.1 time-interval stories. Easy: start + minutes within the hour. Medium: crossing the hour. Hard: how long (find the minutes),
+     or a two-step afternoon (two activities in a row). */
+  const ACT = ['reads', 'plays soccer', 'practices piano', 'paints', 'swims', 'builds with blocks'];
+  const gElapsedStory = W(() => {
+    const [P] = two(), act = pick(ACT), h = riU(1, 11), lv = _lv(), m = lv === 1 ? 5 * riU(0, 6) : lv === 2 ? 5 * riU(3, 11) : riU(0, 59);
+    const dm = lv === 1 ? 5 * riU(1, Math.max(1, Math.floor((55 - m) / 5))) : lv === 2 ? 5 * riU(Math.max(1, Math.ceil((61 - m) / 5)), 15) : riU(20, 95), k = lv === 3 ? pick([1, 2]) : 0;
+    const opts = (ans, base) => { const pool = new Set(); [5, -5, 10, -10, 60, -60, 15].forEach(d => pool.add(addMin(h, m, base + d))); pool.delete(ans); return shuf([ans, ...shuf([...pool]).slice(0, 3)]); };
+    if (k === 0) { const ans = addMin(h, m, dm); return mis(SQ(`${P} starts at ${tstr(h, m)} and ${act} for ${dm} minutes. What time does ${P} stop?`, lv === 1 ? clock(h, m) : '', ans, opts(ans, dm), `Count on ${dm} minutes from ${tstr(h, m)}: ${ans}.`), [[addMin(h, m, dm - 60), 'hour-hand-next', 'The minutes went past 60, so it is the next hour.']]); }
+    if (k === 1) return mis(SQ(`${P} starts at ${tstr(h, m)} and ${act} until ${addMin(h, m, dm)}. How many minutes is that? {_}`, '', dm, null, `From ${tstr(h, m)} count on to ${addMin(h, m, dm)}: ${dm} minutes.`), [[dm + 40, 'hour-hand-next', 'An hour has 60 minutes, not 100. Count to the next hour first, then on.']]);
+    const d2 = riU(15, 45), ans = addMin(h, m, dm + d2);
+    return mis(SQ(`${P} starts at ${tstr(h, m)}. ${P} ${act} for ${dm} minutes, then reads for ${d2} minutes. What time is it then?`, '', ans, opts(ans, dm + d2), `${dm} + ${d2} = ${dm + d2} minutes. ${tstr(h, m)} + ${dm + d2} minutes = ${ans}.`, { sty: '2step' }), [[addMin(h, m, dm), 'one-step', `That is when the first part ends. Add the ${d2} minutes too.`]], true);
+  });
+  /* 4.OA.A.3, 5.NBT.B.6 interpreting remainders. lv: 4 (1-digit divisors), 5 (1-digit divisors, bigger dividends) or 52 (2-digit divisors).
+     Easy: no remainder. Medium and Hard: how many groups are needed (round up), how many full groups, or how many are left over. */
+  const REM = [
+    { up: (n, d, P) => `${P}'s school takes ${n} students on a trip. Each van holds ${d} students. How many vans are needed?`, full: (n, d, P) => `${P}'s coach puts ${n} students in teams of ${d}. How many full teams are there?`, left: (n, d, P) => `${P}'s coach puts ${n} students in teams of ${d}. How many students are not on a full team?` },
+    { up: (n, d, P) => `${P} puts ${n} books on shelves. Each shelf holds ${d} books. How many shelves are needed for all the books?`, full: (n, d, P) => `${P} packs ${n} books in boxes of ${d}. How many boxes are full?`, left: (n, d, P) => `${P} packs ${n} books in boxes of ${d}. How many books are left over?` },
+    { up: (n, d, P) => `${P}'s class bakes ${n} muffins. Each tray holds ${d}. How many trays are needed?`, full: (n, d, P) => `${P}'s class bakes ${n} muffins and puts ${d} in each bag to sell. How many full bags can they sell?`, left: (n, d, P) => `${P}'s class bakes ${n} muffins and puts ${d} in each bag. How many muffins are left over?` },
+    { up: (n, d, P) => `${n} people come to ${P}'s park picnic. Each table seats ${d}. How many tables are needed?`, full: (n, d, P) => `${P}'s store has ${n} eggs and packs them in cartons of ${d}. How many full cartons are there?`, left: (n, d, P) => `${P}'s store has ${n} eggs and packs them in cartons of ${d}. How many eggs are left over?` }
+  ];
+  const gRemStory = lv => W(() => {
+    const big = lv === 52, d = big ? riU(L(11, 12, 15), L(15, 25, 49)) : riU(L(2, 3, 4), 9), q = big ? riU(L(3, 5, 8), L(9, 30, 60)) : lv === 5 ? riU(L(12, 40, 100), L(30, 150, 999)) : riU(L(4, 10, 25), L(12, 60, 150)), x = pick(REM), f = fmtN, [P] = two();
+    if (_lv() === 1) { const n = q * d; return mis(SQ(x.full(f(n), d, P) + ' {_}', '', q, null, `${f(n)} ${DIV} ${d} = ${q}. Nothing is left over.`, { sty: 'rem' }), [[n - d, 'op-swap', 'Find how many groups: divide.']]); }
+    const r = riU(1, d - 1), n = q * d + r, k = pick(['up', 'up', 'full', 'left']);
+    if (k === 'up') return mis(SQ(x.up(f(n), d, P) + ' {_}', '', q + 1, null, `${f(n)} ${DIV} ${d} = ${q} R ${r}. ${q} are full and ${r} still need a place, so ${q + 1}.`, { sty: 'rem' }), [[q, 'rem-ignore', `${q} is not enough: ${r} would have no place. You need one more.`], [r, 'rem-quotient', `${r} is the remainder. The question asks how many are needed.`]]);
+    if (k === 'full') return mis(SQ(x.full(f(n), d, P) + ' {_}', '', q, null, `${f(n)} ${DIV} ${d} = ${q} R ${r}. Only ${q} are full.`, { sty: 'rem' }), [[q + 1, 'rem-ignore', `The last one has only ${r}, so it is not full.`], [r, 'rem-quotient', `${r} is how many are left over, not how many are full.`]]);
+    return mis(SQ(x.left(f(n), d, P) + ' {_}', '', r, null, `${f(n)} ${DIV} ${d} = ${q} R ${r}. ${r} are left over.`, { sty: 'rem' }), [[q, 'rem-quotient', `${q} is how many full groups. The question asks what is left over: the remainder.`]]);
+  });
+  /* 4.NF.B.3d fraction stories with like denominators. Easy: add, total under 1. Medium: add or subtract. Hard: two steps, or a total
+     over 1 (as a mixed number). */
+  const gFracStory4 = W(() => {
+    const [P, R] = two(), d = pick(L([4, 5, 6, 8], [4, 5, 6, 8], [8, 10, 12])), k = L(0, pick([0, 1]), pick([1, 2, 3]));
+    const chs = (ans, n, bad) => shuf(uniq([ans, bad, fmix(n + 1, d), fmix(Math.max(1, n - 1), d), fmix(n + 2, d)]).slice(0, 4));
+    if (k === 0 || k === 3) { const over = k === 3, a = over ? riU(Math.ceil(d / 2), d - 1) : riU(1, d - 2), b = over ? riU(d - a + 1, d - 1) : riU(1, d - 1 - a), s = a + b, ans = fmix(s, d), bad = `${s}/${2 * d}`;
+      return mis(SQ(`${P} walks ${fr(a, d)} mile to school and ${fr(b, d)} mile to the park. How far does ${P} walk in all?`, '', ans, chs(ans, s, bad), `${a}/${d} + ${b}/${d} = ${s}/${d}${s >= d ? ` = ${ans}` : ''} mile.`), [[bad, 'add-denominators', `Both are ${d}ths. Add the numerators and keep ${d}ths.`]], true); }
+    if (k === 1) { const a = riU(3, d - 1), b = riU(1, a - 1), ans = fmix(a - b, d); return mis(SQ(`${P} has ${fr(a, d)} of a pizza. ${P} gives ${fr(b, d)} of the pizza to ${R}. How much of the pizza does ${P} have left?`, '', ans, chs(ans, a - b, fmix(a + b, d)), `${a}/${d} ${MINUS} ${b}/${d} = ${a - b}/${d}.`), [[fmix(a + b, d), 'op-swap', `${P} gives some away, so subtract.`]], true); }
+    const a = riU(Math.ceil(d / 2), d - 1), b = riU(1, d - 1), c = riU(1, Math.min(d - 1, a + b - 1)), s = a + b - c, ans = fmix(s, d);
+    return mis(SQ(`A jug has ${fr(a, d)} liter of juice. ${P} adds ${fr(b, d)} liter. Then ${R} drinks ${fr(c, d)} liter. How much juice is in the jug now?`, '', ans, chs(ans, s, fmix(a + b, d)), `Step 1: ${a}/${d} + ${b}/${d} = ${a + b}/${d}. Step 2: ${a + b}/${d} ${MINUS} ${c}/${d} = ${s}/${d}${s >= d ? ` = ${ans}` : ''} liter.`, { sty: '2step' }), [[fmix(a + b, d), 'one-step', `That is before ${R} drinks. Subtract ${c}/${d} too.`]], true);
+  });
+  /* 4.NF.B.4c whole number × fraction stories. Easy: unit fraction. Medium: non-unit. Hard: two steps (and some more). */
+  const gFracMulStory = W(() => {
+    const [P] = two(), d = pick(L([2, 3, 4], [3, 4, 5, 6, 8], [4, 5, 6, 8, 10])), n = _lv() === 1 ? 1 : riU(2, d - 1), k = riU(L(2, 3, 5), L(5, 8, 12));
+    const ctx = pick([['Each lap around the track is', 'mile', `${P} runs ${k} laps.`, 'miles', `does ${P} run`], ['Each bow uses', 'yard of ribbon', `${P} makes ${k} bows.`, 'yards of ribbon', `does ${P} use`], ['Each glass holds', 'liter of milk', `${P} pours ${k} glasses.`, 'liters of milk', `does ${P} pour`]]);
+    if (_lv() === 3 && rnd() < .5) { const e = riU(1, d - 1); return mis(SQ(`${ctx[0]} ${fr(n, d)} ${ctx[1]}. ${ctx[2]} Then ${P} needs ${fr(e, d)} more. How many ${ctx[3]} is that in all? ${fr('{_}', d)}`, '', k * n + e, null, `Step 1: ${k} ${X} ${n}/${d} = ${k * n}/${d}. Step 2: ${k * n}/${d} + ${e}/${d} = ${k * n + e}/${d}.`, { sty: '2step' }), [[k * n, 'one-step', `Add the ${e}/${d} more too.`], [k + n + e, 'mul-as-add', `${k} groups of ${n}/${d} is ${k} ${X} ${n}.`]]); }
+    return mis(SQ(`${ctx[0]} ${fr(n, d)} ${ctx[1]}. ${ctx[2]} How many ${ctx[3]} ${ctx[4]}? ${fr('{_}', d)}`, '', k * n, null, `${k} ${X} ${n}/${d} = ${k * n}/${d}.`), [[k + n, 'mul-as-add', `${k} groups of ${n}/${d}: multiply ${k} ${X} ${n}.`]]);
+  });
+  /* 4.MD.A.2 money and decimal stories. Easy: add two prices. Medium: change, or compare decimals. Hard: two steps (several of one item and
+     one more item, or change from a $20 bill). */
+  const ITEMS = [['a book', 'book'], ['a toy car', 'toy car'], ['a kite', 'kite'], ['a puzzle', 'puzzle'], ['a ball', 'ball'], ['a notebook', 'notebook']];
+  const gMoneyStory4 = W(() => {
+    const [P, R] = two(), [i1, i2] = shuf(ITEMS).slice(0, 2), k = L(0, pick([1, 2]), pick([3, 4]));
+    if (k === 0) { const a = 5 * riU(20, 99), b = 5 * riU(20, 99); return SQ(`${P} buys ${i1[0]} for $${m$(a)} and ${i2[0]} for $${m$(b)}. How much does ${P} spend? \${_}`, '', dstr(a + b, 2), null, `$${m$(a)} + $${m$(b)} = $${m$(a + b)}. Line up the decimal points.`); }
+    if (k === 1) { const bill = pick([500, 1000, 2000]), c = 5 * riU(Math.ceil(bill * .04), bill / 5 - 6); return mis(SQ(`${P} buys ${i1[0]} for $${m$(c)} and pays with a $${bill / 100} bill. How much change does ${P} get? \${_}`, '', dstr(bill - c, 2), null, `$${m$(bill)} ${MINUS} $${m$(c)} = $${m$(bill - c)}.`), [[dstr(bill + c, 2), 'op-swap', 'Change is what is left after paying, so subtract.']]); }
+    if (k === 2) { let t = riU(2, 9), h = riU(11, 99); if (h % 10 === 0 || h === t * 10) h += 1; const win = t * 10 > h ? P : R; return mis(SQ(`${P}'s ribbon is ${dstr(t, 1)} meter long. ${R}'s ribbon is ${dstr(h, 2)} meter long. Whose ribbon is longer?`, '', win, [P, R], `${dstr(t, 1)} = ${dstr(t * 10, 2)}. Compare ${dstr(t * 10, 2)} and ${dstr(h, 2)}: ${win}'s is longer.`), win === P ? [[R, 'longer-decimal', `${dstr(t, 1)} is ${t * 10} hundredths. More digits does not mean bigger.`]] : []); }
+    const n = riU(2, 4), p = 5 * riU(30, 150), e = 5 * riU(20, 99), tot = n * p + e;
+    if (k === 3) return mis(SQ(`${P} buys ${n} ${i1[1]}s for $${m$(p)} each and ${i2[0]} for $${m$(e)}. How much does ${P} spend in all? \${_}`, '', dstr(tot, 2), null, `Step 1: ${n} ${X} $${m$(p)} = $${m$(n * p)}. Step 2: $${m$(n * p)} + $${m$(e)} = $${m$(tot)}.`, { sty: '2step' }), [[dstr(p + e, 2), 'one-step', `${P} buys ${n} ${i1[1]}s, so multiply the price by ${n} first.`]]);
+    const q = 5 * riU(30, Math.floor(1900 / n / 5)), tt = n * q;
+    return mis(SQ(`${P} buys ${n} ${i1[1]}s for $${m$(q)} each and pays with a $20 bill. How much change does ${P} get? \${_}`, '', dstr(2000 - tt, 2), null, `Step 1: ${n} ${X} $${m$(q)} = $${m$(tt)}. Step 2: $20.00 ${MINUS} $${m$(tt)} = $${m$(2000 - tt)}.`, { sty: '2step' }), [[dstr(2000 - q, 2), 'one-step', `${P} buys ${n} of them: ${n} ${X} $${m$(q)} first.`], [dstr(tt, 2), 'one-step', `That is what ${P} spends. The change is $20 minus that.`]]);
+  });
+  /* measurement conversion stories. dec = false: 4.MD.A.1–2 (convert, then subtract). dec = true: 5.MD.A.1 multi-step with
+     decimals (km and m, m and cm, L and mL, kg and g). Easy: one conversion. Medium: convert then subtract. Hard: convert, then two steps. */
+  const CVS = [['feet', 'inches', 12, 'rope', 'foot'], ['yards', 'feet', 3, 'ribbon', 'yard'], ['meters', 'centimeters', 100, 'ribbon', 'meter'], ['liters', 'milliliters', 1000, 'water', 'liter'], ['kilograms', 'grams', 1000, 'flour', 'kilogram'], ['pounds', 'ounces', 16, 'rice', 'pound']];
+  const DECCV = [['kilometers', 'meters', 1000, 'run'], ['meters', 'centimeters', 100, 'ribbon'], ['liters', 'milliliters', 1000, 'water'], ['kilograms', 'grams', 1000, 'flour']];
+  const gConvStory = dec => W(() => {
+    const [P] = two(), k = L(0, 1, pick([1, 2])), f = fmtN;
+    if (!dec) {
+      const [big, sm, r, obj, one] = pick(CVS), n = riU(L(2, 3, 4), L(5, 9, 12)), tot = n * r;
+      if (k === 0) return mis(SQ(`${P} has ${n} ${big} of ${obj}. How many ${sm} of ${obj} is that? {_} ${sm}`, '', tot, null, `1 ${one} = ${r} ${sm}, so ${n} ${X} ${r} = ${f(tot)}.`), [[n + r, 'mul-as-add', `Each of the ${n} ${big} is ${r} ${sm}: multiply.`], [n * 10, 'drop-zero', `1 ${one} is ${r} ${sm}, not 10.`]]);
+      const u = riU(2, Math.floor(tot * .6));
+      if (k === 1) return mis(SQ(`${P} has ${n} ${big} of ${obj}. ${P} uses ${f(u)} ${sm}. How many ${sm} are left? {_} ${sm}`, '', tot - u, null, `Step 1: ${n} ${big} = ${f(tot)} ${sm}. Step 2: ${f(tot)} ${MINUS} ${f(u)} = ${f(tot - u)}.`, { sty: '2step' }), [[tot, 'one-step', `${f(tot)} is the whole amount. Take away the ${f(u)} used.`]]);
+      const u2 = riU(2, Math.max(2, Math.floor(tot * .3)));
+      return mis(SQ(`${P} has ${n} ${big} of ${obj}. ${P} uses ${f(u)} ${sm}, then ${f(u2)} ${sm} more. How many ${sm} are left? {_} ${sm}`, '', tot - u - u2, null, `${n} ${big} = ${f(tot)} ${sm}. ${f(tot)} ${MINUS} ${f(u)} ${MINUS} ${f(u2)} = ${f(tot - u - u2)}.`, { sty: '2step' }), [[tot - u, 'one-step', `Take away the ${f(u2)} ${sm} too.`]]);
+    }
+    const [big, sm, r, obj] = pick(DECCV), A = riU(L(11, 12, 21), L(49, 95, 99)), whole = A * r / 10;
+    if (k === 0) return mis(SQ(obj === 'run' ? `${P} runs ${dstr(A, 1)} ${big}. How many ${sm} is that? {_} ${sm}` : `${P} has ${dstr(A, 1)} ${big} of ${obj}. How many ${sm} is that? {_} ${sm}`, '', whole, null, `${dstr(A, 1)} ${X} ${f(r)} = ${f(whole)}.`), [[A * r / 100, 'drop-zero', `Multiply by ${f(r)}: move the decimal point ${String(r).length - 1} places to the right.`]]);
+    const u = riU(Math.ceil(whole * .1), Math.floor(whole * .4)), u2 = riU(Math.ceil(whole * .05), Math.floor(whole * .3));
+    if (k === 1) return mis(SQ(obj === 'run' ? `${P} wants to run ${dstr(A, 1)} ${big}. ${P} has run ${f(u)} ${sm}. How many more ${sm} does ${P} need to run? {_} ${sm}` : `${P} has ${dstr(A, 1)} ${big} of ${obj}. ${P} uses ${f(u)} ${sm}. How many ${sm} are left? {_} ${sm}`, '', whole - u, null, `${dstr(A, 1)} ${big} = ${f(whole)} ${sm}. ${f(whole)} ${MINUS} ${f(u)} = ${f(whole - u)}.`, { sty: '2step' }), [[whole, 'one-step', `${f(whole)} is the whole amount. Take away the ${f(u)} ${sm}.`]]);
+    return mis(SQ(obj === 'run' ? `${P} wants to run ${dstr(A, 1)} ${big} this week. ${P} runs ${f(u)} ${sm} on Monday and ${f(u2)} ${sm} on Tuesday. How many more ${sm} does ${P} need to run? {_} ${sm}` : `${P} has ${dstr(A, 1)} ${big} of ${obj}. ${P} uses ${f(u)} ${sm}, then ${f(u2)} ${sm}. How many ${sm} are left? {_} ${sm}`, '', whole - u - u2, null, `${dstr(A, 1)} ${big} = ${f(whole)} ${sm}. ${f(whole)} ${MINUS} ${f(u)} ${MINUS} ${f(u2)} = ${f(whole - u - u2)}.`, { sty: '2step' }), [[whole - u, 'one-step', 'Take away both amounts.']]);
+  });
+  /* whole-number multiplication stories. gr = 4: up to 4 digits × 1 digit (4.NBT.B.5). gr = 5: 3-digit × 2-digit (5.NBT.B.5).
+     Hard: two steps (some are sold). */
+  const gMulStory = gr => W(() => {
+    const [P] = two(), x = pick([['boxes', 'pencils'], ['crates', 'apples'], ['bags', 'beads'], ['packs', 'cards'], ['cartons', 'markers']]), f = fmtN;
+    const a = gr === 4 ? riU(L(12, 100, 1000), L(99, 999, 4999)) : riU(L(100, 120, 250), L(399, 699, 999)), b = gr === 4 ? riU(L(2, 3, 6), 9) : riU(L(11, 12, 21), L(29, 59, 99)), p = a * b;
+    if (_lv() === 3 && rnd() < .5) { const c = riU(Math.ceil(p * .05), Math.floor(p * .3)); return mis(SQ(`A store gets ${b} ${x[0]} with ${f(a)} ${x[1]} in each. It sells ${f(c)} ${x[1]}. How many ${x[1]} are left? {_}`, '', p - c, null, `Step 1: ${b} ${X} ${f(a)} = ${f(p)}. Step 2: ${f(p)} ${MINUS} ${f(c)} = ${f(p - c)}.`, { sty: '2step' }), [[p, 'one-step', `${f(p)} is how many the store got. Take away the ${f(c)} sold.`]]); }
+    return mis(SQ(`${P}'s school orders ${b} ${x[0]} with ${f(a)} ${x[1]} in each. How many ${x[1]} is that? {_}`, '', p, null, `${b} ${X} ${f(a)} = ${f(p)}.`), [[a + b, 'mul-as-add', `${b} groups of ${f(a)}: multiply.`]]);
+  });
+  /* 5.NBT.B.7 decimal stories. op 'as' add/subtract, 'mul', 'div'. Easy: tenths. Medium: hundredths. Hard: two steps. */
+  const gDecStory = op => W(() => {
+    const [P, R] = two(), k = L(0, 1, pick([1, 2]));
+    if (op === 'as') {
+      const pa = L(1, riU(1, 2), 2), pb = L(1, riU(1, 2), riU(1, 2)), Pm = Math.max(pa, pb), A = pa === 1 ? riU(L(11, 11, 21), L(99, 99, 199)) : riU(L(101, 101, 201), L(999, 999, 1999)), B = pb === 1 ? riU(L(11, 11, 21), L(99, 99, 199)) : riU(L(101, 101, 201), L(999, 999, 1999)), a = A * 10 ** (Pm - pa), b = B * 10 ** (Pm - pb);
+      const align = pa !== pb ? [[dstr(A + B, Pm), 'decimal-align', 'Line up the decimal points, not the last digits. Write zeros to fill empty places.']] : [];
+      if (k === 0 || (k === 1 && rnd() < .5)) return mis(SQ(`${P} rides a bike ${dstr(A, pa)} km on Monday and ${dstr(B, pb)} km on Tuesday. How far does ${P} ride in all? {_} km`, '', dstr(a + b, Pm), null, `${dstr(a, Pm)} + ${dstr(b, Pm)} = ${dstr(a + b, Pm)} km.`), align);
+      if (k === 1) { if (a === b) return gDecStory(op)(); const [hi, lo] = a > b ? [a, b] : [b, a]; return mis(SQ(`${P}'s ribbon is ${dstr(hi, Pm)} m long. ${R}'s ribbon is ${dstr(lo, Pm)} m long. How much longer is ${P}'s ribbon? {_} m`, '', dstr(hi - lo, Pm), null, `${dstr(hi, Pm)} ${MINUS} ${dstr(lo, Pm)} = ${dstr(hi - lo, Pm)} m.`), [[dstr(hi + lo, Pm), 'op-swap', '“How much longer” asks for the difference, so subtract.']]); }
+      const c = riU(Math.max(1, Math.ceil(b * .1)), Math.max(1, Math.floor(b * .6))); return mis(SQ(`${P} rides a bike ${dstr(a, Pm)} km on Monday and ${dstr(b, Pm)} km on Tuesday. On Wednesday ${P} rides ${dstr(c, Pm)} km less than on Tuesday. How far does ${P} ride in the three days? {_} km`, '', dstr(a + 2 * b - c, Pm), null, `Wednesday: ${dstr(b, Pm)} ${MINUS} ${dstr(c, Pm)} = ${dstr(b - c, Pm)}. All three: ${dstr(a, Pm)} + ${dstr(b, Pm)} + ${dstr(b - c, Pm)} = ${dstr(a + 2 * b - c, Pm)} km.`, { sty: '2step' }), [[dstr(a + b, Pm), 'one-step', 'That is only Monday and Tuesday. Add Wednesday too.']]);
+    }
+    if (op === 'mul') {
+      if (k === 0) { const w = riU(2, 9), c = riU(11, 99); return mis(SQ(`Notebooks cost $${m$(c * 10)} each. ${P} buys ${w} notebooks. How much does ${P} pay? \${_}`, '', dstr(w * c, 1), null, `${w} ${X} $${m$(c * 10)} = $${m$(w * c * 10)}.`), [[dstr(w + c, 1), 'mul-as-add', `${w} notebooks at the same price: multiply.`]]); }
+      if (k === 1) { const A = riU(11, 99), B = riU(2, 9); return mis(SQ(`A board is ${dstr(A, 1)} m long. ${P} paints ${dstr(B, 1)} of it. How many meters does ${P} paint? {_} m`, '', dstr(A * B, 2), null, `${dstr(A, 1)} ${X} ${dstr(B, 1)}: ${A} ${X} ${B} = ${A * B}, with two decimal places: ${dstr(A * B, 2)} m.`), [[dstr(A * B, 1), 'decimal-align', 'Count the decimal places in both numbers: 1 + 1 = 2.']]); }
+      const n = riU(3, 6), p = 5 * riU(30, 99), e = 5 * riU(30, 99), tot = n * p + e; return mis(SQ(`${P} buys ${n} notebooks at $${m$(p)} each and a pen for $${m$(e)}. How much does ${P} spend? \${_}`, '', dstr(tot, 2), null, `Step 1: ${n} ${X} $${m$(p)} = $${m$(n * p)}. Step 2: $${m$(n * p)} + $${m$(e)} = $${m$(tot)}.`, { sty: '2step' }), [[dstr(p + e, 2), 'one-step', `Multiply the notebook price by ${n} first.`]]);
+    }
+    if (k === 0) { const d = riU(2, 9), q = riU(11, 99); return mis(SQ(`${P} cuts a ribbon ${dstr(q * d, 1)} m long into ${d} equal pieces. How long is each piece? {_} m`, '', dstr(q, 1), null, `${dstr(q * d, 1)} ${DIV} ${d} = ${dstr(q, 1)} m.`), [[dstr(q * d * d, 1), 'op-swap', 'Cutting into equal pieces makes each piece smaller: divide.']]); }
+    if (k === 1) { const b = riU(2, 9), q = riU(3, 12); return mis(SQ(`${P} pours ${dstr(b * q, 1)} liters of juice into bottles that each hold ${dstr(b, 1)} liter. How many bottles does ${P} fill? {_}`, '', q, null, `${dstr(b * q, 1)} ${DIV} ${dstr(b, 1)} is the same as ${b * q} ${DIV} ${b} = ${q}.`), [[dstr(q, 1), 'decimal-align', `Multiply both numbers by 10: ${b * q} ${DIV} ${b}.`]]); }
+    const n = riU(3, 6), each = 5 * riU(60, 400), tip = 5 * riU(20, 120), tot = n * each; return mis(SQ(`${P} and ${n - 1} friends share the cost of a lunch of $${m$(tot - tip)} and a $${m$(tip)} tip equally. How much does each person pay? \${_}`, '', dstr(each, 2), null, `Step 1: $${m$(tot - tip)} + $${m$(tip)} = $${m$(tot)}. Step 2: $${m$(tot)} ${DIV} ${n} = $${m$(each)}.`, { sty: '2step' }), [[dstr(Math.round((tot - tip) / n), 2), 'one-step', 'Add the tip first, then share.']]);
+  });
+  /* 5.NF.A.2 fraction stories with unlike denominators. mixed = true: mixed numbers. Easy: add, small denominators.
+     Medium: add or subtract. Hard: two steps (how much is left). */
+  const UNL = { 1: [[2, 4], [2, 3], [3, 6], [2, 5], [4, 8]], 2: [[2, 3], [3, 6], [2, 5], [3, 4], [2, 6], [4, 8]], 3: [[4, 6], [3, 5], [6, 8], [5, 10], [4, 10], [6, 9], [8, 12], [3, 8]] };
+  const gFracStory5 = mixed => W(() => {
+    const [P, R] = two(), [b, d] = pick(UNL[_lv()]), Lc = lcm(b, d), k = L(0, pick([0, 1]), pick([1, 2]));
+    if (mixed) {
+      const w1 = riU(2, L(4, 6, 9)), w2 = riU(1, w1 - 1), a = riU(1, b - 1), c = riU(1, d - 1), t1 = w1 * Lc + a * Lc / b, t2 = w2 * Lc + c * Lc / d;
+      if (k === 0 || t1 <= t2) return mis(SQ(`${P}'s recipe needs ${w1} ${fr(a, b)} cups of flour and ${w2} ${fr(c, d)} cups of sugar. How many cups is that in all?`, '', fs(t1 + t2, Lc), fracChoices(t1 + t2, Lc, [[t1 + t2 + Lc, Lc]]), `Rename as ${Lc}ths and add the wholes and the fractions: ${fs(t1 + t2, Lc)} cups.`), [[`${w1 + w2} ${a + c}/${b + d}`, 'add-denominators', DENW(Lc)]]);
+      if (k === 1) return mis(SQ(`${P} has ${w1} ${fr(a, b)} yards of ribbon and uses ${w2} ${fr(c, d)} yards. How much ribbon is left?`, '', fs(t1 - t2, Lc), fracChoices(t1 - t2, Lc, [[t1 - t2 + Lc, Lc]]), `Rename as ${Lc}ths, then subtract (regroup a whole if needed): ${fs(t1 - t2, Lc)} yards.`), [[fs(t1 + t2, Lc), 'op-swap', 'Some ribbon is used, so subtract.']], true);
+      const e = riU(1, w2), t3 = t1 + t2 - e * Lc; return mis(SQ(`${R}'s trail has two parts: ${w1} ${fr(a, b)} miles and ${w2} ${fr(c, d)} miles. ${P} has walked ${e} mile${e > 1 ? 's' : ''}. How far does ${P} still have to walk?`, '', fs(t3, Lc), fracChoices(t3, Lc, [[t1 + t2, Lc]]), `Step 1: ${w1} ${a}/${b} + ${w2} ${c}/${d} = ${fs(t1 + t2, Lc)}. Step 2: ${fs(t1 + t2, Lc)} ${MINUS} ${e} = ${fs(t3, Lc)} miles.`, { sty: '2step' }), [[fs(t1 + t2, Lc), 'one-step', `That is the whole trail. Take away the ${e} miles walked.`]], true);
+    }
+    let a = riU(1, b - 1), c = riU(1, d - 1); while (a * Lc / b + c * Lc / d >= Lc && (a > 1 || c > 1)) { if (a > 1) a--; else c--; }
+    const n1 = a * Lc / b, n2 = c * Lc / d;
+    if (k === 0) return mis(SQ(`${P} eats ${fr(a, b)} of a pizza and ${R} eats ${fr(c, d)} of the pizza. How much of the pizza do they eat in all?`, '', fs(n1 + n2, Lc), fracChoices(n1 + n2, Lc, [[a + c, b + d]]), `Rename as ${Lc}ths: ${n1}/${Lc} + ${n2}/${Lc} = ${fs(n1 + n2, Lc)}.`), [[fs(a + c, b + d), 'add-denominators', DENW(Lc)]], true);
+    if (k === 1) { if (n1 === n2) return gFracStory5(mixed)(); const [x, y, bx, by, nx, ny] = n1 > n2 ? [a, c, b, d, n1, n2] : [c, a, d, b, n2, n1]; return mis(SQ(`${P} has ${fr(x, bx)} cup of milk and uses ${fr(y, by)} cup in a recipe. How much milk is left?`, '', fs(nx - ny, Lc), fracChoices(nx - ny, Lc, [[Math.max(1, x - y), Math.abs(bx - by) || bx]]), `Rename as ${Lc}ths: ${nx}/${Lc} ${MINUS} ${ny}/${Lc} = ${fs(nx - ny, Lc)} cup.`), x > y && bx !== by ? [[fs(x - y, Math.abs(bx - by)), 'add-denominators', DENW(Lc)]] : [], true); }
+    if (n1 + n2 >= Lc) return gFracStory5(mixed)();
+    return mis(SQ(`${P} eats ${fr(a, b)} of a pizza and ${R} eats ${fr(c, d)} of it. How much of the pizza is left?`, '', fs(Lc - n1 - n2, Lc), fracChoices(Lc - n1 - n2, Lc, [[n1 + n2, Lc]]), `Step 1: ${n1}/${Lc} + ${n2}/${Lc} = ${n1 + n2}/${Lc} eaten. Step 2: 1 ${MINUS} ${n1 + n2}/${Lc} = ${fs(Lc - n1 - n2, Lc)} left.`, { sty: '2step' }), [[fs(n1 + n2, Lc), 'one-step', 'That is how much they ate. The question asks how much is left: 1 whole minus that.']], true);
+  });
+  /* 5.NF.B.6–7 fraction × fraction and division stories. Easy: how many unit-fraction servings in whole cups.
+     Medium: a fraction of a fraction, or a unit fraction shared by a whole number. Hard: two steps (some servings already made). */
+  const gFracMulDivStory = W(() => {
+    const [P, R] = two(), k = L(0, pick([1, 2]), pick([1, 2, 3]));
+    if (k === 0) { const d = riU(2, 4), w = riU(2, 6); return mis(SQ(`${P} has ${w} cups of rice. Each serving is ${fr(1, d)} cup. How many servings can ${P} make? {_}`, '', w * d, null, `Each cup makes ${d} servings of 1/${d} cup: ${w} ${X} ${d} = ${w * d}.`), [[w, 'op-swap', `Each serving is less than a cup, so there are more servings than cups: ${w} ${DIV} 1/${d} = ${w} ${X} ${d}.`]]); }
+    if (k === 1) { const b = riU(2, 6), a = riU(1, b - 1), d = riU(2, 5), c = riU(1, d - 1); return mis(SQ(`${P} has ${fr(a, b)} of a pan of brownies. ${P} gives ${fr(c, d)} of that to ${R}. What fraction of the whole pan does ${R} get?`, '', fs(a * c, b * d), fracChoices(a * c, b * d, [[a + c, b + d]]), `“${c}/${d} of ${a}/${b}” means ${c}/${d} ${X} ${a}/${b} = ${a * c}/${b * d}${fs(a * c, b * d) !== `${a * c}/${b * d}` ? ' = ' + fs(a * c, b * d) : ''}.`), [[fs(a + c, b + d), 'add-denominators', '“Of” means multiply: multiply the numerators and the denominators.']], true); }
+    if (k === 2) { const d = riU(2, 5), w = riU(2, 5); return mis(SQ(`${P} shares ${fr(1, d)} pound of fudge equally among ${w} friends. How much fudge does each friend get?`, '', fs(1, d * w), fracChoices(1, d * w, [[w, d], [1, d + w]]), `Splitting 1/${d} into ${w} equal parts: 1/${d} ${DIV} ${w} = 1/${d * w} pound.`), [[fs(w, d), 'op-swap', `Sharing makes each part smaller than 1/${d}: divide.`]], true); }
+    const d = riU(2, 4), w = riU(3, 8), done = riU(1, w * d - 1); return mis(SQ(`${P} has ${w} cups of rice and makes servings of ${fr(1, d)} cup. ${P} has already made ${done} servings. How many more servings can ${P} make? {_}`, '', w * d - done, null, `Step 1: ${w} ${DIV} 1/${d} = ${w * d} servings. Step 2: ${w * d} ${MINUS} ${done} = ${w * d - done}.`, { sty: '2step' }), [[w * d, 'one-step', `${w * d} is all the servings. ${done} are already made.`]]);
+  });
+
+  /* attach stories (MPA-49) and the Grade 3 strategies (MPA-46, 3.NBT.A.2) */
+  Object.entries({
+    g3_2: [gBigStory(3)], g3_3: [gBigStory(3), gTwoStepL], g3_4: [gMulDiv3('mul')], g3_5: [gMulDiv3('mul')], g3_6: [gMulDiv3('mul'), gTwoStepL],
+    g3_7: [gMulDiv3('div')], g3_8: [gMulDiv3('div'), gTwoStepL], g3_9: [gFracStory3], g3_10: [gFracStory3], g3_12: [gElapsedStory],
+    g4_2: [gBigStory(5)], g4_3: [gMulStory(4)], g4_4: [gMulStory(4)], g4_5: [gRemStory(4)], g4_9: [gFracStory4], g4_10: [gFracMulStory],
+    g4_12: [gMoneyStory4], g4_13: [gConvStory(false)],
+    g5_2: [gDecStory('as')], g5_3: [gMulStory(5)], g5_4: [gRemStory(5)], g5_5: [gRemStory(52)], g5_6: [gDecStory('mul')], g5_7: [gDecStory('div')],
+    g5_9: [gFracStory5(false)], g5_10: [gFracStory5(true)], g5_11: [gFracMulDivStory], g5_13: [gConvStory(true)]
+  }).forEach(([id, gs]) => { const t = T.find(x => x.id === id); if (t) t.gens = t.gens.concat(gs); });
+  Object.entries({
+    g3_2: [['breakApart', 'comp', 'countUp'], [G.gSBreak(2), G.gSComp(false, 2), G.gSCountUp(2)]],
+    g3_3: [['breakApart', 'comp', 'countUp'], [G.gSBreak(2), G.gSComp(true, 2), G.gSCountUp(2)]]
+  }).forEach(([id, [st, gs]]) => { const t = T.find(x => x.id === id); if (t) { t.st = st; t.gens = t.gens.concat(gs); } });
+  G.tagTopics();
+  /* Grades 3-5 operations topics: every round is at least 20% word problems (checked by scripts/content_audit.js, MPA-49) */
+  MP.OPS35 = ['g3_2', 'g3_3', 'g3_4', 'g3_5', 'g3_6', 'g3_7', 'g3_8', 'g4_2', 'g4_3', 'g4_4', 'g4_5', 'g4_6', 'g4_9', 'g4_10', 'g5_2', 'g5_3', 'g5_4', 'g5_5', 'g5_6', 'g5_7', 'g5_9', 'g5_10', 'g5_11'];
 })(typeof window !== 'undefined' ? window : globalThis);
