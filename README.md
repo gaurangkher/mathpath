@@ -127,6 +127,34 @@ a second block for a borderline grade at the boundary, and it stops once a firm 
 questions. The result (start grade, 3 topics, plain-language reason) is saved in `profile.place`, shown on Home and Grown-ups,
 and can be retaken. It never changes stars, review lists, mix-up counts or the garden.
 
+Parent dashboard (MPA-16): every finished round (practice, review, mock) adds a small entry to `profile.log` (day, seconds capped
+at 20 minutes, first-try results per topic and level; at most 400 rounds). `dashboard.js` turns it into the weekly summary at the top
+of the Grown-ups page: minutes practised (vs the week before), rounds and active days, first-try accuracy, topics by level, the top 3
+strengths (80%+ right, 5+ questions in the last 4 weeks) and gaps (under 70%, with the most common mix-up), and one suggested next
+step with a link. The Grown-ups area is behind a 4-digit PIN chosen on first visit (stored as a salted hash; unlocked for 15
+minutes; “Forgot the PIN?” asks a two-digit multiplication before letting you choose a new one).
+
+Read-aloud (MPA-23): `speech.js` reads each question and its choices with the best English voice on the device (natural/enhanced
+and on-device voices first, so it also works offline) and turns maths into words (3/4 → “3 fourths”, − → “minus”, × → “times”,
+&lt; → “is less than”, a trailing blank → “equals?”). Grown-ups choose when it reads automatically (default: Kindergarten and
+Grade 1; or every grade; or only on the 🔊 button) and the speed. When reading is on, each choice has its own 🔊 button and short
+feedback is spoken too.
+
+## Tests
+
+```sh
+npm i --no-save playwright && npx playwright install chromium
+node scripts/ui_test.js                 # every topic × Easy/Medium/Hard through the real UI (about 10 minutes)
+node scripts/ui_test.js --grade 2       # one grade; also --topics g2_8,g3_9, --levels 1,3, --quiet
+```
+
+The browser test (MPA-31) plays a full practice round per topic and level in headless Chromium: it checks each question renders
+without broken text, multiple-choice questions have no duplicate choices and include the answer, keypad answers can be typed, the
+right answer is accepted (one question per round is first answered wrong), and the round ends on the results card. It also plays a
+mini mock per contest grade (all right must give full marks), renders a worksheet per topic (answer key matches), and opens the
+grown-up PIN and dashboard. Any JavaScript or console error fails it. CI runs it as the `ui-test` job, one shard per grade, next to
+`content-audit`; the Netlify deploy on `main` now waits for both.
+
 ## Notes
 
 - `research/` holds copyrighted reference books and is git-ignored; only `research/standards-map/` is tracked.

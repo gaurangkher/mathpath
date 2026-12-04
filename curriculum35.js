@@ -659,7 +659,9 @@
   const two = () => shuf(NAMES).slice(0, 2);
   /* read-aloud text: fractions as “3/8”, no blank, no trailing unit */
   const sayOf = t => String(t).replace(/<span class="fr"><b>([^<]*)<\/b><i>([^<]*)<\/i><\/span>/g, '$1/$2').replace(/<[^>]*>/g, ' ').replace(/\s*\{_\}.*$/, '').replace(/\$\s*$/, '').replace(/\s+/g, ' ').trim();
-  const SQ = (t, v, a, c, e, x) => Q(t, v, a, c, e, Object.assign({ say: sayOf(t) }, x || {}));
+  /* keypad stories with decimals in the numbers or the answer get the decimal keypad (k: 'dec'), so the answer can be typed
+     (found by the browser test, MPA-31: money and decimal stories had no decimal point key) */
+  const SQ = (t, v, a, c, e, x) => Q(t, v, a, c, e, Object.assign({ say: sayOf(t) }, !c && (/\d\.\d/.test(String(t)) || /\./.test(String(a))) ? { k: 'dec' } : {}, x || {}));
   const m$ = c => (c / 100).toFixed(2);
   /* fraction as a child would write it: proper n/d, whole, or mixed w r/d (not reduced) */
   const fmix = (n, d) => n % d === 0 ? String(n / d) : n < d ? `${n}/${d}` : `${Math.floor(n / d)} ${n % d}/${d}`;

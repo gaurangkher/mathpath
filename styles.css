@@ -331,3 +331,26 @@ input.txt.sm{padding:8px 10px;border-width:2px;border-radius:10px;flex:1;min-wid
 .placecard{border-left:8px solid #4f5bd5;text-align:left}
 .placecard .topics{margin:0}
 @media print{.speak.rep,#repbox{display:none!important}}
+
+/* ---------- parent dashboard + grown-up PIN (MPA-16) ---------- */
+.gate{max-width:420px;margin:0 auto}
+.gate label{display:flex;flex-direction:column;gap:6px;font-weight:700}
+input.txt.pin{letter-spacing:.5em;font-size:1.4rem;text-align:center;max-width:180px}
+.dash .stat b{display:block;font-size:1.4rem}
+.dash .stat small{display:block;font-weight:600}
+.nextstep{background:#eefbf3;border:2px solid #b2f2bb;border-radius:14px;padding:12px}
+.nextstep .btn{margin-left:4px}
+.sg{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.sg h3{margin:0 0 4px}
+.sg ol{margin:0;padding-left:1.3em}
+.sg li{margin:.4em 0}
+.dash details summary{cursor:pointer;font-weight:700}
+
+/* ---------- read-aloud (MPA-23) ---------- */
+.chw{position:relative;display:flex}
+.chw .choice{flex:1;width:100%}
+.choices.say .choice{padding-right:34px}
+.chsay{position:absolute;top:6px;right:6px;width:32px;height:32px;border-radius:50%;border:2px solid var(--line);background:#f8f9ff;font-size:.95rem;line-height:1;padding:0;display:grid;place-items:center}
+.chsay:active{transform:scale(.94)}
+.readset{flex-wrap:wrap;gap:10px}
+.readset label{display:flex;flex-direction:column;gap:4px;font-weight:700}

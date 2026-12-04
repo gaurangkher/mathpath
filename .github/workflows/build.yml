@@ -54,10 +54,32 @@ jobs:
           name: content-audit
           path: content-audit.json
 
+  ui-test:
+    # MPA-31: plays every topic at Easy, Medium and Hard through the real app in headless Chromium (scripts/ui_test.js),
+    # plus a mini mock per contest grade, a worksheet per topic, the grown-up PIN and the parent dashboard.
+    # Fails on a wrong or untypeable answer, a duplicate choice, broken text, or any JavaScript error.
+    # Split by grade so the shards run in parallel.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        grade: ['K', '1', '2', '3', '4', '5', 'KA12', 'KA34', 'KA56', 'MO']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright@1.49.1
+          npx playwright install --with-deps chromium
+      - name: Play every question through the UI
+        run: node scripts/ui_test.js --grade "${{ matrix.grade }}" --quiet
+
   deploy:
     # Uploads the zip built above to Netlify. Runs only for pushes to main (not PRs or tags)
     # and only after the build job succeeded.
-    needs: build
+    needs: [build, content-audit, ui-test]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency:
