@@ -58,6 +58,11 @@ a{color:var(--pri)}
 .lesson{border-left:8px solid var(--gc,var(--pri))}
 .lesson ul{margin:.4em 0 0;padding-left:1.2em}
 .lesson li{margin:.3em 0}
+.strats{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:6px}
+.strat{background:#fffaf0;border:2px solid #ffe8b3;border-radius:14px;padding:10px 12px}
+.strat b{display:block;font-size:1.02rem}
+.strat p{margin:.3em 0 0}
+.strat .ex{font-weight:700;color:#5b4a00}
 .demo{background:#f8f9ff;border:2px dashed var(--line);border-radius:16px;padding:14px;text-align:center;margin-top:12px}
 .big{font-size:1.8rem;font-weight:800}
 
@@ -285,3 +290,44 @@ input.txt.sm{padding:8px 10px;border-width:2px;border-radius:10px;flex:1;min-wid
 .gnotes li{margin:.35em 0}
 .gnotes .fix{color:var(--mute)}
 @media print{.gnotes{display:none!important}}
+
+/* ---------- activity-style questions (MPA-40) ---------- */
+.choices.pics{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.choices.pics .choice{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 8px;font-size:1.1rem}
+.choice .cl{align-self:flex-start;background:var(--line);border-radius:999px;min-width:1.8em;padding:0 .4em;font-size:1rem}
+.cpic{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:6px;min-height:60px;pointer-events:none}
+.cpic svg{max-width:100%;height:auto}
+.cpic .objs{font-size:1.2rem}
+.cpic .eqv{gap:4px}
+.wsteps{border:2px dashed var(--line);border-radius:14px;padding:8px 14px;text-align:left;font-size:1.15rem;background:#fbfcff;min-width:220px}
+.wsteps ol{margin:4px 0 0;padding:0;list-style:none}
+.wsteps li{margin:3px 0;font-weight:700}
+.wsteps .sn{font-weight:600;color:var(--mute)}
+.sq .opts.pics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.sq .opts.pics .opt{display:flex;align-items:flex-start;gap:4px;border:1px solid #ccc;border-radius:6px;padding:4px}
+.sq .opts.pics .cpic{min-height:0}
+.sq .opts.pics svg{max-width:110px;max-height:90px}
+.sq .wsteps{font-size:14px;background:none;border-color:#999;min-width:0}
+
+/* ---------- "Try it at home" activity cards (MPA-41) ---------- */
+.homeact{border-left:8px solid #2f9e44}
+.homeact summary{cursor:pointer;font-weight:700;font-size:1.05rem}
+.homeact h4,.homecard h4{margin:14px 0 4px}
+.homeact ul,.homeact ol,.homecard ul,.homecard ol{margin:.3em 0 0;padding-left:1.3em}
+.homeact li,.homecard li{margin:.35em 0}
+.hmeta{margin:8px 0 0;color:var(--mute);font-weight:700}
+.htalk{font-weight:700;margin:.3em 0}
+.hmore{color:var(--mute);margin:.5em 0 0}
+.homecard{font-size:15px}
+.homecard h4{font-size:17px}
+.homecard .hmeta,.homecard .hmore{color:#333}
+@media print{.homeact{display:none!important}}
+
+/* ---------- report a question (MPA-22) and placement check (MPA-11) ---------- */
+.speak.rep{background:#fff0f0}
+.repform{margin-top:14px;display:flex;flex-direction:column;gap:10px;text-align:left;box-shadow:none;border:2px solid var(--line)}
+.repwhy{display:flex;flex-wrap:wrap;gap:8px}
+.repwhy .btn.on{outline:3px solid #d6336c;background:#ffe3ea}
+.placecard{border-left:8px solid #4f5bd5;text-align:left}
+.placecard .topics{margin:0}
+@media print{.speak.rep,#repbox{display:none!important}}

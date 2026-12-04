@@ -24,6 +24,17 @@
      WARN   small-pool       numeric topic with fewer than 100 distinct questions at a level (MPA-45)
      ERROR  few-word         K-2 operations topic (OA/NBT) or G2 money/measurement topic (2.MD.B.5, 2.MD.C.8) with a round
                              under 25% word problems, at any level (MPA-48)
+     ERROR  no-strategy      G1 Topics 5-6 or G2 Topics 2, 3, 6-9 without a named-strategy question in every round (MPA-46)
+     ERROR  few-word (G3-5)  Grades 3-5 operations topic (MP.OPS35) with a round under 20% word problems (MPA-49)
+     ERROR  two-step         a grade 3-5 whose Hard rounds never show a two-step word problem (MPA-49)
+     ERROR  remainder        Grade 4 or 5 without remainder-interpretation word problems (MPA-49)
+     ERROR  no-activity      MPA-40 pilot topic (MP.ACT_TOPICS) with a round that has no activity-style question (q.ty:
+                             match the model, spot the mistake, show it two ways)
+     ERROR  level-split      MPA-22 topic (MP.LEVEL_TOPICS: shapes, clocks, money, fractions of shapes) whose levels are not clearly
+                             apart: more than 20% of Hard questions are facts that also appear at Easy, under 50% of Hard questions
+                             use a harder variant (q.x: turned or stretched shape, NOT question, near distractors, two steps…), or
+                             any Easy question does. These topics are checked this way instead of by number size, which cannot see
+                             a turned shape or a mixed-up row of coins.
      ERROR  story-types      a Common Core add/subtract problem type (CCSS Table 1) never appears in Grades 1-2, or Hard
                              rounds in Grades 1-2 never show start-unknown or compare bigger/smaller-unknown problems (MPA-48)
 
@@ -44,6 +55,8 @@ const ROOT = path.resolve(__dirname, '..');
 globalThis.window = globalThis;
 require(path.join(ROOT, 'curriculum.js'));
 require(path.join(ROOT, 'curriculum35.js'));
+require(path.join(ROOT, 'qtypes.js'));
+require(path.join(ROOT, 'variety.js'));
 const MP = globalThis.MP;
 
 const NAMES = ['Mia', 'Leo', 'Ava', 'Sam', 'Zoe', 'Ben', 'Ivy', 'Max', 'Nora', 'Eli'];
@@ -78,37 +91,56 @@ const nums = q => (text(q.t).match(/\d[\d,]*\.?\d*/g) || []).map(x => +x.replace
 const median = a => a.length ? a[Math.floor(a.length / 2)] : 0;
 const OPS = /\.(OA|NBT)\./, MONEY_LEN = /2\.MD\.(B\.5|C\.8)/;
 const storyTypes = { all: new Set(), hard: new Set() };
+/* MPA-46: topics that must have a named-strategy question in every round */
+const STRAT_REQ = ['g1_5', 'g1_6', 'g2_2', 'g2_3', 'g2_6', 'g2_7', 'g2_8', 'g2_9'];
+/* MPA-49: Grades 3-5 operations topics need 20%+ word problems per round; Hard shows two-step problems in every grade;
+   Grades 4 and 5 interpret remainders */
+const OPS35 = MP.OPS35 || [], twoStep = {}, remainder = new Set();
 
 const LV = { 1: 'Easy', 2: 'Medium', 3: 'Hard' };
+/* MPA-22: topics whose levels are told apart by structure (q.x) rather than number size */
+const SPLIT = MP.LEVEL_TOPICS || [];
 const topics = MP.T.filter(t => !ONLY || t.g === ONLY);
 const rows = [], issues = [];
 
 for (const t of topics) {
   const r = { grade: t.g, id: t.id, name: t.name, std: t.std, levels: {} };
   for (const lv of [1, 2, 3]) {
-    const sizes = [], distinct = new Set(), allAns = new Set(); let minWord = PER, word = 0, n = 0, repAns = 0, dupRounds = 0, facts = 0, bridged = 0, ansCap = 0;
+    const sizes = [], distinct = new Set(), allAns = new Set(), keyList = []; let xq = 0, minAct = PER, minStrat = PER, minWord = PER, word = 0, n = 0, repAns = 0, dupRounds = 0, facts = 0, bridged = 0, ansCap = 0;
     for (let s = 0; s < ROUNDS; s++) {
-      const qs = MP.makeSet([t.id], PER, 1000 + s * 7 + lv, lv), keys = new Set(), ans = new Set(), ansN = {}; let dup = false, rw = 0;
+      const qs = MP.makeSet([t.id], PER, 1000 + s * 7 + lv, lv), keys = new Set(), ans = new Set(), ansN = {}; let dup = false, rw = 0, rs = 0, ra = 0;
       for (const q of qs) {
         n++; if (isWord(q)) { word++; rw++; }
+        if (q.st) rs++;
+        if (q.ty) ra++;
+        if (q.sty === '2step') twoStep[t.g + lv] = true;
+        if (q.sty === 'rem') remainder.add(t.g);
         if (q.sty && (t.g === '1' || t.g === '2')) { storyTypes.all.add(q.sty); if (lv === 3) storyTypes.hard.add(q.sty); }
         const br = bridge(q); if (br !== null) { facts++; if (br) bridged++; }
         ansN[q.a] = (ansN[q.a] || 0) + 1; allAns.add(q.a);
         const ns = nums(q); sizes.push(ns.length ? Math.max(...ns) : 0);
-        const k = factKey(q); distinct.add(k);
+        const k = factKey(q); distinct.add(k); keyList.push(k); if (q.x) xq++;
         if (keys.has(k)) dup = true; keys.add(k);
         if (ans.has(q.a)) repAns++; ans.add(q.a);
       }
       if (dup) dupRounds++;
-      minWord = Math.min(minWord, rw);
+      minWord = Math.min(minWord, rw); minStrat = Math.min(minStrat, rs); minAct = Math.min(minAct, ra);
       if (Math.max(...Object.values(ansN)) > 2) ansCap++;
     }
     sizes.sort((a, b) => a - b);
     r.levels[lv] = { med: median(sizes), p90: sizes[Math.floor(sizes.length * 0.9)] || 0, distinct: distinct.size, of: n,
-      repAns: +(repAns / ROUNDS).toFixed(1), dupFact: dupRounds, ansCap, word: Math.round(100 * word / n), minWord: Math.round(100 * minWord / PER),
-      distinctAns: allAns.size, facts, bridge: facts ? Math.round(100 * bridged / facts) : null };
+      repAns: +(repAns / ROUNDS).toFixed(1), dupFact: dupRounds, ansCap, word: Math.round(100 * word / n), minWord: Math.round(100 * minWord / PER), minStrat, minAct,
+      distinctAns: allAns.size, facts, bridge: facts ? Math.round(100 * bridged / facts) : null, x: Math.round(100 * xq / n), keys: keyList, keySet: distinct };
   }
-  const L = r.levels, numeric = L[2].med >= 5;
+  const L = r.levels, split = SPLIT.includes(t.id), numeric = L[2].med >= 5 && !split;
+  if (split) {
+    const ov = Math.round(100 * L[3].keys.filter(k => L[1].keySet.has(k)).length / L[3].keys.length);
+    r.split = { overlap: ov, easyX: L[1].x, medX: L[2].x, hardX: L[3].x };
+    if (ov > 20) issues.push(['ERROR', 'level-split', t, `${ov}% of Hard questions also appear at Easy (max 20%)`]);
+    if (L[3].x < 50) issues.push(['ERROR', 'level-split', t, `only ${L[3].x}% of Hard questions use a harder variant (need 50%)`]);
+    if (L[1].x > 0) issues.push(['ERROR', 'level-split', t, `${L[1].x}% of Easy questions use a Hard variant (need 0%)`]);
+  }
+  for (const lv of [1, 2, 3]) { delete L[lv].keys; delete L[lv].keySet; }
   r.numeric = numeric;
   /* Hard can be harder by structure: within-20 facts that bridge ten, at least 60% of them and 20 points more than Medium */
   const within20 = L[3].facts >= 20, byStructure = within20 && L[3].bridge >= 60 && L[3].bridge >= (L[2].bridge || 0) + 20;
@@ -122,8 +154,14 @@ for (const t of topics) {
   if (numeric) for (const lv of [1, 2, 3]) if (L[lv].distinct < 100) issues.push(['WARN', 'small-pool', t, `${LV[lv]}: only ${L[lv].distinct} distinct questions in ${L[lv].of}`]);
   if ((['K', '1', '2'].includes(t.g) && OPS.test(t.std)) || (t.g === '2' && MONEY_LEN.test(t.std)))
     for (const lv of [1, 2, 3]) if (L[lv].minWord < 25) issues.push(['ERROR', 'few-word', t, `${LV[lv]}: a round has only ${L[lv].minWord}% word problems (need 25%)`]);
+  if (OPS35.includes(t.id)) for (const lv of [1, 2, 3]) if (L[lv].minWord < 20) issues.push(['ERROR', 'few-word', t, `${LV[lv]}: a round has only ${L[lv].minWord}% word problems (need 20%)`]);
+  if (t.s) for (const lv of [1, 2, 3]) if (!L[lv].minStrat) issues.push(['ERROR', 'no-strategy', t, `${LV[lv]}: a round has no strategy question`]);
+  if ((MP.ACT_TOPICS || []).includes(t.id)) for (const lv of [1, 2, 3]) if (!L[lv].minAct) issues.push(['ERROR', 'no-activity', t, `${LV[lv]}: a round has no activity-style question`]);
+  if (STRAT_REQ.includes(t.id) && !t.s) issues.push(['ERROR', 'no-strategy', t, 'topic has no strategy question types']);
   rows.push(r);
 }
+for (const g of ['3', '4', '5']) if ((!ONLY || ONLY === g) && OPS35.length && !twoStep[g + 3]) issues.push(['ERROR', 'two-step', { id: 'G' + g, name: 'word problems' }, 'Hard never shows a two-step word problem']);
+for (const g of ['4', '5']) if ((!ONLY || ONLY === g) && OPS35.length && !remainder.has(g)) issues.push(['ERROR', 'remainder', { id: 'G' + g, name: 'word problems' }, 'no remainder-interpretation word problems']);
 
 /* MPA-48: all 15 CCSS Table 1 situation types reachable in Grades 1-2, and Hard shows the hardest ones */
 if (!ONLY || ONLY === '1' || ONLY === '2') {
@@ -143,12 +181,19 @@ if (flag('--md')) {
     if (r.grade !== g) { g = r.grade; out += `\n## Grade ${g}\n\n| Topic | Size (median) | Size (p90) | Distinct | Repeated answers / round | Word % |\n|---|---|---|---|---|---|\n`; }
     out += `| ${r.id} ${r.name} | ${lvCols(r, 'med')} | ${lvCols(r, 'p90')} | ${lvCols(r, 'distinct')} | ${lvCols(r, 'repAns')} | ${lvCols(r, 'word')} |\n`;
   }
+  const sp = rows.filter(r => r.split);
+  if (sp.length) {
+    out += `\n## Level split (MPA-22)\n\nShare of Hard questions that also appear at Easy, and share of questions using a harder variant (q.x) at Easy / Medium / Hard.\n\n| Topic | Hard ∩ Easy | Harder variants E / M / H | Distinct E / M / H |\n|---|---|---|---|\n`;
+    for (const r of sp) out += `| ${r.id} ${r.name} | ${r.split.overlap}% | ${r.split.easyX}% / ${r.split.medX}% / ${r.split.hardX}% | ${lvCols(r, 'distinct')} |\n`;
+  }
   const errs = issues.filter(i => i[0] === 'ERROR'), warns = issues.filter(i => i[0] === 'WARN');
   out += `\n## Checks: ${errs.length} errors, ${warns.length} warnings\n\n`;
   for (const [lvl, code, t, msg] of issues) out += `- **${lvl}** \`${code}\` ${t.id} ${t.name}: ${msg}\n`;
 } else {
   for (const r of rows) out += `${r.grade.padEnd(2)} ${r.id.padEnd(6)} ${r.name.slice(0, 40).padEnd(41)} size ${lvCols(r, 'med').padEnd(16)} distinct ${lvCols(r, 'distinct').padEnd(14)} repAns ${lvCols(r, 'repAns').padEnd(14)} word% ${lvCols(r, 'word')}\n`;
   out += '\n';
+  for (const r of rows.filter(r => r.split)) out += `split ${r.id.padEnd(6)} ${r.name.slice(0, 40).padEnd(41)} Hard∩Easy ${String(r.split.overlap).padStart(3)}%   harder variants E/M/H ${r.split.easyX}% / ${r.split.medX}% / ${r.split.hardX}%\n`;
+  if (rows.some(r => r.split)) out += '\n';
   for (const [lvl, code, t, msg] of issues) out += `${lvl.padEnd(5)} ${code.padEnd(16)} ${t.id.padEnd(6)} ${t.name}: ${msg}\n`;
   const e = issues.filter(i => i[0] === 'ERROR').length;
   out += `\n${e} errors, ${issues.length - e} warnings\n`;

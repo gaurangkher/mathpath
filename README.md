@@ -75,6 +75,58 @@ per press and a wrong try reveals the next one; Medium and Hard have no hint but
 automatically (`autoHint`); stories and the fraction generators (g3_9, g4_8 and the topics that share them) build their own.
 Stages show the unknown as “?”, never the answer. Questions without `q.h` fall back to the topic's Learn card.
 
+Named strategies (MPA-46): `STRATS` in `curriculum.js` holds one Learn card per strategy (count on, add in any order, doubles,
+near doubles, make a ten, three addends, think addition, subtract to make ten, hundred chart, open number line, break apart,
+make a friendly number, count up). Topics list theirs in `topic.st` (shown under **Strategies** on the lesson page). Strategy
+generators (`gS…`, tagged `SG`) set `q.st`, carry staged hints and misconception tags, and are listed in `topic.s`; practice
+rounds reserve slots 3 and 8 of each topic for them, so G1 Topics 1, 5–7, 10–11, G2 Topics 2, 3, 6–9 and G3 Topics 2–3 have at least one strategy
+question per round. Questions include fill-the-step (8 + 5 → 8 + _ = 10), number-line jumps (read the jumps → equation,
+equation → missing jump), hundred-chart moves and “Which strategy did Mia use?” (at Hard: two children, two strategies).
+
+Word problems Grades 3–5 (MPA-49): `curriculum35.js` adds story generators for every G3–5 operations topic (`MP.OPS35`) plus
+fractions, time intervals, money/decimals and measurement: add/sub to 1,000 and multi-digit, equal groups and sharing, two-step
+problems with a letter for the unknown (3.OA.D.8), remainder interpretation (vans needed / full boxes / left over), like- and
+unlike-denominator fraction stories, fraction × whole and fraction × fraction, decimal stories and multi-step unit conversions.
+They reuse the K–2 engine (`W` tag, read-aloud `q.say`, misconception tags); Hard adds two-step problems (`q.sty = '2step'`).
+The audit fails if an OPS35 topic has a round under 20% word problems, a grade 3–5 never shows two-step problems at Hard, G4/G5
+have no remainder stories, or a strategy topic has a round without a strategy question.
+
+Activity-style questions (MPA-40): `qtypes.js` adds three question types modelled on the reasoning in the Common Core hands-on
+activities, tagged `q.ty`: **match the model** (`model`: equation → picture, or at Hard picture → number sentence / expression),
+**spot the mistake** (`mistake`: a child's worked solution with one wrong step; Medium sometimes has no mistake; Hard asks for the
+right answer) and **show it two ways** (`twoWays`: another decomposition of a number; Hard asks which one does not work).
+Picture choices extend the question format with `q.cv` (label → picture HTML; `q.c` holds the labels A–D, the answer key prints the
+label) and work in practice, review and printed worksheets. Pilot topics (`MP.ACT_TOPICS`): K Topic 8, G1 Topic 1, G2 Topics 8–9,
+G3 Topics 4 and 9, G5 Topic 9. Their generators are appended to the topic (so saved question-type numbers do not move) and listed
+in `topic.a`; practice rounds keep slot 6 of each 10 for one. The audit fails (`no-activity`) if a pilot topic has a round without one.
+Wrong picks are tagged with misconceptions (unequal parts, a + b for a × b, forgetting the regrouped ten, …).
+
+Try it at home (MPA-41): `activities.js` holds one short hands-on activity per topic (materials, steps, one talk-about question,
+easier/harder), written in our own words. It folds open at the bottom of the lesson page and prints as its own page after the
+worksheet (worksheet maker option “Try it at home card”, on by default; `#/w?t=<topic>&home=1`). Pilot: one topic per grade from
+the standards the coverage map marks as thin: K Topic 8, G1 Topic 12, G2 Topic 15, G3 Topic 14, G4 Topic 12, G5 Topic 12.
+
+Level variety (MPA-22): `variety.js` replaces the generators of ten small-pool topics (K Topics 12–13, G1 Topics 13, 15, 16,
+G2 Topics 12–14, G3 Topic 11, G5 Topic 15: shapes, clocks, money and fractions of shapes) with level-aware ones. Easy is the
+textbook picture (upright shapes, o'clock times, sorted coins, 2–3 choices); Hard uses turned or stretched shapes (with right-angle
+and equal-side marks so they stay unambiguous), "Which one is NOT…", near distractors, coins in a mixed-up order, fourths cut on
+the diagonals and two-step versions (time half an hour later, how much more to make $1, how many triangles make the hexagon).
+Hard-variant questions carry `q.x`. The audit's `level-split` check (topics in `MP.LEVEL_TOPICS`) fails if more than 20% of Hard
+questions also appear at Easy, under 50% of Hard questions use a harder variant, or any Easy question does; these topics are
+checked this way instead of by number size. Before the change Easy and Hard shared 41–100% of their questions in these topics;
+now 0–2%.
+
+Report a question (MPA-22): the 🚩 button on practice, review and placement questions saves a report on the device
+(`store.reports`: topic, question type, level, question text, choices, answer, reason, optional note; nothing about the learner).
+The Grown-ups page lists reports and copies them as text to send to the team. There is no server yet, so reports are not sent
+automatically.
+
+Placement check (MPA-11): `#/place` (offered on Home until taken or skipped with "I'll choose myself"). A staircase of 3-question
+blocks from three strands of one grade, starting at Grade 2 (or the highest grade with stars): up after a pass, down after a miss,
+a second block for a borderline grade at the boundary, and it stops once a firm pass sits right below a firm miss. That takes 6–15
+questions. The result (start grade, 3 topics, plain-language reason) is saved in `profile.place`, shown on Home and Grown-ups,
+and can be retaken. It never changes stars, review lists, mix-up counts or the garden.
+
 ## Notes
 
 - `research/` holds copyrighted reference books and is git-ignored; only `research/standards-map/` is tracked.

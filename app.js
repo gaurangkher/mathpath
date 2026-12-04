@@ -3,6 +3,7 @@
   'use strict';
   const { T, GRADES, MIS, mkey, makeSet, makeOne, MINUS } = window.MP;
   const NOTES = window.MP.NOTES || {};
+  const ACTS = window.MP.ACTS || {};
   const app = document.getElementById('app');
   const KEY = 'mathpath:v1';
   const AVS = ['🦊', '🐼', '🐯', '🐸', '🦄', '🐙', '🚀', '🦖'];
@@ -23,6 +24,9 @@
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { } };
   const me = () => store.profiles[store.current];
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  /* MPA-40: a choice is a label with a picture when the question has picture choices (q.cv), otherwise plain text */
+  const chBody = (q, c) => q.cv && q.cv[c] ? `<span class="cl">${esc(c)}</span>${q.cv[c]}` : esc(c);
+  const chCls = q => q.cv ? ' pics' : q.c.some(c => String(c).length > 6) ? ' long' : '';
   const topicsOf = g => T.filter(t => t.g === g);
   const gradeOf = id => GRADES.find(g => g.id === id);
   const topic = id => T.find(t => t.id === id);
@@ -186,6 +190,7 @@
     const card = g => `<a class="gcard" style="background:${g.color}" href="#/g/${g.id}"><span class="big">${g.emoji}</span><h2>${g.name}</h2><div>${topicsOf(g.id).length} topics</div><div class="meter"><i style="width:${Math.round(100 * got(g.id) / total(g.id))}%"></i></div><small>★ ${got(g.id)} / ${total(g.id)}</small></a>`;
     app.innerHTML = `<div class="hello"><div class="avatar">${p.av}</div><div><h1>Hi, ${esc(p.name)}!</h1><div class="muted">Pick a grade and start learning.</div></div></div>
       ${reviewCard()}
+      ${placeOffer()}
       ${gardenMini()}
       <div class="grades">${GRADES.filter(g => !g.contest).map(card).join('')}</div>
       <h2 style="margin-top:26px">🏅 Contest Prep</h2><p class="muted" style="margin-top:0">Brain-teaser practice in the style of Math Kangaroo and MOEMS, with timed mock contests. Great once the grade topics feel comfortable.</p>
@@ -216,17 +221,185 @@
       <h4>Common misconceptions</h4><ul>${n.mis.map(x => `<li>${x.m}<br><span class="fix">Try: ${x.fix}</span></li>`).join('')}</ul>
       <h4>Talk about it</h4><ol>${n.ask.map(q => `<li>${q}</li>`).join('')}</ol></details>`;
   }
+  /* MPA-41: "Try it at home" hands-on activity for a grown-up and child, folded on the lesson page and printable as a card */
+  function homeBody(a) {
+    return `<p class="hmeta">⏱️ ${esc(a.time)}</p><h4>You need</h4><ul>${a.mat.map(m => `<li>${esc(m)}</li>`).join('')}</ul>
+      <h4>What to do</h4><ol>${a.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+      <h4>Talk about it</h4><p class="htalk">💬 ${esc(a.talk)}</p>${a.more ? `<p class="hmore">${esc(a.more)}</p>` : ''}`;
+  }
+  function homeHtml(t, l) {
+    const a = ACTS[t.id]; if (!a) return '';
+    return `<details class="card homeact"><summary>🏠 Try it at home: ${esc(a.name)}</summary>${homeBody(a)}
+      <div class="row"><a class="btn alt sm" href="#/w?t=${t.id}&l=${l}&home=1">🖨️ Print the activity card</a></div></details>`;
+  }
+  const homeCard = t => { const a = ACTS[t.id]; return a ? `<section class="sheet homecard"><header><h2>🏠 Try it at home: ${esc(a.name)}</h2><div>${esc(t.name)} · ${esc(gradeOf(t.g).name)} · ${t.std}</div></header>${homeBody(a)}<div class="footer-note">MathPath activity card · for a grown-up and a child together</div></section>` : ''; };
+  /* MPA-46: one Learn card per named strategy the topic practises (name, how it works, a worked example) */
+  function stratHtml(t) {
+    const S = window.MP.STRATS || {}, ids = (t.st || []).filter(id => S[id]);
+    if (!ids.length) return '';
+    return `<h3 style="margin-top:14px">Strategies</h3><div class="strats">${ids.map(id => `<div class="strat"><b>${S[id].name}</b><p>${S[id].how}</p><p class="ex">${S[id].ex}</p></div>`).join('')}</div>`;
+  }
   function viewTopic(id) {
     const t = topic(id); if (!t) return go('/');
     const g = gradeOf(t.g), l = myLv();
     app.innerHTML = `<a class="crumb" href="#/g/${g.id}">← ${g.name}</a>
       <div class="stack" style="--gc:${g.color}"><div class="card lesson"><div class="row"><span style="font-size:2.4rem">${t.icon}</span><div><h1 style="margin:0">${esc(t.name)}</h1><small class="muted">${t.std}</small></div></div>
-      <h3 style="margin-top:14px">Learn</h3><ul>${t.learn.map(l => `<li>${l}</li>`).join('')}</ul><div class="demo">${t.demo()}</div></div>
+      <h3 style="margin-top:14px">Learn</h3><ul>${t.learn.map(l => `<li>${l}</li>`).join('')}</ul><div class="demo">${t.demo()}</div>${stratHtml(t)}</div>
       <div class="card stack"><h3 style="margin:0">Choose a level</h3>
         <div class="lvpick" role="group" aria-label="Difficulty level">${[1, 2, 3].map(n => `<button data-act="lvl" data-l="${n}" data-id="${t.id}" class="l${n}${n === l ? ' on' : ''}" aria-pressed="${n === l}"><span>${LV[n].ic} ${LV[n].name}</span>${starsHtml(lvStars(t.id, n))}</button>`).join('')}</div>
         <p class="muted lvnote">${LVNOTE[l]}</p></div>
       <div class="row"><a class="btn go" href="#/q/${t.id}?l=${l}">▶ Practice · ${LV[l].name}</a><a class="btn alt" href="#/w?t=${t.id}&l=${l}">🖨️ Print worksheet</a></div>
-      <div class="row muted">Best: ${starsHtml(prog(t.id).best)} &nbsp; Rounds played: ${prog(t.id).att}</div>${notesHtml(t)}</div>`;
+      <div class="row muted">Best: ${starsHtml(prog(t.id).best)} &nbsp; Rounds played: ${prog(t.id).att}</div>${homeHtml(t, l)}${notesHtml(t)}</div>`;
+  }
+
+  /* ---------- report a question (MPA-22) ----------
+     A 🚩 button on every practice, review and placement question lets a family flag a confusing item. Reports are kept on
+     this device in store.reports (newest last, at most REP_MAX) with what is needed to find the item again: topic, question
+     type (generator), level, the question text, choices and answer, plus the reason and an optional note. Nothing about the
+     learner is stored. The Grown-ups page lists them and copies them as text to send to the MathPath team. */
+  const REP_MAX = 50;
+  const REP_WHY = { confusing: 'The question is confusing', answer: 'The answer looks wrong', picture: 'The picture is wrong or hard to see', other: 'Something else' };
+  const plain = h => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+  function repForm() {
+    const box = document.getElementById('repbox'); if (!box || !Z) return;
+    if (box.innerHTML) { box.innerHTML = ''; return; }
+    if (Z.rep && Z.rep[Z.i]) { box.innerHTML = '<div class="fb hint">🚩 Thanks, this question is already reported.</div>'; return; }
+    box.innerHTML = `<div class="card repform" role="group" aria-label="Report this question"><b>🚩 What is wrong with this question?</b>
+      <div class="repwhy">${Object.entries(REP_WHY).map(([k, v]) => `<button class="btn alt sm" data-act="repwhy" data-w="${k}" aria-pressed="false">${v}</button>`).join('')}</div>
+      <input class="txt sm" id="repNote" maxlength="140" placeholder="Anything else? (optional, for grown-ups)" autocomplete="off">
+      <div class="row"><button class="btn warn sm" data-act="repsend" disabled>Send report</button><button class="btn alt sm" data-act="report">Cancel</button></div></div>`;
+  }
+  function repSend() {
+    const q = Z && Z.qs[Z.i], on = document.querySelector('[data-act="repwhy"].on'); if (!q || !on) return;
+    const note = ((document.getElementById('repNote') || {}).value || '').trim().slice(0, 140);
+    const list = (store.reports = store.reports || []);
+    list.push({ d: Date.now(), topic: q.topic || Z.t.id, gen: q.gen, lv: q.lv || Z.l, x: q.x || '', t: plain(q.t).slice(0, 240), c: q.c ? q.c.join(' | ') : '', a: q.a, why: on.dataset.w, note });
+    if (list.length > REP_MAX) list.splice(0, list.length - REP_MAX);
+    save(); (Z.rep = Z.rep || {})[Z.i] = true;
+    document.getElementById('repbox').innerHTML = '<div class="fb ok">🚩 Thank you! A grown-up can send this report from the Grown-ups page.</div>';
+  }
+  const repText = r => { const t = topic(r.topic), g = t && gradeOf(t.g); return `${new Date(r.d).toLocaleDateString()} · ${g ? g.name : '?'} · ${t ? t.name : r.topic} (${r.topic}, type ${r.gen + 1}) · ${LV[r.lv] ? LV[r.lv].name : ''}${r.x ? ' [' + r.x + ']' : ''}\n  Q: ${r.t}${r.c ? `\n  Choices: ${r.c}` : ''}\n  Answer: ${r.a}\n  Reason: ${REP_WHY[r.why] || r.why}${r.note ? ` · Note: ${r.note}` : ''}`; };
+  function repRows() {
+    const list = store.reports || [];
+    if (!list.length) return '<p class="muted" style="margin:0">Nothing reported. When a learner taps 🚩 on a question that is confusing or looks wrong, it is listed here so you can send it to the MathPath team.</p>';
+    return `<p class="muted" style="margin:0">Reports stay on this device. Copy the list and send it to the MathPath team (for example by email) so the questions can be checked and fixed.</p>
+      <table class="prog"><tr><th>Question</th><th>Reason</th></tr>${list.slice().reverse().map(r => { const t = topic(r.topic); return `<tr><td><small class="muted">${new Date(r.d).toLocaleDateString()} · ${t ? `${t.icon} ${esc(t.name)}` : esc(r.topic)} · ${LV[r.lv] ? LV[r.lv].name : ''}</small><br>${esc(r.t)}<br><small>Answer: <b>${esc(r.a)}</b>${r.c ? ` · Choices: ${esc(r.c)}` : ''}</small></td><td>${esc(REP_WHY[r.why] || r.why)}${r.note ? `<br><small>${esc(r.note)}</small>` : ''}</td></tr>`; }).join('')}</table>
+      <div class="row"><button class="btn alt sm" data-act="repcopy">📋 Copy the list</button><button class="btn alt sm" data-act="repclear">Clear the list</button></div><textarea id="repOut" class="txt" rows="4" readonly hidden></textarea>`;
+  }
+
+  /* ---------- placement check (MPA-11) ----------
+     A short staircase across Kindergarten to Grade 5. Each step is a block of 3 Medium questions from 3 different strands
+     of one grade (PROBE: operations, place value or fractions, and measurement or geometry). It starts at Grade 2, or at the
+     highest grade where the learner already has stars. A grade is passed with 3/3 and failed with 0/3; 2/3 and 1/3 are
+     tentative, and a tentative result at the boundary is checked with a second block (pass = 4 of 6 or better).
+     The check goes up after a pass and down after a fail, and stops as soon as it has a firm pass right below a firm fail
+     (or a firm pass in Grade 5, or a firm fail in Kindergarten), and never after more than PLACE_MAX questions. That is
+     6 questions when the level is very clear and up to 15 when answers are mixed.
+     Recommended start: the lowest grade that was not passed. Three topics: missed questions in that grade first, then a
+     missed topic from the grade below, then the first topics of that grade with no stars yet.
+     The result is saved in profile.place = { date, grade, topics, n, right, log }; "I'll choose myself" saves { skipped }.
+     Placement never changes stars, review lists, mix-up counts or the garden. */
+  const PG = ['K', '1', '2', '3', '4', '5'], PLACE_MAX = 15;
+  const PROBE = { K: ['k4', 'k8', 'k9', 'k12'], 1: ['g1_5', 'g1_6', 'g1_8', 'g1_13'], 2: ['g2_8', 'g2_9', 'g2_10', 'g2_13'], 3: ['g3_6', 'g3_8', 'g3_9', 'g3_14'], 4: ['g4_3', 'g4_5', 'g4_9', 'g4_12'], 5: ['g5_2', 'g5_3', 'g5_9', 'g5_11'] };
+  function placeStatus(P, i) {
+    const a = P.res[i] || []; if (a.length < 3) return '';
+    const ok = a.filter(Boolean).length;
+    if (a.length >= 6) return ok * 3 >= a.length * 2 ? 'P' : 'F';
+    return ok === 3 ? 'P' : ok === 0 ? 'F' : ok === 2 ? 'p' : 'f';
+  }
+  /* which grade to ask next, or -1 when the starting point is clear */
+  function placeNext(P) {
+    const st = i => placeStatus(P, i), pass = i => /p/i.test(st(i)), fail = i => /f/i.test(st(i)), firm = i => /[PF]/.test(st(i)), g = P.gi;
+    if (pass(g)) {
+      if (g === PG.length - 1) return firm(g) ? -1 : g;
+      if (fail(g + 1)) return !firm(g) ? g : !firm(g + 1) ? g + 1 : -1;
+      return g + 1;
+    }
+    if (g === 0) return firm(g) ? -1 : g;
+    if (pass(g - 1)) return !firm(g) ? g : !firm(g - 1) ? g - 1 : -1;
+    return g - 1;
+  }
+  function placeQ() {
+    const P = Z.P, g = PG[P.gi], asked = P.asked[P.gi] = P.asked[P.gi] || [];
+    /* each block uses 3 different strands; across two blocks of a grade every strand is asked before any repeats */
+    const blockPos = asked.length % 3, block = asked.slice(asked.length - blockPos), seen = new Set(asked);
+    const opts = shuffle(PROBE[g].filter(id => topic(id) && !block.includes(id)));
+    const id = opts.find(x => !seen.has(x)) || opts[0], t = topic(id), plainGens = t.gens.map((f, i) => i).filter(i => !t.gens[i].word && !t.gens[i].act && !t.gens[i].strat);
+    const q = makeOne(id, plainGens[Math.floor(Math.random() * plainGens.length)], seedNow(), 2, Z.used);
+    (q.fk || []).forEach(k => Z.used.add(k)); asked.push(id); q.pg = P.gi;
+    return q;
+  }
+  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  function startPlace() {
+    const starred = PG.map((g, i) => topicsOf(g).some(t => prog(t.id).best > 0) ? i : -1).filter(i => i >= 0);
+    const gi = starred.length ? Math.max(...starred) : 2;
+    Z = { place: true, P: { gi, res: {}, asked: {} }, used: new Set(), t: topic(PROBE[PG[gi]][0]), l: 2, n: 3, qs: [], res: [], i: 0, score: 0, tries: 0, max: 1, input: '', locked: false, fix: 0, mis: [] };
+    Z.qs.push(placeQ());
+    renderQ();
+  }
+  /* after each answer: record it, and once a block of 3 is done decide where to go next */
+  function placeSettle(ok) {
+    const P = Z.P, q = Z.qs[Z.i];
+    (P.res[q.pg] = P.res[q.pg] || []).push(ok);
+    if ((P.res[q.pg].length % 3) !== 0) { Z.n = Z.i + 2; return; }
+    const nx = Z.qs.length >= PLACE_MAX ? -1 : placeNext(P);
+    if (nx < 0 || Z.qs.length + 3 > PLACE_MAX) { Z.n = Z.i + 1; P.done = true; return; }
+    P.gi = nx; Z.n = Z.i + 2;
+  }
+  function placeResult(P) {
+    const st = i => placeStatus(P, i), tested = Object.keys(P.res).map(Number).sort((a, b) => a - b);
+    const failed = tested.filter(i => /f/i.test(st(i)));
+    let gi = failed.length ? failed[0] : Math.min(PG.length - 1, Math.max(...tested) + 1);
+    if (!failed.length && /p/i.test(st(PG.length - 1))) gi = PG.length - 1;
+    const missedIn = i => [...new Set(Z.qs.filter((q, k) => q.pg === i && Z.res[k] === false).map(q => q.topic))];
+    const order = id => T.indexOf(topic(id));
+    const picks = missedIn(gi).sort((a, b) => order(a) - order(b));
+    if (gi > 0) missedIn(gi - 1).slice(0, 1).forEach(id => picks.push(id));
+    topicsOf(PG[gi]).filter(t => !prog(t.id).best).forEach(t => picks.push(t.id));
+    topicsOf(PG[gi]).forEach(t => picks.push(t.id));
+    return { gi, topics: [...new Set(picks)].slice(0, 3) };
+  }
+  function finishPlace() {
+    const P = Z.P, r = placeResult(P), p = me(), right = Z.res.filter(Boolean).length;
+    p.place = { date: Date.now(), grade: PG[r.gi], topics: r.topics, n: Z.n, right, log: Z.qs.map((q, k) => [q.topic, Z.res[k] ? 1 : 0]) };
+    save();
+    app.innerHTML = `<div class="card result stack"><div style="font-size:3rem">🧭</div><h1>All done, ${esc(p.name)}!</h1>${placeCard(true)}
+      <div class="row" style="justify-content:center"><a class="btn alt" href="#/place">↻ Take the check again</a><a class="btn" href="#/">🏠 Home</a></div></div>`;
+    burst(); window.scrollTo(0, 0);
+  }
+  /* plain-language explanation, from the saved log so it can be shown again on Home */
+  function placeWhy(pl) {
+    const by = {}; (pl.log || []).forEach(([id, ok]) => { const t = topic(id); if (!t) return; const b = (by[t.g] = by[t.g] || [0, 0]); b[0] += ok; b[1]++; });
+    const gi = PG.indexOf(pl.grade), nm = i => gradeOf(PG[i]).name, line = i => by[PG[i]] ? `${by[PG[i]][0]} of ${by[PG[i]][1]} ${nm(i)} questions` : '';
+    const parts = [gi > 0 ? line(gi - 1) : '', line(gi)].filter(Boolean);
+    const got = parts.length ? `${esc(me().name)} got ${parts.join(' and ')} right. ` : '';
+    const here = by[pl.grade], allOk = here && here[0] * 3 >= here[1] * 2;
+    if (gi === PG.length - 1 && allOk) return got + 'Every grade up to Grade 5 looked comfortable, so start with the Grade 5 topics below and try 🏅 Contest Prep for brain teasers.';
+    if (gi === 0) return got + 'Kindergarten is a great place to start: counting, shapes and first adding and subtracting.';
+    return got + `${nm(gi - 1)} looks comfortable, and ${nm(gi)} has new things to learn, so ${nm(gi)} is a good place to start. The topics below are the best first steps.`;
+  }
+  function placeCard(full) {
+    const pl = me().place;
+    if (!pl || !pl.grade) return '';
+    const g = gradeOf(pl.grade), ts = (pl.topics || []).map(topic).filter(Boolean);
+    return `<div class="card stack placecard"${full ? '' : ' style="margin-bottom:16px"'}><div class="row"><span style="font-size:2rem" aria-hidden="true">🧭</span><div><b>Start here: ${g.emoji} ${g.name}</b>
+      ${full ? '' : `<div class="muted">From the placement check on ${new Date(pl.date).toLocaleDateString()}</div>`}</div></div>
+      <p style="margin:0">${placeWhy(pl)}</p>
+      <div class="topics" style="--gc:${g.color}">${ts.map(t => `<a class="tcard" href="#/t/${t.id}"><span class="ic">${t.icon}</span><span><b>${esc(t.name)}</b>${starsHtml(prog(t.id).best)}<br><small>${t.std}</small></span></a>`).join('')}</div>
+      <p class="muted" style="margin:0;font-size:.9rem">This is only a starting point. Stars stay as they are, and every grade is still open.${full ? '' : ' <a href="#/place">Take the check again</a>'}</p></div>`;
+  }
+  /* Home: offer the check until it is taken or skipped */
+  function placeOffer() {
+    const pl = me().place;
+    if (pl && pl.grade) return placeCard(false);
+    if (pl && pl.skipped) return '';
+    return `<div class="card row" style="margin-bottom:16px"><span style="font-size:2.2rem" aria-hidden="true">🧭</span><div><b>Not sure where to start?</b><div class="muted">A quick placement check (about 6 to 15 questions) finds a good grade and three topics to begin with.</div></div><div class="spacer"></div><a class="btn go" href="#/place">▶ Start the check</a><button class="btn alt sm" data-act="placeskip">I’ll choose myself</button></div>`;
+  }
+  function viewPlace() {
+    app.innerHTML = `<a class="crumb" href="#/">← Home</a><div class="card stack"><h1 style="margin:0">🧭 Placement check</h1>
+      <p style="margin:0">Questions from Kindergarten up to Grade 5. They get harder after right answers and easier after tricky ones, and the check stops as soon as it knows a good place to start (about 6 to 15 questions).</p>
+      <p class="muted" style="margin:0">Just do your best: it is fine to get some wrong. The check never changes stars.</p>
+      <div class="row"><a class="btn go" href="#/place?go=1">▶ Start</a><button class="btn alt" data-act="placeskip">I’ll choose myself</button></div></div>`;
   }
 
   /* ---------- practice ---------- */
@@ -279,6 +452,7 @@
   function settle(first) {
     const q = Z.qs[Z.i];
     Z.res[Z.i] = first;
+    if (Z.place) return placeSettle(first);
     if (Z.review) { if (logReview(q, first)) Z.retired++; save(); return; }
     if (first) Z.score += q.lv < Z.l ? .5 : 1; /* easier-than-chosen questions count half so adaptivity cannot inflate stars */
     else { logMiss(q); save(); }
@@ -287,17 +461,18 @@
   }
   function renderQ() {
     const q = Z.qs[Z.i], ql = LV[q.lv] ? q.lv : Z.l;
-    if (Z.review) Z.t = topic(q.topic);
+    if (Z.review || Z.place) Z.t = topic(q.topic);
     const g = gradeOf(Z.t.g), hasTok = q.t.includes('{_}');
     const blank = q.c ? '<span class="blank">?</span>' : '<span class="blank" id="blank">&nbsp;&nbsp;</span>';
     const ans = q.c
-      ? `<div class="choices${q.c.some(c => String(c).length > 6) ? ' long' : ''}">${q.c.map(c => `<button class="choice" data-act="ch" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>`
+      ? `<div class="choices${chCls(q)}">${q.c.map(c => `<button class="choice" data-act="ch" data-v="${esc(c)}"${q.cv ? ` aria-label="Picture ${esc(c)}"` : ''}>${chBody(q, c)}</button>`).join('')}</div>`
       : `${hasTok ? '' : `<div class="ansbox" id="blank"></div>${q.u ? ' ' + q.u : ''}`}
          <div class="pad${q.k === 'dec' ? ' dec' : ''}">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-act="k" data-v="${n}">${n}</button>`).join('')}${q.k === 'dec' ? '<button data-act="k" data-v="." aria-label="Decimal point">.</button>' : '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>'}<button data-act="k" data-v="0">0</button>${q.k === 'dec' ? '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>' : ''}<button class="enter${q.k === 'dec' ? ' wide' : ''}" data-act="k" data-v="enter" aria-label="Check">✔</button></div>`;
-    app.innerHTML = `<a class="crumb" href="${Z.review ? '#/' : '#/t/' + Z.t.id}">✕ Quit</a>
-      <div class="qtop"><div class="bar"><i style="width:${Math.round(Z.i * 100 / Z.n)}%;background:${g.color}"></i></div><b>${Z.i + 1}/${Z.n}</b><span class="lvb l${ql}">${Z.review ? '🔁 ' : ''}${LV[ql].ic} ${LV[ql].name}</span>${ql === 1 ? `<button class="speak" data-act="hint" id="hintBtn" aria-label="Hint${q.h ? `, step 1 of ${q.h.length}` : ''}">💡</button>` : ''}<button class="speak" data-act="speak" aria-label="Read aloud">🔊</button></div>
-      ${Z.review ? `<div class="muted" style="margin:-4px 0 8px">Review · ${Z.t.icon} ${esc(Z.t.name)}</div>` : ''}<div class="card qcard"><div class="qprompt">${q.t.replace('{_}', blank)}</div><div class="qvis">${q.v}</div>${ans}<div id="hintbox"></div><div id="fb"></div></div>`;
-    Z.tries = 0; Z.locked = false; Z.input = ''; Z.max = LV[ql].tries; Z.hit = null; Z.hs = 0;
+    const bar = Z.place ? Math.round(Z.i * 100 / PLACE_MAX) : Math.round(Z.i * 100 / Z.n);
+    app.innerHTML = `<a class="crumb" href="${Z.review || Z.place ? '#/' : '#/t/' + Z.t.id}">✕ Quit</a>
+      <div class="qtop"><div class="bar"><i style="width:${bar}%;background:${g.color}"></i></div><b>${Z.place ? `Question ${Z.i + 1}` : `${Z.i + 1}/${Z.n}`}</b>${Z.place ? '<span class="lvb l2">🧭 Placement</span>' : `<span class="lvb l${ql}">${Z.review ? '🔁 ' : ''}${LV[ql].ic} ${LV[ql].name}</span>`}${ql === 1 && !Z.place ? `<button class="speak" data-act="hint" id="hintBtn" aria-label="Hint${q.h ? `, step 1 of ${q.h.length}` : ''}">💡</button>` : ''}<button class="speak" data-act="speak" aria-label="Read aloud">🔊</button><button class="speak rep" data-act="report" aria-label="Report this question" title="Report a confusing question">🚩</button></div>
+      ${Z.review ? `<div class="muted" style="margin:-4px 0 8px">Review · ${Z.t.icon} ${esc(Z.t.name)}</div>` : ''}${Z.place ? `<div class="muted" style="margin:-4px 0 8px">${Z.t.icon} ${esc(Z.t.name)}</div>` : ''}<div class="card qcard"><div class="qprompt">${q.t.replace('{_}', blank)}</div><div class="qvis">${q.v}</div>${ans}<div id="hintbox"></div><div id="fb"></div><div id="repbox"></div></div>`;
+    Z.tries = 0; Z.locked = false; Z.input = ''; Z.max = Z.place ? 1 : LV[ql].tries; Z.hit = null; Z.hs = 0;
     if (store.read) speak(q.say || q.t);
     window.scrollTo(0, 0);
   }
@@ -317,20 +492,22 @@
   function submit(val) {
     if (!Z || Z.locked) return;
     const q = Z.qs[Z.i], fb = document.getElementById('fb'), ok = q.c ? String(val) === q.a : (val !== '' && Number(val) === Number(q.a));
-    const last = Z.i === Z.n - 1, next = `<div style="margin-top:12px;text-align:center"><button class="btn go" data-act="next" id="nextBtn">${last ? (Z.review ? 'Finish review ✅' : 'See my stars ⭐') : 'Next →'}</button></div>`;
+    /* built after settle(): in a placement check, settle decides whether another question follows */
+    const next = () => { const last = Z.i === Z.n - 1; return `<div style="margin-top:12px;text-align:center"><button class="btn go" data-act="next" id="nextBtn">${last ? (Z.review ? 'Finish review ✅' : Z.place ? 'See my starting point 🧭' : 'See my stars ⭐') : 'Next →'}</button></div>`; };
     if (ok) {
       Z.locked = true; settle(Z.tries === 0); if (Z.tries === 0) burst(); else Z.fix++;
       document.querySelectorAll('.choice').forEach(b => { if (b.dataset.v === String(val)) b.classList.add('right'); });
-      fb.innerHTML = `<div class="fb ok">${Z.tries === 0 ? '🎉 Great job!' : '✅ You got it!'}${q.e ? `<p>${q.e}</p>` : ''}</div>` + next;
+      fb.innerHTML = `<div class="fb ok">${Z.tries === 0 ? '🎉 Great job!' : '✅ You got it!'}${q.e ? `<p>${q.e}</p>` : ''}</div>` + next();
     } else {
       Z.tries++;
       const hit = misOf(q, val);
-      if (hit) { Z.hit = hit; logMis(q, hit); if (!Z.mis.some(h => h.id === hit.id)) Z.mis.push(hit); }
+      if (hit && !Z.place) { Z.hit = hit; logMis(q, hit); if (!Z.mis.some(h => h.id === hit.id)) Z.mis.push(hit); }
       document.querySelectorAll('.choice').forEach(b => { if (b.dataset.v === String(val)) { b.classList.add('wrong'); b.disabled = true; } });
       if (Z.tries >= Z.max || (q.c && q.c.length - Z.tries <= 1)) {
         Z.locked = true; settle(false);
         document.querySelectorAll('.choice').forEach(b => { if (b.dataset.v === q.a) b.classList.add('right'); });
-        fb.innerHTML = `<div class="fb no">Not quite. The answer is <b>${esc(q.a)}</b>${q.u ? ' ' + q.u : ''}.${Z.hit ? `<p class="mis">🤔 ${Z.hit.msg}</p>` : ''}${q.e ? `<p>${q.e}</p>` : ''}</div>` + next;
+        fb.innerHTML = Z.place ? `<div class="fb hint">Good try! The answer is <b>${esc(q.a)}</b>${q.u ? ' ' + q.u : ''}. Let’s keep going. 💪</div>` + next()
+          : `<div class="fb no">Not quite. The answer is <b>${esc(q.a)}</b>${q.u ? ' ' + q.u : ''}.${Z.hit ? `<p class="mis">🤔 ${Z.hit.msg}</p>` : ''}${q.e ? `<p>${q.e}</p>` : ''}</div>` + next();
       } else {
         Z.input = ''; showBlank();
         /* MPA-39: at Easy a wrong try reveals the next staged hint (objects → picture → number sentence) when the question has one */
@@ -342,7 +519,8 @@
     const nb = document.getElementById('nextBtn'); if (nb) nb.focus({ preventScroll: true });
   }
   function nextQ() {
-    if (Z.i < Z.n - 1) { Z.i++; if (!Z.review && Z.qs.length <= Z.i) Z.qs.push(drawQ()); renderQ(); }
+    if (Z.i < Z.n - 1) { Z.i++; if (!Z.review && Z.qs.length <= Z.i) Z.qs.push(Z.place ? placeQ() : drawQ()); renderQ(); }
+    else if (Z.place) finishPlace();
     else if (Z.review) finishReview();
     else finishQuiz();
   }
@@ -403,7 +581,7 @@
   }
   function drawMock() {
     const q = M.qs[M.i], g = M.g, n = M.qs.length, left = M.limit - (Date.now() - M.t0) / 1000, cur = M.ans[M.i];
-    const ans = q.c ? `<div class="choices${q.c.some(c => String(c).length > 6) ? ' long' : ''}">${q.c.map(c => `<button class="choice${cur === c ? ' sel' : ''}" data-act="mch" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>`
+    const ans = q.c ? `<div class="choices${chCls(q)}">${q.c.map(c => `<button class="choice${cur === c ? ' sel' : ''}" data-act="mch" data-v="${esc(c)}">${chBody(q, c)}</button>`).join('')}</div>`
       : `<label class="muted" for="mAns">Type your answer (a whole number)</label><input class="txt mans" id="mAns" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="${esc(cur)}" placeholder="Answer">`;
     const unanswered = M.ans.filter(a => a === '').length;
     app.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:8px"><a class="crumb" href="#/g/${g.id}" style="margin:0">✕ Leave mock</a><b id="mtimer" class="mtimer${left < 0 ? ' late' : ''}">${left >= 0 ? '⏱ ' + mmss(left) : '⏰ over by ' + mmss(left)}</b></div>
@@ -435,7 +613,7 @@
   }
 
   /* ---------- worksheets ---------- */
-  let W = { g: 'K', ids: [], mix: null, n: 12, l: 2, seed: seedNow(), key: true, head: true, err: '' };
+  let W = { g: 'K', ids: [], mix: null, n: 12, l: 2, seed: seedNow(), key: true, head: true, home: true, err: '' };
   const WS_N = [8, 10, 12, 16, 20, 24, 30];
   const ramp = (i, n) => i < n / 3 ? 1 : i < 2 * n / 3 ? 2 : 3;
   const itemKey = m => m.topic + '.' + m.gen;
@@ -495,7 +673,7 @@
   function sheetQ(q, i) {
     const hasTok = q.t.includes('{_}');
     const t = q.t.replace('{_}', '<span class="blank w"></span>');
-    const ans = q.c ? `<div class="opts">${q.c.map(c => `<span class="opt"><i>○</i> ${esc(c)}</span>`).join('')}</div>` : (hasTok ? '' : `<div class="ansline">Answer: <span class="blank w"></span> ${q.u || ''}</div>`);
+    const ans = q.c ? `<div class="opts${q.cv ? ' pics' : ''}">${q.c.map(c => `<span class="opt"><i>○</i> ${chBody(q, c)}</span>`).join('')}</div>` : (hasTok ? '' : `<div class="ansline">Answer: <span class="blank w"></span> ${q.u || ''}</div>`);
     return `<div class="sq"><span class="num">${i + 1}</span><div class="sqb"><div class="sqt">${t}</div>${q.v}${ans}</div></div>`;
   }
   function sheetsHtml() {
@@ -511,13 +689,16 @@
     const meta = W.head ? `<div class="meta"><div>Name: <span class="ln" style="width:200px"></span></div><div>Date: <span class="ln" style="width:110px"></span></div><div>Score: ____ / ${qs.length}</div></div>` : '';
     const sheet = `<section class="sheet${['K', '1', '2'].includes(g.id) ? '' : ' up'}${a4}"><header><h2>${esc(title)}</h2><div>${gLabel} · ${lvName}</div>${sub}${meta}</header><div class="sgrid">${qs.map(sheetQ).join('')}</div><div class="footer-note">MathPath practice sheet · code ${esc(code)}</div></section>`;
     const key = W.key ? `<section class="sheet key${a4}"><header><h2>Answer Key</h2><div>${esc(title)} · ${gNames.map(x => x.name).join(' · ')} · ${lvName} · code ${esc(code)}</div></header><div class="keygrid">${qs.map((q, i) => `<div><b>${i + 1}.</b> ${esc(q.a)}${q.u ? ' ' + q.u : ''}</div>`).join('')}</div></section>` : '';
-    return sheet + key;
+    /* MPA-41: activity cards for the sheet's topics, each on its own page after the worksheet and key */
+    const homeTs = (W.mix ? mixTs : W.ids.map(topic)).filter(t => t && ACTS[t.id]);
+    return sheet + key + (W.home ? homeTs.map(homeCard).join('') : '');
   }
   function viewWS(qp) {
     const tid = qp.get('t'), wl = +qp.get('l');
     W.err = '';
     if (qp.get('c')) { applyCode(qp.get('c')); return drawWS(); }
     if ([1, 2, 3, 4].includes(wl)) W.l = wl;
+    if (qp.get('home') === '1') W.home = true;
     if (tid && topic(tid)) { W.g = topic(tid).g; W.ids = [tid]; W.mix = null; W.seed = seedNow(); }
     else if (qp.get('g') && gradeOf(qp.get('g'))) { W.g = qp.get('g'); W.ids = []; W.mix = null; }
     drawWS();
@@ -541,6 +722,7 @@
       <label>Paper<select data-ws="paper">${Object.keys(PAPER).map(k => `<option value="${k}" ${k === paper() ? 'selected' : ''}>${PAPER[k].name}</option>`).join('')}</select></label>
       <label><input type="checkbox" data-ws="head" ${W.head ? 'checked' : ''}> Name / date / score line</label>
       <label><input type="checkbox" data-ws="key" ${W.key ? 'checked' : ''}> Answer key on a separate page</label>
+      <label title="Available for: ${Object.keys(ACTS).filter(topic).map(id => esc(topic(id).name)).join(', ')}"><input type="checkbox" data-ws="home" ${W.home ? 'checked' : ''}> 🏠 “Try it at home” card when a topic has one</label>
       <button class="btn alt" data-act="wsnew">🔀 New questions</button>
       <button class="btn warn" data-act="print">🖨️ Print worksheet</button>
       <p class="muted" style="font-size:.85rem;margin:0">Tip: choose “Save as PDF” in the print dialog to keep a copy. Print answer key pages only for grown-ups.</p>
@@ -564,11 +746,14 @@
         <label class="row"><input type="checkbox" id="readToggle" ${store.read ? 'checked' : ''} style="width:22px;height:22px"> Read questions aloud automatically</label>
         <label class="row"><input type="checkbox" id="notesToggle" ${store.notes ? 'checked' : ''} style="width:22px;height:22px"> Show teacher/parent notes on lesson pages</label>
         <p class="muted" style="margin:-4px 0 0;font-size:.9rem">Background, common misconceptions and discussion questions, folded away at the bottom of the lesson. Available so far for: ${Object.keys(NOTES).filter(topic).map(id => { const t = topic(id); return `<a href="#/t/${id}">${gradeOf(t.g).short === 'K' ? 'K' : 'Gr ' + gradeOf(t.g).short} · ${esc(t.name)}</a>`; }).join(', ')}.</p>
+        <p class="muted" style="margin:0;font-size:.9rem">🏠 “Try it at home” activities (everyday objects, about 15 minutes) are on the lesson page and print with worksheets for: ${Object.keys(ACTS).filter(topic).map(id => { const t = topic(id); return `<a href="#/t/${id}">${gradeOf(t.g).short === 'K' ? 'K' : 'Gr ' + gradeOf(t.g).short} · ${esc(t.name)}</a>`; }).join(', ')}.</p>
         ${installEv ? '<button class="btn" data-act="install">⬇️ Install MathPath on this device</button>' : '<p class="muted" style="margin:0">To install: in Chrome/Edge use the install icon in the address bar; on iPhone/iPad tap Share → Add to Home Screen. After the first visit the app works offline.</p>'}
         ${me() ? `<p class="muted" style="margin:0">🔁 Review list: ${revAll().length} question type${revAll().length === 1 ? '' : 's'} to revisit (${revDue().length} due today). Missed questions come back after 1 and 3 days and leave the list after two correct reviews in a row.</p>` : ''}
         ${me() ? `<p class="muted" style="margin:0">🏡 Garden: ${gardenOf(me()).pts} growth points, ${gardenItems(gardenOf(me()).pts).length} plants and animals. Points come from effort (finishing rounds, fixing mistakes, coming back on a new day), never from speed or perfect scores, and are never taken away.</p>` : ''}
         <div class="row"><a class="btn warn" href="#/w">🖨️ Make a worksheet</a>${me() && listMisses().length ? `<a class="btn warn" href="${missLink(listMisses(), 4)}">🎯 Worksheet from mistakes</a>` : ''}<button class="btn alt" data-act="who">Switch learner</button></div>
         ${me() && !listMisses().length ? '<p class="muted" style="margin:0;font-size:.9rem">🎯 A worksheet from mistakes appears here once there are missed questions on the review list.</p>' : ''}</div>
+      ${me() ? `<div class="card stack"><h3 style="margin:0">🧭 Placement check</h3>${me().place && me().place.grade ? `<p style="margin:0">Last result (${new Date(me().place.date).toLocaleDateString()}): start in <b>${gradeOf(me().place.grade).name}</b> with ${me().place.topics.map(topic).filter(Boolean).map(t => `<a href="#/t/${t.id}">${esc(t.name)}</a>`).join(', ')}. ${me().place.right} of ${me().place.n} answers were right.</p>` : `<p class="muted" style="margin:0">${me().place && me().place.skipped ? 'Skipped: the learner chose where to start.' : 'Not taken yet.'} The check takes about 6 to 15 questions and never changes stars.</p>`}<div class="row"><a class="btn alt sm" href="#/place">🧭 ${me().place && me().place.grade ? 'Take it again' : 'Take the check'}</a></div></div>` : ''}
+      <div class="card stack"><h3 style="margin:0">🚩 Reported questions (${(store.reports || []).length})</h3>${repRows()}</div>
       ${me() ? `<div class="card stack"><h3 style="margin:0">🤔 Common mix-ups</h3><p class="muted" style="margin:0">Wrong answers that match a typical mistake. Useful for choosing what to practice together.</p>${misRows()}</div>` : ''}
       <div class="card">${rows}<button class="btn alt sm" data-act="reset" style="margin-top:14px">Reset progress for this learner</button></div>
       <p class="muted" style="font-size:.85rem">Progress is stored only on this device. Grade 1, 2, 3 and 5 topic titles and order follow enVisionMath Common Core (Pearson, 2012–2015). Kindergarten and Grade 4 use the 14- and 16-topic Common Core lists from secondary sources and may differ slightly from your edition. Questions are original practice items, not copied from the books. MathPath is an independent project and is not affiliated with or endorsed by Pearson or Savvas Learning Company.</p></div>`;
@@ -587,6 +772,7 @@
     if (p[0] === 't') return viewTopic(p[1]);
     if (p[0] === 'q') return startQuiz(p[1], +qp.get('l'));
     if (p[0] === 'r') return startReview();
+    if (p[0] === 'place') return qp.get('go') ? startPlace() : viewPlace();
     if (p[0] === 'm') return startMock(p[1], qp.get('k'));
     if (p[0] === 'w') return viewWS(qp);
     if (p[0] === 'grownups') return viewGrown();
@@ -599,6 +785,8 @@
   document.addEventListener('click', e => {
     const redo = e.target.closest('[data-redo]');
     if (redo && location.hash === redo.getAttribute('href')) { e.preventDefault(); startQuiz(Z.t.id, Z.l); return; }
+    const rp = e.target.closest('a[href="#/place?go=1"]');
+    if (rp && location.hash === '#/place?go=1') { e.preventDefault(); startPlace(); return; }
     const rr = e.target.closest('[data-rerev]');
     if (rr && location.hash === rr.getAttribute('href')) { e.preventDefault(); startReview(); return; }
     const rm = e.target.closest('[data-remock]');
@@ -626,6 +814,18 @@
     }
     if (a === 'lvl') { me().lv = +el.dataset.l; save(); return viewTopic(el.dataset.id); }
     if (a === 'hint') return showHint();
+    if (a === 'report') return repForm();
+    if (a === 'repwhy') { document.querySelectorAll('[data-act="repwhy"]').forEach(b => { b.classList.toggle('on', b === el); b.setAttribute('aria-pressed', b === el); }); const s = document.querySelector('[data-act="repsend"]'); if (s) s.disabled = false; return; }
+    if (a === 'repsend') return repSend();
+    if (a === 'repcopy') {
+      const txt = 'MathPath reported questions\n\n' + (store.reports || []).map(repText).join('\n\n'), done = () => { el.textContent = '✅ Copied'; };
+      const ta = document.getElementById('repOut');
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, () => { if (ta) { ta.hidden = false; ta.value = txt; ta.select(); } });
+      else if (ta) { ta.hidden = false; ta.value = txt; ta.select(); }
+      return;
+    }
+    if (a === 'repclear') { if (confirm('Clear the list of reported questions on this device?')) { store.reports = []; save(); viewGrown(); } return; }
+    if (a === 'placeskip') { me().place = Object.assign({}, me().place && me().place.grade ? me().place : {}, { skipped: Date.now() }); save(); return /^#?\/?$/.test(location.hash) ? viewHome() : go('/'); }
     if (a === 'mgo') { M.i = +el.dataset.i; M.confirm = false; return drawMock(); }
     if (a === 'mch') { M.ans[M.i] = M.ans[M.i] === el.dataset.v ? '' : el.dataset.v; return drawMock(); }
     if (a === 'mprev') { M.i = Math.max(0, M.i - 1); M.confirm = false; return drawMock(); }
@@ -663,11 +863,12 @@
     if (k === 'l') W.l = +el.value;
     if (k === 'head') W.head = el.checked;
     if (k === 'key') W.key = el.checked;
+    if (k === 'home') W.home = el.checked;
     refreshSheets();
   });
   document.addEventListener('keydown', e => {
     if (e.target.id === 'codeIn' && e.key === 'Enter') { e.preventDefault(); const b = document.querySelector('[data-act="wscode"]'); if (b) b.click(); return; }
-    if (!Z || !/^#\/(q\/|r\b)/.test(location.hash) || Z.locked && e.key !== 'Enter') return;
+    if (!Z || !/^#\/(q\/|r\b|place\b)/.test(location.hash) || Z.locked && e.key !== 'Enter') return;
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
     const q = Z.qs[Z.i];
     if (Z.locked && e.key === 'Enter') { const nb = document.getElementById('nextBtn'); if (nb) { e.preventDefault(); nextQ(); } return; }
