@@ -91,6 +91,21 @@ They reuse the K–2 engine (`W` tag, read-aloud `q.say`, misconception tags); H
 The audit fails if an OPS35 topic has a round under 20% word problems, a grade 3–5 never shows two-step problems at Hard, G4/G5
 have no remainder stories, or a strategy topic has a round without a strategy question.
 
+Activity-style questions (MPA-40): `qtypes.js` adds three question types modelled on the reasoning in the Common Core hands-on
+activities, tagged `q.ty`: **match the model** (`model`: equation → picture, or at Hard picture → number sentence / expression),
+**spot the mistake** (`mistake`: a child's worked solution with one wrong step; Medium sometimes has no mistake; Hard asks for the
+right answer) and **show it two ways** (`twoWays`: another decomposition of a number; Hard asks which one does not work).
+Picture choices extend the question format with `q.cv` (label → picture HTML; `q.c` holds the labels A–D, the answer key prints the
+label) and work in practice, review and printed worksheets. Pilot topics (`MP.ACT_TOPICS`): K Topic 8, G1 Topic 1, G2 Topics 8–9,
+G3 Topics 4 and 9, G5 Topic 9. Their generators are appended to the topic (so saved question-type numbers do not move) and listed
+in `topic.a`; practice rounds keep slot 6 of each 10 for one. The audit fails (`no-activity`) if a pilot topic has a round without one.
+Wrong picks are tagged with misconceptions (unequal parts, a + b for a × b, forgetting the regrouped ten, …).
+
+Try it at home (MPA-41): `activities.js` holds one short hands-on activity per topic (materials, steps, one talk-about question,
+easier/harder), written in our own words. It folds open at the bottom of the lesson page and prints as its own page after the
+worksheet (worksheet maker option “Try it at home card”, on by default; `#/w?t=<topic>&home=1`). Pilot: one topic per grade from
+the standards the coverage map marks as thin: K Topic 8, G1 Topic 12, G2 Topic 15, G3 Topic 14, G4 Topic 12, G5 Topic 12.
+
 ## Notes
 
 - `research/` holds copyrighted reference books and is git-ignored; only `research/standards-map/` is tracked.

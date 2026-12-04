@@ -28,6 +28,8 @@
      ERROR  few-word (G3-5)  Grades 3-5 operations topic (MP.OPS35) with a round under 20% word problems (MPA-49)
      ERROR  two-step         a grade 3-5 whose Hard rounds never show a two-step word problem (MPA-49)
      ERROR  remainder        Grade 4 or 5 without remainder-interpretation word problems (MPA-49)
+     ERROR  no-activity      MPA-40 pilot topic (MP.ACT_TOPICS) with a round that has no activity-style question (q.ty:
+                             match the model, spot the mistake, show it two ways)
      ERROR  story-types      a Common Core add/subtract problem type (CCSS Table 1) never appears in Grades 1-2, or Hard
                              rounds in Grades 1-2 never show start-unknown or compare bigger/smaller-unknown problems (MPA-48)
 
@@ -48,6 +50,7 @@ const ROOT = path.resolve(__dirname, '..');
 globalThis.window = globalThis;
 require(path.join(ROOT, 'curriculum.js'));
 require(path.join(ROOT, 'curriculum35.js'));
+require(path.join(ROOT, 'qtypes.js'));
 const MP = globalThis.MP;
 
 const NAMES = ['Mia', 'Leo', 'Ava', 'Sam', 'Zoe', 'Ben', 'Ivy', 'Max', 'Nora', 'Eli'];
@@ -95,12 +98,13 @@ const rows = [], issues = [];
 for (const t of topics) {
   const r = { grade: t.g, id: t.id, name: t.name, std: t.std, levels: {} };
   for (const lv of [1, 2, 3]) {
-    const sizes = [], distinct = new Set(), allAns = new Set(); let minStrat = PER, minWord = PER, word = 0, n = 0, repAns = 0, dupRounds = 0, facts = 0, bridged = 0, ansCap = 0;
+    const sizes = [], distinct = new Set(), allAns = new Set(); let minAct = PER, minStrat = PER, minWord = PER, word = 0, n = 0, repAns = 0, dupRounds = 0, facts = 0, bridged = 0, ansCap = 0;
     for (let s = 0; s < ROUNDS; s++) {
-      const qs = MP.makeSet([t.id], PER, 1000 + s * 7 + lv, lv), keys = new Set(), ans = new Set(), ansN = {}; let dup = false, rw = 0, rs = 0;
+      const qs = MP.makeSet([t.id], PER, 1000 + s * 7 + lv, lv), keys = new Set(), ans = new Set(), ansN = {}; let dup = false, rw = 0, rs = 0, ra = 0;
       for (const q of qs) {
         n++; if (isWord(q)) { word++; rw++; }
         if (q.st) rs++;
+        if (q.ty) ra++;
         if (q.sty === '2step') twoStep[t.g + lv] = true;
         if (q.sty === 'rem') remainder.add(t.g);
         if (q.sty && (t.g === '1' || t.g === '2')) { storyTypes.all.add(q.sty); if (lv === 3) storyTypes.hard.add(q.sty); }
@@ -112,12 +116,12 @@ for (const t of topics) {
         if (ans.has(q.a)) repAns++; ans.add(q.a);
       }
       if (dup) dupRounds++;
-      minWord = Math.min(minWord, rw); minStrat = Math.min(minStrat, rs);
+      minWord = Math.min(minWord, rw); minStrat = Math.min(minStrat, rs); minAct = Math.min(minAct, ra);
       if (Math.max(...Object.values(ansN)) > 2) ansCap++;
     }
     sizes.sort((a, b) => a - b);
     r.levels[lv] = { med: median(sizes), p90: sizes[Math.floor(sizes.length * 0.9)] || 0, distinct: distinct.size, of: n,
-      repAns: +(repAns / ROUNDS).toFixed(1), dupFact: dupRounds, ansCap, word: Math.round(100 * word / n), minWord: Math.round(100 * minWord / PER), minStrat,
+      repAns: +(repAns / ROUNDS).toFixed(1), dupFact: dupRounds, ansCap, word: Math.round(100 * word / n), minWord: Math.round(100 * minWord / PER), minStrat, minAct,
       distinctAns: allAns.size, facts, bridge: facts ? Math.round(100 * bridged / facts) : null };
   }
   const L = r.levels, numeric = L[2].med >= 5;
@@ -136,6 +140,7 @@ for (const t of topics) {
     for (const lv of [1, 2, 3]) if (L[lv].minWord < 25) issues.push(['ERROR', 'few-word', t, `${LV[lv]}: a round has only ${L[lv].minWord}% word problems (need 25%)`]);
   if (OPS35.includes(t.id)) for (const lv of [1, 2, 3]) if (L[lv].minWord < 20) issues.push(['ERROR', 'few-word', t, `${LV[lv]}: a round has only ${L[lv].minWord}% word problems (need 20%)`]);
   if (t.s) for (const lv of [1, 2, 3]) if (!L[lv].minStrat) issues.push(['ERROR', 'no-strategy', t, `${LV[lv]}: a round has no strategy question`]);
+  if ((MP.ACT_TOPICS || []).includes(t.id)) for (const lv of [1, 2, 3]) if (!L[lv].minAct) issues.push(['ERROR', 'no-activity', t, `${LV[lv]}: a round has no activity-style question`]);
   if (STRAT_REQ.includes(t.id) && !t.s) issues.push(['ERROR', 'no-strategy', t, 'topic has no strategy question types']);
   rows.push(r);
 }

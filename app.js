@@ -3,6 +3,7 @@
   'use strict';
   const { T, GRADES, MIS, mkey, makeSet, makeOne, MINUS } = window.MP;
   const NOTES = window.MP.NOTES || {};
+  const ACTS = window.MP.ACTS || {};
   const app = document.getElementById('app');
   const KEY = 'mathpath:v1';
   const AVS = ['🦊', '🐼', '🐯', '🐸', '🦄', '🐙', '🚀', '🦖'];
@@ -23,6 +24,9 @@
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { } };
   const me = () => store.profiles[store.current];
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  /* MPA-40: a choice is a label with a picture when the question has picture choices (q.cv), otherwise plain text */
+  const chBody = (q, c) => q.cv && q.cv[c] ? `<span class="cl">${esc(c)}</span>${q.cv[c]}` : esc(c);
+  const chCls = q => q.cv ? ' pics' : q.c.some(c => String(c).length > 6) ? ' long' : '';
   const topicsOf = g => T.filter(t => t.g === g);
   const gradeOf = id => GRADES.find(g => g.id === id);
   const topic = id => T.find(t => t.id === id);
@@ -216,6 +220,18 @@
       <h4>Common misconceptions</h4><ul>${n.mis.map(x => `<li>${x.m}<br><span class="fix">Try: ${x.fix}</span></li>`).join('')}</ul>
       <h4>Talk about it</h4><ol>${n.ask.map(q => `<li>${q}</li>`).join('')}</ol></details>`;
   }
+  /* MPA-41: "Try it at home" hands-on activity for a grown-up and child, folded on the lesson page and printable as a card */
+  function homeBody(a) {
+    return `<p class="hmeta">⏱️ ${esc(a.time)}</p><h4>You need</h4><ul>${a.mat.map(m => `<li>${esc(m)}</li>`).join('')}</ul>
+      <h4>What to do</h4><ol>${a.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+      <h4>Talk about it</h4><p class="htalk">💬 ${esc(a.talk)}</p>${a.more ? `<p class="hmore">${esc(a.more)}</p>` : ''}`;
+  }
+  function homeHtml(t, l) {
+    const a = ACTS[t.id]; if (!a) return '';
+    return `<details class="card homeact"><summary>🏠 Try it at home: ${esc(a.name)}</summary>${homeBody(a)}
+      <div class="row"><a class="btn alt sm" href="#/w?t=${t.id}&l=${l}&home=1">🖨️ Print the activity card</a></div></details>`;
+  }
+  const homeCard = t => { const a = ACTS[t.id]; return a ? `<section class="sheet homecard"><header><h2>🏠 Try it at home: ${esc(a.name)}</h2><div>${esc(t.name)} · ${esc(gradeOf(t.g).name)} · ${t.std}</div></header>${homeBody(a)}<div class="footer-note">MathPath activity card · for a grown-up and a child together</div></section>` : ''; };
   /* MPA-46: one Learn card per named strategy the topic practises (name, how it works, a worked example) */
   function stratHtml(t) {
     const S = window.MP.STRATS || {}, ids = (t.st || []).filter(id => S[id]);
@@ -232,7 +248,7 @@
         <div class="lvpick" role="group" aria-label="Difficulty level">${[1, 2, 3].map(n => `<button data-act="lvl" data-l="${n}" data-id="${t.id}" class="l${n}${n === l ? ' on' : ''}" aria-pressed="${n === l}"><span>${LV[n].ic} ${LV[n].name}</span>${starsHtml(lvStars(t.id, n))}</button>`).join('')}</div>
         <p class="muted lvnote">${LVNOTE[l]}</p></div>
       <div class="row"><a class="btn go" href="#/q/${t.id}?l=${l}">▶ Practice · ${LV[l].name}</a><a class="btn alt" href="#/w?t=${t.id}&l=${l}">🖨️ Print worksheet</a></div>
-      <div class="row muted">Best: ${starsHtml(prog(t.id).best)} &nbsp; Rounds played: ${prog(t.id).att}</div>${notesHtml(t)}</div>`;
+      <div class="row muted">Best: ${starsHtml(prog(t.id).best)} &nbsp; Rounds played: ${prog(t.id).att}</div>${homeHtml(t, l)}${notesHtml(t)}</div>`;
   }
 
   /* ---------- practice ---------- */
@@ -297,7 +313,7 @@
     const g = gradeOf(Z.t.g), hasTok = q.t.includes('{_}');
     const blank = q.c ? '<span class="blank">?</span>' : '<span class="blank" id="blank">&nbsp;&nbsp;</span>';
     const ans = q.c
-      ? `<div class="choices${q.c.some(c => String(c).length > 6) ? ' long' : ''}">${q.c.map(c => `<button class="choice" data-act="ch" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>`
+      ? `<div class="choices${chCls(q)}">${q.c.map(c => `<button class="choice" data-act="ch" data-v="${esc(c)}"${q.cv ? ` aria-label="Picture ${esc(c)}"` : ''}>${chBody(q, c)}</button>`).join('')}</div>`
       : `${hasTok ? '' : `<div class="ansbox" id="blank"></div>${q.u ? ' ' + q.u : ''}`}
          <div class="pad${q.k === 'dec' ? ' dec' : ''}">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-act="k" data-v="${n}">${n}</button>`).join('')}${q.k === 'dec' ? '<button data-act="k" data-v="." aria-label="Decimal point">.</button>' : '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>'}<button data-act="k" data-v="0">0</button>${q.k === 'dec' ? '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>' : ''}<button class="enter${q.k === 'dec' ? ' wide' : ''}" data-act="k" data-v="enter" aria-label="Check">✔</button></div>`;
     app.innerHTML = `<a class="crumb" href="${Z.review ? '#/' : '#/t/' + Z.t.id}">✕ Quit</a>
@@ -409,7 +425,7 @@
   }
   function drawMock() {
     const q = M.qs[M.i], g = M.g, n = M.qs.length, left = M.limit - (Date.now() - M.t0) / 1000, cur = M.ans[M.i];
-    const ans = q.c ? `<div class="choices${q.c.some(c => String(c).length > 6) ? ' long' : ''}">${q.c.map(c => `<button class="choice${cur === c ? ' sel' : ''}" data-act="mch" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>`
+    const ans = q.c ? `<div class="choices${chCls(q)}">${q.c.map(c => `<button class="choice${cur === c ? ' sel' : ''}" data-act="mch" data-v="${esc(c)}">${chBody(q, c)}</button>`).join('')}</div>`
       : `<label class="muted" for="mAns">Type your answer (a whole number)</label><input class="txt mans" id="mAns" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="${esc(cur)}" placeholder="Answer">`;
     const unanswered = M.ans.filter(a => a === '').length;
     app.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:8px"><a class="crumb" href="#/g/${g.id}" style="margin:0">✕ Leave mock</a><b id="mtimer" class="mtimer${left < 0 ? ' late' : ''}">${left >= 0 ? '⏱ ' + mmss(left) : '⏰ over by ' + mmss(left)}</b></div>
@@ -441,7 +457,7 @@
   }
 
   /* ---------- worksheets ---------- */
-  let W = { g: 'K', ids: [], mix: null, n: 12, l: 2, seed: seedNow(), key: true, head: true, err: '' };
+  let W = { g: 'K', ids: [], mix: null, n: 12, l: 2, seed: seedNow(), key: true, head: true, home: true, err: '' };
   const WS_N = [8, 10, 12, 16, 20, 24, 30];
   const ramp = (i, n) => i < n / 3 ? 1 : i < 2 * n / 3 ? 2 : 3;
   const itemKey = m => m.topic + '.' + m.gen;
@@ -501,7 +517,7 @@
   function sheetQ(q, i) {
     const hasTok = q.t.includes('{_}');
     const t = q.t.replace('{_}', '<span class="blank w"></span>');
-    const ans = q.c ? `<div class="opts">${q.c.map(c => `<span class="opt"><i>○</i> ${esc(c)}</span>`).join('')}</div>` : (hasTok ? '' : `<div class="ansline">Answer: <span class="blank w"></span> ${q.u || ''}</div>`);
+    const ans = q.c ? `<div class="opts${q.cv ? ' pics' : ''}">${q.c.map(c => `<span class="opt"><i>○</i> ${chBody(q, c)}</span>`).join('')}</div>` : (hasTok ? '' : `<div class="ansline">Answer: <span class="blank w"></span> ${q.u || ''}</div>`);
     return `<div class="sq"><span class="num">${i + 1}</span><div class="sqb"><div class="sqt">${t}</div>${q.v}${ans}</div></div>`;
   }
   function sheetsHtml() {
@@ -517,13 +533,16 @@
     const meta = W.head ? `<div class="meta"><div>Name: <span class="ln" style="width:200px"></span></div><div>Date: <span class="ln" style="width:110px"></span></div><div>Score: ____ / ${qs.length}</div></div>` : '';
     const sheet = `<section class="sheet${['K', '1', '2'].includes(g.id) ? '' : ' up'}${a4}"><header><h2>${esc(title)}</h2><div>${gLabel} · ${lvName}</div>${sub}${meta}</header><div class="sgrid">${qs.map(sheetQ).join('')}</div><div class="footer-note">MathPath practice sheet · code ${esc(code)}</div></section>`;
     const key = W.key ? `<section class="sheet key${a4}"><header><h2>Answer Key</h2><div>${esc(title)} · ${gNames.map(x => x.name).join(' · ')} · ${lvName} · code ${esc(code)}</div></header><div class="keygrid">${qs.map((q, i) => `<div><b>${i + 1}.</b> ${esc(q.a)}${q.u ? ' ' + q.u : ''}</div>`).join('')}</div></section>` : '';
-    return sheet + key;
+    /* MPA-41: activity cards for the sheet's topics, each on its own page after the worksheet and key */
+    const homeTs = (W.mix ? mixTs : W.ids.map(topic)).filter(t => t && ACTS[t.id]);
+    return sheet + key + (W.home ? homeTs.map(homeCard).join('') : '');
   }
   function viewWS(qp) {
     const tid = qp.get('t'), wl = +qp.get('l');
     W.err = '';
     if (qp.get('c')) { applyCode(qp.get('c')); return drawWS(); }
     if ([1, 2, 3, 4].includes(wl)) W.l = wl;
+    if (qp.get('home') === '1') W.home = true;
     if (tid && topic(tid)) { W.g = topic(tid).g; W.ids = [tid]; W.mix = null; W.seed = seedNow(); }
     else if (qp.get('g') && gradeOf(qp.get('g'))) { W.g = qp.get('g'); W.ids = []; W.mix = null; }
     drawWS();
@@ -547,6 +566,7 @@
       <label>Paper<select data-ws="paper">${Object.keys(PAPER).map(k => `<option value="${k}" ${k === paper() ? 'selected' : ''}>${PAPER[k].name}</option>`).join('')}</select></label>
       <label><input type="checkbox" data-ws="head" ${W.head ? 'checked' : ''}> Name / date / score line</label>
       <label><input type="checkbox" data-ws="key" ${W.key ? 'checked' : ''}> Answer key on a separate page</label>
+      <label title="Available for: ${Object.keys(ACTS).filter(topic).map(id => esc(topic(id).name)).join(', ')}"><input type="checkbox" data-ws="home" ${W.home ? 'checked' : ''}> 🏠 “Try it at home” card when a topic has one</label>
       <button class="btn alt" data-act="wsnew">🔀 New questions</button>
       <button class="btn warn" data-act="print">🖨️ Print worksheet</button>
       <p class="muted" style="font-size:.85rem;margin:0">Tip: choose “Save as PDF” in the print dialog to keep a copy. Print answer key pages only for grown-ups.</p>
@@ -570,6 +590,7 @@
         <label class="row"><input type="checkbox" id="readToggle" ${store.read ? 'checked' : ''} style="width:22px;height:22px"> Read questions aloud automatically</label>
         <label class="row"><input type="checkbox" id="notesToggle" ${store.notes ? 'checked' : ''} style="width:22px;height:22px"> Show teacher/parent notes on lesson pages</label>
         <p class="muted" style="margin:-4px 0 0;font-size:.9rem">Background, common misconceptions and discussion questions, folded away at the bottom of the lesson. Available so far for: ${Object.keys(NOTES).filter(topic).map(id => { const t = topic(id); return `<a href="#/t/${id}">${gradeOf(t.g).short === 'K' ? 'K' : 'Gr ' + gradeOf(t.g).short} · ${esc(t.name)}</a>`; }).join(', ')}.</p>
+        <p class="muted" style="margin:0;font-size:.9rem">🏠 “Try it at home” activities (everyday objects, about 15 minutes) are on the lesson page and print with worksheets for: ${Object.keys(ACTS).filter(topic).map(id => { const t = topic(id); return `<a href="#/t/${id}">${gradeOf(t.g).short === 'K' ? 'K' : 'Gr ' + gradeOf(t.g).short} · ${esc(t.name)}</a>`; }).join(', ')}.</p>
         ${installEv ? '<button class="btn" data-act="install">⬇️ Install MathPath on this device</button>' : '<p class="muted" style="margin:0">To install: in Chrome/Edge use the install icon in the address bar; on iPhone/iPad tap Share → Add to Home Screen. After the first visit the app works offline.</p>'}
         ${me() ? `<p class="muted" style="margin:0">🔁 Review list: ${revAll().length} question type${revAll().length === 1 ? '' : 's'} to revisit (${revDue().length} due today). Missed questions come back after 1 and 3 days and leave the list after two correct reviews in a row.</p>` : ''}
         ${me() ? `<p class="muted" style="margin:0">🏡 Garden: ${gardenOf(me()).pts} growth points, ${gardenItems(gardenOf(me()).pts).length} plants and animals. Points come from effort (finishing rounds, fixing mistakes, coming back on a new day), never from speed or perfect scores, and are never taken away.</p>` : ''}
@@ -669,6 +690,7 @@
     if (k === 'l') W.l = +el.value;
     if (k === 'head') W.head = el.checked;
     if (k === 'key') W.key = el.checked;
+    if (k === 'home') W.home = el.checked;
     refreshSheets();
   });
   document.addEventListener('keydown', e => {

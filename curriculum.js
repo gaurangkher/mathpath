@@ -1413,10 +1413,12 @@
     const t = plainText(q.t).replace(/(\d[\d,]*) ([+×]) (\d[\d,]*)/g, (m, a, op, b) => {
       const x = +a.replace(/,/g, ''), y = +b.replace(/,/g, ''); return x <= y ? m : `${b} ${op} ${a}`; });
     const ids = new Map(), ren = e => { if (!ids.has(e)) ids.set(e, String.fromCharCode(97 + ids.size)); return ids.get(e); };
-    const pic = String(q.v || '').replace(EMO, ren), ans = String(q.a).replace(EMO, e => ids.get(e) || e);
+    /* picture-choice questions (MPA-40, q.cv): the answer is a shuffled label, so the same question with the pictures in
+       another order must still count as the same fact */
+    const pic = String(q.v || '').replace(EMO, ren), ans = q.cv ? '#pic' : String(q.a).replace(EMO, e => ids.get(e) || e);
     const keys = ['s' + hash(t + '=>' + ans + '|' + pic)];
     const ns = (plainText(q.t).match(/\d[\d,]*\.?\d*/g) || []).map(x => x.replace(/,/g, ''));
-    if (ns.length >= 2) keys.push('n' + hash(ns.sort().join(',') + '=>' + mkey(q.a)));
+    if (ns.length >= 2) keys.push('n' + hash(ns.sort().join(',') + '=>' + (q.cv ? ans : mkey(q.a))));
     return keys;
   }
   const ansCap = n => Math.max(2, Math.ceil(n / 5));
@@ -1447,8 +1449,9 @@
         const t = ts[out.length % ts.length], gens = t.gens, k = Math.floor(out.length / ts.length), gi = k % gens.length;
         /* MPA-48: slots 2, 5, 8 … of each topic are word problems when the topic has story generators (≥ 25% of a round) */
         /* MPA-46: slots 3, 8 … are strategy questions when the topic has strategy generators (topic.s) */
-        const plain = gens.filter(f => !(t.w && f.word) && !(t.s && f.strat)), pg = plain.length ? plain : gens;
-        const fn = t.w && k % 3 === 1 && tries < 160 ? pick(t.w) : t.s && k % 5 === 3 && tries < 160 ? pick(t.s) : rnd() < .6 ? pg[k % pg.length] : pick(pg), q = autoHint(easier(fn()));
+        /* MPA-40: slot 6 of every 10 is an activity-style question (match the model, spot the mistake, two ways) when the topic has them (topic.a) */
+        const plain = gens.filter(f => !(t.w && f.word) && !(t.s && f.strat) && !(t.a && f.act)), pg = plain.length ? plain : gens;
+        const fn = t.w && k % 3 === 1 && tries < 160 ? pick(t.w) : t.s && k % 5 === 3 && tries < 160 ? pick(t.s) : t.a && k % 10 === 6 && tries < 160 ? pick(t.a) : rnd() < .6 ? pg[k % pg.length] : pick(pg), q = autoHint(easier(fn()));
         const ks = factKeys(q), a = mkey(q.a);
         const fresh = !ks.some(k => seen.has(k)), okAns = (ansN[a] || 0) < cap, notRecent = !avoid || !ks.some(k => avoid.has(k));
         const ok = tries < 60 ? fresh && okAns && notRecent : tries < 120 ? fresh && okAns : tries < 200 ? fresh : true;
