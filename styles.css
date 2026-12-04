@@ -322,3 +322,12 @@ input.txt.sm{padding:8px 10px;border-width:2px;border-radius:10px;flex:1;min-wid
 .homecard h4{font-size:17px}
 .homecard .hmeta,.homecard .hmore{color:#333}
 @media print{.homeact{display:none!important}}
+
+/* ---------- report a question (MPA-22) and placement check (MPA-11) ---------- */
+.speak.rep{background:#fff0f0}
+.repform{margin-top:14px;display:flex;flex-direction:column;gap:10px;text-align:left;box-shadow:none;border:2px solid var(--line)}
+.repwhy{display:flex;flex-wrap:wrap;gap:8px}
+.repwhy .btn.on{outline:3px solid #d6336c;background:#ffe3ea}
+.placecard{border-left:8px solid #4f5bd5;text-align:left}
+.placecard .topics{margin:0}
+@media print{.speak.rep,#repbox{display:none!important}}

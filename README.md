@@ -106,6 +106,27 @@ easier/harder), written in our own words. It folds open at the bottom of the les
 worksheet (worksheet maker option “Try it at home card”, on by default; `#/w?t=<topic>&home=1`). Pilot: one topic per grade from
 the standards the coverage map marks as thin: K Topic 8, G1 Topic 12, G2 Topic 15, G3 Topic 14, G4 Topic 12, G5 Topic 12.
 
+Level variety (MPA-22): `variety.js` replaces the generators of ten small-pool topics (K Topics 12–13, G1 Topics 13, 15, 16,
+G2 Topics 12–14, G3 Topic 11, G5 Topic 15: shapes, clocks, money and fractions of shapes) with level-aware ones. Easy is the
+textbook picture (upright shapes, o'clock times, sorted coins, 2–3 choices); Hard uses turned or stretched shapes (with right-angle
+and equal-side marks so they stay unambiguous), "Which one is NOT…", near distractors, coins in a mixed-up order, fourths cut on
+the diagonals and two-step versions (time half an hour later, how much more to make $1, how many triangles make the hexagon).
+Hard-variant questions carry `q.x`. The audit's `level-split` check (topics in `MP.LEVEL_TOPICS`) fails if more than 20% of Hard
+questions also appear at Easy, under 50% of Hard questions use a harder variant, or any Easy question does; these topics are
+checked this way instead of by number size. Before the change Easy and Hard shared 41–100% of their questions in these topics;
+now 0–2%.
+
+Report a question (MPA-22): the 🚩 button on practice, review and placement questions saves a report on the device
+(`store.reports`: topic, question type, level, question text, choices, answer, reason, optional note; nothing about the learner).
+The Grown-ups page lists reports and copies them as text to send to the team. There is no server yet, so reports are not sent
+automatically.
+
+Placement check (MPA-11): `#/place` (offered on Home until taken or skipped with "I'll choose myself"). A staircase of 3-question
+blocks from three strands of one grade, starting at Grade 2 (or the highest grade with stars): up after a pass, down after a miss,
+a second block for a borderline grade at the boundary, and it stops once a firm pass sits right below a firm miss. That takes 6–15
+questions. The result (start grade, 3 topics, plain-language reason) is saved in `profile.place`, shown on Home and Grown-ups,
+and can be retaken. It never changes stars, review lists, mix-up counts or the garden.
+
 ## Notes
 
 - `research/` holds copyrighted reference books and is git-ignored; only `research/standards-map/` is tracked.
