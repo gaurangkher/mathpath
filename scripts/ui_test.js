@@ -8,7 +8,8 @@
      - answers right (one question per round is first answered wrong, to exercise the retry and feedback path) and
        checks the app marks it right; then checks the round ends on the results card
    It also plays one mini mock per contest grade (all answers right must score full marks), renders a worksheet with an
-   answer key for every topic, opens the review round, the Grown-ups PIN gate and the parent dashboard.
+   answer key for every topic, opens the review round, the Grown-ups PIN gate and the parent dashboard, checks the contest
+   skills map and mock trends (MPA-26) and the daily goal setting and Home goal card (MPA-14).
    Any JavaScript error or console error fails the run.
 
    Usage:  node scripts/ui_test.js [--grade 2] [--levels 1,3] [--topics g2_8,g3_9] [--quiet]
@@ -111,6 +112,14 @@ const plain = s => String(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(
     await page.waitForSelector('.result', { timeout: 3000 }).catch(() => fail(ctx, 'mock results did not open'));
     const score = await page.$eval('.result .stat b', e => e.textContent).catch(() => '');
     const m = score.match(/(\d+)\/(\d+)/); if (!m || m[1] !== m[2]) fail(ctx, `all answers right did not give full marks (${score})`);
+    /* MPA-26: skills map on the result screen, trends on the contest page */
+    const map = await page.$eval('table.skills', e => e.innerText).catch(() => '');
+    if (!map || /undefined|NaN/.test(map)) fail(ctx, 'skills map missing or broken: ' + plain(map).slice(0, 120));
+    const tq = await page.evaluate(() => { const h = JSON.parse(localStorage.getItem('mathpath:v1')).profiles.Test.mocks || []; return h.length ? h[h.length - 1].q.length : 0; });
+    if (tq !== n) fail(ctx, `mock history has ${tq} questions, expected ${n}`);
+    await page.goto(`${base}#/g/${g.id}`); await page.waitForSelector('.mtrends', { timeout: 3000 }).catch(() => fail(ctx, 'mock trends missing on the contest page'));
+    const tr = await page.$eval('.mtrends', e => e.innerText).catch(() => '');
+    if (/undefined|NaN/.test(tr)) fail(ctx, 'mock trends text looks wrong: ' + plain(tr).slice(0, 120));
   }
 
   /* review, grown-up PIN gate and dashboard */
@@ -124,6 +133,17 @@ const plain = s => String(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(
     await page.waitForSelector('.dash', { timeout: 3000 }).catch(() => fail(ctx, 'dashboard did not open after setting the PIN'));
     const dash = await page.$eval('.dash', e => e.innerText).catch(() => '');
     if (!/min/.test(dash) || /undefined|NaN/.test(dash)) fail(ctx, 'dashboard text looks wrong: ' + plain(dash).slice(0, 120));
+    /* MPA-14: daily goal setting, reminder fields, and the goal card on Home */
+    ctx = 'daily goal';
+    await page.selectOption('#goalN', '3').catch(() => fail(ctx, 'goal setting missing'));
+    await page.waitForTimeout(50);
+    const n3 = await page.evaluate(() => (JSON.parse(localStorage.getItem('mathpath:v1')).profiles.Test.goal || {}).n);
+    if (n3 !== 3) fail(ctx, `goal not saved (${n3})`);
+    await page.check('#remindOn').catch(() => fail(ctx, 'reminder opt-in missing'));
+    await page.waitForSelector('#remindAt', { timeout: 2000 }).catch(() => fail(ctx, 'reminder time missing after opting in'));
+    await page.goto(base); await page.waitForSelector('.goalcard', { timeout: 3000 }).catch(() => fail(ctx, 'goal card missing on Home'));
+    const gc = await page.$eval('.goalcard', e => e.innerText).catch(() => '');
+    if (!/goal/i.test(gc) || /undefined|NaN/.test(gc)) fail(ctx, 'goal card text looks wrong: ' + plain(gc).slice(0, 120));
   }
 
   await browser.close(); server.close();

@@ -46,6 +46,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Unit tests (daily goal and streak, contest skills map)
+        run: node scripts/unit_test.js
       - name: Audit question content
         run: node scripts/content_audit.js --check --md --json content-audit.json
       - uses: actions/upload-artifact@v4

@@ -5,6 +5,7 @@
   const NOTES = window.MP.NOTES || {};
   const ACTS = window.MP.ACTS || {};
   const DASH = window.MP.DASH;
+  const MSTAT = window.MP.MSTAT, HABIT = window.MP.HABIT;
   const app = document.getElementById('app');
   const KEY = 'mathpath:v1';
   const AVS = ['🦊', '🐼', '🐯', '🐸', '🦄', '🐙', '🚀', '🦖'];
@@ -90,8 +91,78 @@
 
   /* MPA-16: one entry per finished round for the parent dashboard (time, topics, first-try results by level) */
   function logRound(kind, qs, res, sec) {
-    const p = me(); if (!p || !DASH) return;
+    const p = me(); if (!p || !DASH) return false;
     p.log = DASH.push(p.log || [], DASH.entry(kind, qs, res, sec, today()));
+    /* MPA-14: true when this round finished today's goal */
+    return HABIT ? HABIT.mark(p, today()) : false;
+  }
+
+  /* ---------- daily goal and streak (MPA-14) ----------
+     A grown-up sets 1–3 short rounds a day (default 1). Any finished round counts (practice, review, mock). The streak
+     counts goal days; one missed day in a row is a rest (grace) day and keeps it. Words stay positive: never "lost". */
+  const goalState = () => {
+    const p = me(), n = HABIT.goalN(p), done = HABIT.roundsOn(p.log, today()), s = HABIT.streak((p.goal && p.goal.met) || [], today());
+    return { n, done: Math.min(done, n), s, best: Math.max((p.goal && p.goal.best) || 0, s.n) };
+  };
+  const goalDots = g => `<span class="gdots" aria-hidden="true">${Array.from({ length: g.n }, (_, i) => `<i class="${i < g.done ? 'on' : ''}"></i>`).join('')}</span>`;
+  /* where "Start a round" goes: today's review, else the last topic at its last level, else the placement or Kindergarten */
+  function goalHref() {
+    const p = me();
+    if (revDue().length) return '#/r';
+    const last = Object.entries(p.prog || {}).filter(([id]) => topic(id) && !gradeOf(topic(id).g).contest).sort((a, b) => (b[1].date || 0) - (a[1].date || 0))[0];
+    if (last) return `#/q/${last[0]}?l=${last[1].lastL || myLv()}`;
+    const pt = p.place && p.place.topics && topic(p.place.topics[0]);
+    return pt ? `#/t/${pt.id}` : '#/g/K';
+  }
+  function goalCard() {
+    if (!HABIT || !me()) return '';
+    const g = goalState(), met = g.s.todayDone;
+    return `<div class="card goalcard${met ? ' met' : ''}"><div class="row"><span class="goalic" aria-hidden="true">${met ? '🎯' : '🌤️'}</span>
+      <div style="flex:1;min-width:180px"><b>Today’s goal: ${g.n === 1 ? 'one short round' : g.n + ' short rounds'}</b> ${goalDots(g)} <span class="sr">${g.done} of ${g.n} done</span>
+      <div class="muted">${esc(HABIT.message(g.s, g.n, g.done))}</div></div>
+      ${g.s.n ? `<div class="streak" title="Goal days in this streak"><b>🌟 ${g.s.n}</b><small>day streak</small></div>` : ''}
+      ${met ? '' : `<a class="btn go sm" href="${goalHref()}">▶ Start a round</a>`}</div></div>`;
+  }
+  /* the line on a result screen: a celebration when this round met the goal, otherwise how many rounds are left today */
+  function goalHtml(hit) {
+    if (!HABIT || !me()) return '';
+    const g = goalState();
+    if (hit) return `<div class="card goalcard met"><div class="row"><span class="goalic" aria-hidden="true">🎯</span><div><b>Daily goal done!</b><div class="muted">${esc(HABIT.message(g.s, g.n, g.done))}${g.best > g.s.n ? '' : g.s.n > 1 ? ' That’s your best streak so far!' : ''}</div></div></div></div>`;
+    if (g.s.todayDone) return '';
+    const left = g.n - g.done;
+    return left > 0 ? `<p class="muted goalleft" style="margin:0">🎯 ${left} more round${left > 1 ? 's' : ''} for today’s goal ${goalDots(g)}</p>` : '';
+  }
+  /* MPA-14 reminders: no server yet, so (1) a daily calendar event the grown-up adds to their own calendar and (2) an
+     on-device notification while MathPath is open (or installed and in the background), never during quiet hours. */
+  const remind = () => (store.remind = store.remind || { on: false, at: '17:00', qs: '19:30', qe: '07:30', notify: false });
+  function remindTick() {
+    const r = store.remind; if (!HABIT || !r || !r.on || !r.notify || !('Notification' in window) || Notification.permission !== 'granted') return;
+    const p = me(), done = p ? HABIT.roundsOn(p.log, today()) >= HABIT.goalN(p) : false;
+    if (!HABIT.due(r, new Date(), today(), done)) return;
+    r.last = today(); save();
+    const body = p ? `Time for ${p.name}’s 5-minute round. 🌱` : 'Time for a 5-minute round. 🌱', opt = { body, icon: 'icons/icon-192.png', tag: 'mathpath-goal' };
+    if (navigator.serviceWorker && navigator.serviceWorker.ready && /^https?:$/.test(location.protocol)) navigator.serviceWorker.ready.then(reg => reg.showNotification('MathPath', opt)).catch(() => { try { new Notification('MathPath', opt); } catch (e) { } });
+    else try { new Notification('MathPath', opt); } catch (e) { }
+  }
+  setInterval(remindTick, 60000);
+  function remindIcs() {
+    const r = remind(), blob = new Blob([HABIT.ics(r.at, new Date())], { type: 'text/calendar' }), a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'mathpath-daily-goal.ics'; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  function goalSettings() {
+    if (!HABIT || !me()) return '';
+    const g = goalState(), r = remind(), quiet = HABIT.inQuiet(r.at, r.qs, r.qe), perm = 'Notification' in window ? Notification.permission : 'none';
+    const tm = (id, v, label) => `<label>${label} <input class="txt tm" type="time" id="${id}" value="${esc(v)}"></label>`;
+    return `<div class="card stack"><h3 style="margin:0">🎯 Daily goal and reminders</h3>
+      <div class="row"><label>Daily goal for ${esc(me().name)} <select id="goalN">${[1, 2, 3].map(n => `<option value="${n}" ${n === g.n ? 'selected' : ''}>${n} short round${n > 1 ? 's' : ''} (about ${n * 5} min)</option>`).join('')}</select></label></div>
+      <p class="muted" style="margin:0">Today: ${g.done} of ${g.n} rounds. Current streak: ${g.s.n} goal day${g.s.n === 1 ? '' : 's'}${g.s.grace ? ` (including ${g.s.grace} rest day${g.s.grace > 1 ? 's' : ''})` : ''}; best: ${g.best}. One missed day in a row is a rest day and never resets the streak, and nothing is ever taken away.</p>
+      <label class="row"><input type="checkbox" id="remindOn" ${r.on ? 'checked' : ''} style="width:22px;height:22px"> Remind us to practise</label>
+      ${r.on ? `<div class="row">${tm('remindAt', r.at, 'Reminder time')}${tm('remindQs', r.qs, 'Quiet hours from')}${tm('remindQe', r.qe, 'to')}</div>
+        ${quiet ? '<div class="fb no" role="alert">That reminder time is inside the quiet hours, so no reminder will be sent. Pick an earlier time or change the quiet hours.</div>' : ''}
+        <div class="row"><button class="btn alt sm" data-act="remindics" ${quiet ? 'disabled' : ''}>📅 Add a daily reminder to my calendar</button>
+        <label class="row" style="gap:8px"><input type="checkbox" id="remindNotify" ${r.notify && perm === 'granted' ? 'checked' : ''} ${perm === 'none' || perm === 'denied' ? 'disabled' : ''} style="width:22px;height:22px"> 🔔 Notify on this device</label></div>
+        <p class="muted" style="margin:0;font-size:.9rem">The calendar reminder works on any phone or computer: open the downloaded file and your calendar adds a daily 10-minute event at that time. Device notifications are sent at the reminder time while MathPath is open or installed, only on days the goal is not done yet, and never in quiet hours.${perm === 'denied' ? ' <b>Notifications are blocked for MathPath in this browser’s settings.</b>' : perm === 'none' ? ' This browser does not support notifications.' : ''} Nothing is sent to a server; push and email reminders need parent accounts (coming with cloud sync).</p>` : ''}</div>`;
   }
 
   /* ---------- growing garden (MPA-13) ----------
@@ -200,6 +271,7 @@
     const earned = T.filter(t => prog(t.id).best > 0);
     const card = g => `<a class="gcard" style="background:${g.color}" href="#/g/${g.id}"><span class="big">${g.emoji}</span><h2>${g.name}</h2><div>${topicsOf(g.id).length} topics</div><div class="meter"><i style="width:${Math.round(100 * got(g.id) / total(g.id))}%"></i></div><small>★ ${got(g.id)} / ${total(g.id)}</small></a>`;
     app.innerHTML = `<div class="hello"><div class="avatar">${p.av}</div><div><h1>Hi, ${esc(p.name)}!</h1><div class="muted">Pick a grade and start learning.</div></div></div>
+      ${goalCard()}
       ${reviewCard()}
       ${placeOffer()}
       ${gardenMini()}
@@ -218,7 +290,7 @@
   function viewGrade(gid) {
     const g = gradeOf(gid); if (!g) return go('/');
     const mockBox = g.contest ? `<div class="card stack" style="margin-bottom:14px"><p style="margin:0">${g.about}</p>
-      <div class="row"><a class="btn warn" href="#/m/${g.id}?k=full">⏱️ ${g.mock.full.label}</a><a class="btn alt" href="#/m/${g.id}?k=mini">${g.mock.mini.label}</a><a class="btn alt" href="#/w?g=${g.id}&l=4">🖨️ Print a mock</a></div>${mockBest(g)}
+      <div class="row"><a class="btn warn" href="#/m/${g.id}?k=full">⏱️ ${g.mock.full.label}</a><a class="btn alt" href="#/m/${g.id}?k=mini">${g.mock.mini.label}</a><a class="btn alt" href="#/w?g=${g.id}&l=4">🖨️ Print a mock</a></div>${mockBest(g)}${mockTrends(g)}
       <p class="muted" style="margin:0;font-size:.85rem">Questions are original practice problems in the style of the contest. They are not real contest questions, and MathPath is not affiliated with ${g.fmt === 'num' ? 'MOEMS' : 'Math Kangaroo'}.</p></div>` : '';
     app.innerHTML = `<a class="crumb" href="#/">← Home</a><div class="row" style="margin-bottom:12px"><h1 style="margin:0">${g.emoji} ${g.name}</h1><div class="spacer"></div><a class="btn alt sm" href="#/w?g=${g.id}">🖨️ Worksheets</a></div>${mockBox}
       <div class="topics" style="--gc:${g.color}">${topicsOf(gid).map((t, i) => `<a class="tcard" href="#/t/${t.id}"><span class="ic">${t.icon}</span><span><b>${i + 1}. ${esc(t.name)}</b>${starsHtml(prog(t.id).best)} ${pips(t.id)}<br><small>${t.std}</small></span></a>`).join('')}</div>`;
@@ -540,12 +612,12 @@
     else finishQuiz();
   }
   function finishReview() {
-    logRound('r', Z.qs, Z.res, (Date.now() - Z.t0) / 1000); save();
+    const hit = logRound('r', Z.qs, Z.res, (Date.now() - Z.t0) / 1000); save();
     const ok = Z.res.filter(Boolean).length, left = revDue().length, later = revAll().length - left;
     const msg = ok === Z.n ? 'You remembered them all! 🧠' : ok >= Z.n / 2 ? 'Great remembering! 🧠' : 'Good practice! These will come back to help you remember.', gr = growRound(Z.fix);
     app.innerHTML = `<div class="card result stack"><div style="font-size:3rem">🔁</div><h1>${msg}</h1>
       <div class="stats"><div class="stat"><b>${ok}/${Z.n}</b>right on first try</div><div class="stat"><b>${Z.retired}</b>learned for good 🌟</div>${later ? `<div class="stat"><b>${later}</b>coming back another day</div>` : ''}</div>
-      <p class="muted" style="margin:0">Review rounds help you remember. They don’t change your stars.</p>${misList(Z.mis)}${growHtml(gr)}
+      <p class="muted" style="margin:0">Review rounds help you remember. They don’t change your stars.</p>${misList(Z.mis)}${goalHtml(hit)}${growHtml(gr)}
       <div class="row" style="justify-content:center">${left ? `<a class="btn go" href="#/r" data-rerev="1">🔁 Review ${Math.min(left, REVIEW_N)} more</a>` : ''}<a class="btn" href="#/">🏠 Home</a></div></div>`;
     if (ok) burst();
     window.scrollTo(0, 0);
@@ -558,7 +630,7 @@
     const endL = Z.qs[Z.n - 1].lv, path = Z.qs.map(q => q.lv).filter((l, i, a) => i === 0 || l !== a[i - 1]);
     p.prog[id] = { best: Math.max(old.best, stars), att: old.att + 1, last: s, lastL: Z.l, endL, lvs, date: Date.now() };
     remember(id, Z.qs);
-    logRound('p', Z.qs, Z.res, (Date.now() - Z.t0) / 1000);
+    const hit = logRound('p', Z.qs, Z.res, (Date.now() - Z.t0) / 1000);
     save();
     const gr = growRound(Z.fix);
     const list = topicsOf(Z.t.g), nx = list[list.findIndex(t => t.id === id) + 1];
@@ -569,7 +641,7 @@
     app.innerHTML = `<div class="card result stack"><div style="font-size:3rem">${stars ? '🏆' : '💪'}</div><h1>${msg}</h1><div>${starsHtml(stars)}</div>
       <div class="stats"><div class="stat"><b>${fmtScore(s)}/10</b>points (right on first try)</div><div class="stat"><b>${lvTag(endL)}</b>level you ended on</div><div class="stat"><b>${lvs[Z.l]}★</b>best on ${LV[Z.l].name}</div></div>
       <p class="muted" style="margin:0">Your path: ${path.map(lvTag).join(' → ')}${half ? `<br>Questions easier than ${LV[Z.l].name} count half a point.` : ''}</p>
-      ${Z.l === 3 && stars === 3 ? '<p><b>💎 Hard master!</b></p>' : ''}${misList(Z.mis)}${growHtml(gr)}
+      ${Z.l === 3 && stars === 3 ? '<p><b>💎 Hard master!</b></p>' : ''}${misList(Z.mis)}${goalHtml(hit)}${growHtml(gr)}
       ${missed.length ? `<p style="margin:0"><a class="btn alt sm" href="${missLink(missed, Z.l)}">🖨️ Worksheet from this round’s mistakes</a></p>` : ''}
       <div class="row" style="justify-content:center">${up ? `<a class="btn warn" href="#/q/${id}?l=${up}">Try ${LV[up].name} ${LV[up].ic}</a>` : ''}${down ? `<a class="btn warn" href="#/q/${id}?l=${down}">Try ${LV[down].name} ${LV[down].ic} first</a>` : ''}<a class="btn go" href="#/q/${id}?l=${Z.l}" data-redo="1">↻ Practice again</a>${revDue().length ? '<a class="btn alt" href="#/r">🔁 Review</a>' : ''}${nx ? `<a class="btn" href="#/t/${nx.id}">Next topic →</a>` : ''}<a class="btn alt" href="#/w?t=${id}">🖨️ Worksheet</a><a class="btn alt" href="#/g/${Z.t.g}">All topics</a></div></div>`;
     if (stars) burst();
@@ -588,7 +660,7 @@
     const g = gradeOf(gid); if (!g || !g.contest) return go('/');
     const cfg = g.mock[kind] || g.mock.full, ids = topicsOf(gid).map(t => t.id);
     M = { g, kind: g.mock[kind] ? kind : 'full', cfg, qs: makeSet(ids, cfg.n, seedNow(), 4), i: 0, t0: Date.now(), limit: cfg.min * 60, confirm: false, timer: null };
-    M.ans = M.qs.map(() => '');
+    M.ans = M.qs.map(() => ''); M.tq = M.qs.map(() => 0); M.on = null;
     M.timer = setInterval(() => {
       const el = document.getElementById('mtimer'); if (!el) return;
       const left = M.limit - (Date.now() - M.t0) / 1000;
@@ -596,7 +668,14 @@
     }, 1000);
     drawMock();
   }
+  /* MPA-26: seconds each question was on screen, for the "where the time went" insight */
+  function mockClock(stop) {
+    const now = Date.now();
+    if (M.on) M.tq[M.on.i] += (now - M.on.t) / 1000;
+    M.on = stop ? null : { i: M.i, t: now };
+  }
   function drawMock() {
+    mockClock();
     const q = M.qs[M.i], g = M.g, n = M.qs.length, left = M.limit - (Date.now() - M.t0) / 1000, cur = M.ans[M.i];
     const ans = q.c ? `<div class="choices${chCls(q)}">${q.c.map(c => `<button class="choice${cur === c ? ' sel' : ''}" data-act="mch" data-v="${esc(c)}">${chBody(q, c)}</button>`).join('')}</div>`
       : `<label class="muted" for="mAns">Type your answer (a whole number)</label><input class="txt mans" id="mAns" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="${esc(cur)}" placeholder="Answer">`;
@@ -611,23 +690,92 @@
     window.scrollTo(0, 0);
   }
   function gradeMock() {
-    clearInterval(M.timer); M.timer = null;
+    clearInterval(M.timer); M.timer = null; mockClock(true);
     const g = M.g, secs = Math.round((Date.now() - M.t0) / 1000);
     const res = M.qs.map((q, i) => { const a = M.ans[i]; return { q, a, pts: ptsOf(i), ok: a !== '' && (q.c ? String(a) === q.a : Number(a) === Number(q.a)) }; });
     const score = res.reduce((s, r) => s + (r.ok ? r.pts : 0), 0), max = res.reduce((s, r) => s + r.pts, 0), correct = res.filter(r => r.ok).length;
     const p = me(); p.mock = p.mock || {}; const key = g.id + ':' + M.kind, prev = p.mock[key];
     if (!prev || score / max >= prev.score / prev.max) p.mock[key] = { score, max, correct, n: res.length, secs, date: Date.now() };
     res.forEach(r => { r.hit = r.ok ? null : misOf(r.q, r.a); if (r.hit) logMis(r.q, r.hit); });
-    logRound('m', res.map(r => r.q), res.map(r => r.ok), secs);
+    const hit = logRound('m', res.map(r => r.q), res.map(r => r.ok), secs);
+    const me1 = MSTAT ? MSTAT.entry(g.id, M.kind, res, secs, M.limit, M.tq) : null;
+    if (me1) p.mocks = MSTAT.push(p.mocks || [], me1);
     save();
     const gr = growRound(0);
     const pct = score / max, msg = pct >= .85 ? 'Contest star! 🌟' : pct >= .6 ? 'Strong work! 💪' : pct >= .35 ? 'Good start. Review and try again.' : 'Tough contest! Every puzzle you review makes the next one easier.';
     app.innerHTML = `<div class="card result stack"><div style="font-size:3rem">${pct >= .6 ? '🏅' : '🧩'}</div><h1>${msg}</h1>
       <div class="stats"><div class="stat"><b>${score}/${max}</b>${max === correct ? 'points' : 'points'}</div><div class="stat"><b>${correct}/${res.length}</b>correct</div><div class="stat"><b>${mmss(secs)}</b>of ${M.cfg.min}:00 used</div></div>
-      ${growHtml(gr)}<div class="row" style="justify-content:center"><a class="btn go" href="#/m/${g.id}?k=${M.kind}" data-remock="1">↻ New mock</a><a class="btn alt" href="#/g/${g.id}">Back to topics</a><a class="btn alt" href="#/w?g=${g.id}&l=4">🖨️ Print a mock</a></div></div>
+      ${goalHtml(hit)}${growHtml(gr)}<div class="row" style="justify-content:center"><a class="btn go" href="#/m/${g.id}?k=${M.kind}" data-remock="1">↻ New mock</a><a class="btn alt" href="#/g/${g.id}">Back to topics</a><a class="btn alt" href="#/w?g=${g.id}&l=4">🖨️ Print a mock</a></div></div>
+      ${me1 ? mockInsight(me1, g) : ''}
       <h2 style="margin-top:20px">Review</h2>
       <div class="review">${res.map((r, i) => `<details class="rv ${r.ok ? 'ok' : 'no'}"${r.ok ? '' : ' open'}><summary>${r.ok ? '✅' : r.a === '' ? '⬜' : '❌'} <b>${i + 1}.</b> ${r.ok ? 'Correct' : r.a === '' ? 'Not answered' : 'Your answer: ' + esc(r.a)} <span class="muted">· ${r.pts} pt${r.pts > 1 ? 's' : ''}</span>${r.ok ? '' : ` · Answer: <b>${esc(r.q.a)}</b>`}</summary><div class="qprompt" style="font-size:1.05rem">${r.q.t}</div><div class="qvis">${r.q.v}</div>${r.hit ? `<div class="fb no">🤔 ${r.hit.msg}</div>` : ''}<div class="fb ${r.ok ? 'ok' : 'hint'}">${r.q.e}</div></details>`).join('')}</div>`;
     window.scrollTo(0, 0);
+  }
+
+  /* ---------- contest skills map and mock trends (MPA-26) ----------
+     Each finished mock adds an entry to profile.mocks (MP.MSTAT): per question the skill (contest topic), point tier,
+     right or not and seconds on screen. The result screen shows this mock; the contest page shows the last 5 and a trend. */
+  const pctTxt = x => Math.round(100 * x) + '%';
+  const accBar = (ok, n, col) => `<span class="sbar" aria-hidden="true"><i style="width:${n ? Math.round(100 * ok / n) : 0}%;background:${col}"></i></span>`;
+  function skillTable(rows, col, withTime) {
+    return `<table class="prog skills"><tr><th>Skill</th><th>Right</th>${rows.some(r => r.pts !== r.n) ? '<th>Points missed</th>' : ''}${withTime ? '<th>Time per question</th>' : ''}</tr>${rows.map(r => {
+      const t = topic(r.id);
+      return `<tr><td>${t ? `<a href="#/t/${t.id}">${t.icon} ${esc(t.name)}</a>` : esc(r.id)}</td><td class="nowrap">${accBar(r.ok, r.n, col)} ${r.ok}/${r.n}</td>${rows.some(x => x.pts !== x.n) ? `<td>${r.lost}</td>` : ''}${withTime ? `<td>${r.sec ? mmss(r.avg) : '–'}</td>` : ''}</tr>`;
+    }).join('')}</table>`;
+  }
+  const tierHtml = tr => tr.length ? `<div class="stats tiers">${tr.map(t => `<div class="stat"><b>${t.ok}/${t.n}</b>${t.p}-point questions (${pctTxt(t.ok / t.n)})</div>`).join('')}</div>` : '';
+  function nextHtml(sg) {
+    if (!sg.length) return '';
+    return `<div class="nextstep"><b>👉 Practise next</b><ol class="sugg">${sg.map(x => { const t = topic(x.id); return `<li><a class="btn alt sm" href="#/t/${t.id}">${t.icon} ${esc(t.name)}</a> <span class="muted">${esc(x.why)}</span></li>`; }).join('')}</ol></div>`;
+  }
+  /* score % per mock as a small line chart; full mocks are filled dots, mini mocks hollow */
+  function trendSvg(pts, col) {
+    if (pts.length < 2) return '';
+    const W = 340, H = 150, l = 34, r = 12, t = 12, b = 26, n = pts.length;
+    const x = i => l + (n === 1 ? 0 : i * (W - l - r) / (n - 1)), y = v => t + (100 - v) * (H - t - b) / 100;
+    const grid = [0, 50, 100].map(v => `<line x1="${l}" y1="${y(v)}" x2="${W - r}" y2="${y(v)}" stroke="#e3e7fb" stroke-width="1"/><text x="${l - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="#5d6590">${v}%</text>`).join('');
+    const line = `<polyline fill="none" stroke="${col}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="${pts.map((p, i) => `${x(i).toFixed(1)},${y(p.pct).toFixed(1)}`).join(' ')}"/>`;
+    const dots = pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.pct).toFixed(1)}" r="5" fill="${p.k === 'mini' ? '#fff' : col}" stroke="${col}" stroke-width="2.5"><title>${new Date(p.d).toLocaleDateString()} · ${p.k === 'mini' ? 'mini' : 'full'} mock · ${p.score}/${p.max} (${p.pct}%)</title></circle>`).join('');
+    const lbl = [0, n - 1].map(i => `<text x="${x(i)}" y="${H - 8}" text-anchor="${i ? 'end' : 'start'}" font-size="11" fill="#5d6590">${new Date(pts[i].d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</text>`).join('');
+    const said = `Mock scores from first to latest: ${pts.map(p => p.pct + '%').join(', ')}.`;
+    return `<figure class="trend"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(said)}">${grid}${line}${dots}${lbl}</svg>
+      <figcaption class="muted">Score in each mock (● full, ○ mini). ${pts.length >= 3 ? trendWords(pts) : ''}</figcaption></figure>`;
+  }
+  /* compares the average of the last 3 mocks with the 3 before them (or the first ones) */
+  function trendWords(pts) {
+    const avg = a => a.reduce((s, p) => s + p.pct, 0) / a.length, last = pts.slice(-3), before = pts.slice(-6, -3).length ? pts.slice(-6, -3) : pts.slice(0, 1);
+    const d = Math.round(avg(last) - avg(before));
+    return d >= 5 ? `Up ${d} points lately. 📈` : d <= -5 ? 'A little lower lately. Mixed-up days happen; the skills below show what to practise.' : 'Holding steady.';
+  }
+  function timeHtml(e) {
+    const ti = MSTAT.timeInsight(e); if (!ti) return '';
+    const qn = r => { const t = topic(r.t); return `question ${r.i + 1}${t ? ` (${t.icon} ${esc(t.name)})` : ''}`; };
+    const items = [];
+    if (ti.slow.length) items.push(`Longest: ${ti.slow.map(r => `${qn(r)}, ${mmss(r.s)}${r.ok ? ' ✅' : r.a ? ' ❌' : ' ⬜'}`).join('; ')}.${ti.share >= 30 ? ` Together that was ${ti.share}% of your time.` : ''}`);
+    if (ti.rushed.length) items.push(`Quick answers that missed: ${ti.rushed.map(qn).join(', ')}. Reading those once more might have caught it.`);
+    if (ti.slowSkill && ti.slowSkill.n > 1) items.push(`Slowest skill: ${topic(ti.slowSkill.id) ? `${topic(ti.slowSkill.id).icon} ${esc(topic(ti.slowSkill.id).name)}` : ''}, about ${mmss(ti.slowSkill.avg)} per question.`);
+    const budget = e.lim && e.q.length ? Math.round(e.lim / e.q.length) : 0;
+    return `<div class="card stack"><h3 style="margin:0">⏱️ Where the time went</h3><p style="margin:0">About <b>${mmss(ti.avg)}</b> per question${budget ? ` (the time limit allows about ${mmss(budget)})` : ''}.</p>
+      ${items.length ? `<ul style="margin:0">${items.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}
+      <p class="muted" style="margin:0;font-size:.9rem">Taking time to think is good, and accuracy matters more than speed. This is only for planning: if a puzzle takes more than about ${mmss(Math.max(120, 2 * (budget || ti.avg)))}, mark it, move on and come back at the end.</p></div>`;
+  }
+  function mockInsight(e, g) {
+    const rows = MSTAT.skills([e]), tr = MSTAT.tiers([e]), hist = MSTAT.recent(me().mocks, g.id), ids = topicsOf(g.id).map(t => t.id);
+    const sg = MSTAT.suggest(MSTAT.skills(hist), ids, topic);
+    return `<div class="card stack"><h2 style="margin:0">🧭 Skills map</h2><p class="muted" style="margin:0">How each kind of problem went in this mock${tr.length ? ', and by point value' : ''}.</p>
+      ${tierHtml(tr)}${skillTable(rows, g.color, false)}${nextHtml(sg)}
+      ${hist.length > 1 ? `<p class="muted" style="margin:0;font-size:.9rem">“Practise next” uses your last ${hist.length} mocks. The contest page shows your trend.</p>` : ''}</div>
+      ${timeHtml(e)}${trendSvg(MSTAT.trend(me().mocks, g.id).slice(-12), g.color) ? `<div class="card">${trendSvg(MSTAT.trend(me().mocks, g.id).slice(-12), g.color)}</div>` : ''}`;
+  }
+  /* on the contest page: trend of all mocks of this grade, skills over the last 5 mocks, and what to practise next */
+  function mockTrends(g) {
+    if (!MSTAT || !me()) return '';
+    const hist = MSTAT.recent(me().mocks, g.id); if (!hist.length) return '';
+    const rows = MSTAT.skills(hist), ids = topicsOf(g.id).map(t => t.id), tr = MSTAT.tiers(hist), pts = MSTAT.trend(me().mocks, g.id).slice(-12);
+    return `<details class="mtrends"${hist.length > 1 ? ' open' : ''}><summary>📈 My mock trends and skills map (${MSTAT.trend(me().mocks, g.id).length} mock${MSTAT.trend(me().mocks, g.id).length === 1 ? '' : 's'})</summary><div class="stack">
+      ${trendSvg(pts, g.color) || '<p class="muted" style="margin:0">Take one more mock to see your trend.</p>'}
+      ${tierHtml(tr)}${skillTable(rows, g.color, true)}${nextHtml(MSTAT.suggest(rows, ids, topic))}
+      <p class="muted" style="margin:0;font-size:.85rem">Skills and points from your last ${hist.length} mock${hist.length === 1 ? '' : 's'} (full and mini). Time per question is how long each question was on screen.</p></div></details>`;
   }
 
   /* ---------- worksheets ---------- */
@@ -833,6 +981,7 @@
     const rows = GRADES.map(g => `<h3>${g.name}</h3>${g.contest ? mockBest(g) : ''}<table class="prog"><tr><th>Topic</th><th>🟢</th><th>🟡</th><th>🔴</th><th>Rounds</th></tr>${topicsOf(g.id).map(t => `<tr><td>${t.icon} ${esc(t.name)}</td>${[1, 2, 3].map(l => `<td>${starsHtml(lvStars(t.id, l))}</td>`).join('')}<td>${prog(t.id).att}</td></tr>`).join('')}</table>`).join('');
     app.innerHTML = `<a class="crumb" href="#/">← Home</a><div class="stack"><div class="row"><h1 style="margin:0">Grown-ups</h1><div class="spacer"></div><button class="btn alt sm" data-act="lock">🔒 Lock</button><button class="btn alt sm" data-act="pinchange">Change PIN</button></div>
       ${dashHtml()}
+      ${goalSettings()}
       <div class="card stack"><h3>Settings for ${me() ? esc(me().name) : 'this learner'}</h3>
         <div class="row readset"><label>🔊 Read questions aloud <select id="readMode">${[['auto', 'Kindergarten and Grade 1 (default)'], ['on', 'Every grade'], ['off', 'Off (🔊 button only)']].map(o => `<option value="${o[0]}" ${o[0] === readMode() ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label>
           <label>Speed <select id="readRate">${[['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']].map(o => `<option value="${o[0]}" ${o[0] === (store.rate || 'normal') ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label>
@@ -941,9 +1090,10 @@
     if (a === 'wsplain') { W.mix = null; W.ids = []; return drawWS(); }
     if (a === 'wscode') { const v = (document.getElementById('codeIn') || {}).value; if (applyCode(v)) history.replaceState(null, '', '#/w?c=' + encodeURIComponent(wsCode())); return drawWS(); }
     if (a === 'print') { if (!W.mix && !W.ids.length) return; return window.print(); }
+    if (a === 'remindics') return remindIcs();
     if (a === 'install' && installEv) { installEv.prompt(); installEv = null; return; }
     if (/^(pin|lock$)/.test(a)) return gateAct(a);
-    if (a === 'reset') { if (confirm('Reset all stars, stickers, review questions, mix-up counts and the garden for ' + me().name + '?')) { me().prog = {}; me().rev = {}; me().mis = {}; me().seen = {}; me().garden = { pts: 0, day: 0 }; me().log = []; save(); viewGrown(); } return; }
+    if (a === 'reset') { if (confirm('Reset all stars, stickers, review questions, mix-up counts, mock history, the streak and the garden for ' + me().name + '?')) { me().prog = {}; me().rev = {}; me().mis = {}; me().seen = {}; me().garden = { pts: 0, day: 0 }; me().log = []; me().mocks = []; me().goal = { n: HABIT ? HABIT.goalN(me()) : 1, met: [] }; save(); viewGrown(); } return; }
   });
   document.addEventListener('input', e => {
     if (e.target.id === 'mAns' && M) {
@@ -957,6 +1107,18 @@
     if (el.id === 'readMode') { store.readMode = el.value; delete store.read; save(); return; }
     if (el.id === 'readRate') { store.rate = el.value; save(); speak(['This is how fast I will read.']); return; }
     if (el.id === 'notesToggle') { store.notes = el.checked; save(); return; }
+    /* MPA-14: daily goal (per learner) and reminders (per device) */
+    if (el.id === 'goalN') { const p = me(); p.goal = p.goal || { met: [] }; p.goal.n = Math.max(1, Math.min(3, +el.value || 1)); HABIT.mark(p, today()); save(); return viewGrown(); }
+    if (el.id === 'remindOn') { remind().on = el.checked; save(); return viewGrown(); }
+    if (/^remind(At|Qs|Qe)$/.test(el.id)) { if (/^\d{2}:\d{2}$/.test(el.value)) { remind()[{ remindAt: 'at', remindQs: 'qs', remindQe: 'qe' }[el.id]] = el.value; save(); } return viewGrown(); }
+    if (el.id === 'remindNotify') {
+      const r = remind();
+      if (!el.checked) { r.notify = false; save(); return viewGrown(); }
+      const set = perm => { r.notify = perm === 'granted'; save(); viewGrown(); };
+      if (Notification.permission === 'granted') return set('granted');
+      const pr = Notification.requestPermission(set); if (pr && pr.then) pr.then(set);
+      return;
+    }
     const k = el.dataset && el.dataset.ws; if (!k) return;
     if (k === 'g') { W.g = el.value; W.ids = []; W.mix = null; return drawWS(); }
     if (k === 'paper') { store.paper = el.value; save(); return drawWS(); }

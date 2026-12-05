@@ -354,3 +354,33 @@ input.txt.pin{letter-spacing:.5em;font-size:1.4rem;text-align:center;max-width:1
 .chsay:active{transform:scale(.94)}
 .readset{flex-wrap:wrap;gap:10px}
 .readset label{display:flex;flex-direction:column;gap:4px;font-weight:700}
+
+/* daily goal and streak (MPA-14) */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.goalcard{margin-bottom:16px;background:#fffaf0;border:2px solid #ffe3b3}
+.goalcard.met{background:#f1fbf3;border-color:#b9e6c4}
+.goalcard .row{flex-wrap:wrap}
+.goalic{font-size:2.2rem}
+.gdots{display:inline-flex;gap:5px;vertical-align:middle;margin-left:4px}
+.gdots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--acc);background:#fff}
+.gdots i.on{background:var(--ok);border-color:var(--ok)}
+.streak{text-align:center;background:#fff;border-radius:14px;padding:6px 12px;border:2px solid var(--line)}
+.streak b{display:block;font-size:1.3rem}
+.streak small{color:var(--mute);font-weight:700}
+.goalleft .gdots{margin-left:6px}
+input.tm{width:auto;min-width:120px;padding:8px 10px}
+/* contest skills map and trends (MPA-26) */
+.sbar{display:inline-block;width:70px;height:10px;border-radius:99px;background:#eef0fb;vertical-align:middle;overflow:hidden}
+.sbar i{display:block;height:100%;border-radius:99px}
+.nowrap{white-space:nowrap}
+table.skills td:first-child a{text-decoration:none;font-weight:700}
+.tiers .stat b{font-size:1.3rem}
+.trend{margin:0}
+.trend svg{width:100%;max-width:520px;height:auto;display:block}
+.trend figcaption{font-size:.9rem;margin-top:4px}
+ol.sugg{margin:6px 0 0;padding-left:1.3em}
+ol.sugg li{margin:.45em 0}
+.mtrends{margin-top:4px}
+.mtrends summary{cursor:pointer;font-weight:800;padding:4px 0}
+.mtrends>.stack{margin-top:10px}
+@media (max-width:520px){table.skills th:nth-child(4),table.skills td:nth-child(4){display:none}}

@@ -140,9 +140,25 @@ and on-device voices first, so it also works offline) and turns maths into words
 Grade 1; or every grade; or only on the 🔊 button) and the speed. When reading is on, each choice has its own 🔊 button and short
 feedback is spoken too.
 
+Daily goal and streak (MPA-14): `habit.js`. A grown-up sets 1–3 short rounds a day (default 1) on the Grown-ups page; any finished
+practice, review or mock round counts (from `profile.log`). Days the goal is met go into `profile.goal.met`. The streak counts goal days;
+one missed day in a row is a rest (grace) day and keeps the streak, two in a row start a fresh one. Wording is always positive (no
+"lost" or "broken"). Home shows today's goal with progress dots, the streak and a “Start a round” link (today's review, else the last
+topic). Reminders are opt-in and per device (`store.remind`: time and quiet hours, default 19:30–07:30): a daily calendar event
+(`.ics` download, no child's name in it) and an on-device notification at the reminder time while MathPath is open or installed, only
+when the goal is not done and never in quiet hours. Push and email reminders need parent accounts and a server (MPA-37).
+
+Contest skills map and trends (MPA-26): `mockstats.js`. Each handed-in mock adds an entry to `profile.mocks` (at most 60): per question
+the skill (contest topic), point tier, right/blank and seconds on screen. The mock result screen shows accuracy and points missed per
+skill and per point tier (not for MOEMS, which has one tier), three skills to practise next (most points missed over the last 5 mocks,
+then skills that have not come up), and “Where the time went” (time per question against the time limit, the longest questions, quick
+answers that missed, slowest skill), framed as planning, not speed. The contest page has a score trend chart (last 12 mocks, full and
+mini) and the skills map over the last 5 mocks with time per question. Only mocks handed in after this update are included.
+
 ## Tests
 
 ```sh
+node scripts/unit_test.js               # pure helpers: daily goal/streak, quiet hours, contest skills map (no browser)
 npm i --no-save playwright && npx playwright install chromium
 node scripts/ui_test.js                 # every topic × Easy/Medium/Hard through the real UI (about 10 minutes)
 node scripts/ui_test.js --grade 2       # one grade; also --topics g2_8,g3_9, --levels 1,3, --quiet
