@@ -258,8 +258,19 @@ const plain = s => String(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(
     await page.goto(base); await page.waitForSelector('.planc', { timeout: 3000 }).catch(() => fail(ctx, 'countdown card missing on Home'));
     const pc = await page.$eval('.planc', e => e.innerText).catch(() => '');
     if (!/40\s*days to go/.test(pc) || !/This week|Mock day/.test(pc) || /undefined|NaN/.test(pc)) fail(ctx, 'countdown card text looks wrong: ' + plain(pc).slice(0, 160));
-    /* the KA34 mini mock above was handed in today, so this week's mock step must already count as done */
-    if (!/(Mini|Full) mock[^]*\(done\)/.test(pc)) fail(ctx, 'this week\'s mock step missing or not counted as done: ' + plain(pc).slice(0, 200));
+    /* this week's mock step counts as done once a mock of the plan's grade is handed in this week. Only the shard for that grade
+       played one above (--grade runs one contest grade or none), so hand in a mini mock here when none was, then check Home again */
+    if (!/(Mini|Full) mock/.test(pc)) fail(ctx, 'this week\'s mock step missing: ' + plain(pc).slice(0, 200));
+    const played = await page.evaluate(g => (JSON.parse(localStorage.getItem('mathpath:v1')).profiles.Test.mocks || []).some(m => m.g === g), cp && cp.g);
+    if (!played && cp && cp.g) {
+      if (/\(done\)/.test(pc)) fail(ctx, 'mock step counted as done before any mock of ' + cp.g + ' was handed in');
+      await page.goto(`${base}#/m/${cp.g}?k=mini`); await page.waitForSelector('[data-act=mfinish]', { timeout: 5000 }).catch(() => fail(ctx, 'plan grade mock did not start'));
+      await page.click('[data-act=mfinish]'); await page.click('[data-act=msubmit]');
+      await page.waitForSelector('.result', { timeout: 3000 }).catch(() => fail(ctx, 'plan grade mock results did not open'));
+      await page.goto(base); await page.waitForSelector('.planc', { timeout: 3000 }).catch(() => fail(ctx, 'countdown card missing on Home after the mock'));
+    }
+    const pc2 = await page.$eval('.planc', e => e.innerText).catch(() => '');
+    if (!/(Mini|Full) mock[^]*\(done\)/.test(pc2)) fail(ctx, 'this week\'s mock step not counted as done after a mock was handed in: ' + plain(pc2).slice(0, 200));
   }
 
   await browser.close(); server.close();
