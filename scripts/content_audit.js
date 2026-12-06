@@ -30,6 +30,8 @@
      ERROR  remainder        Grade 4 or 5 without remainder-interpretation word problems (MPA-49)
      ERROR  no-activity      MPA-40 pilot topic (MP.ACT_TOPICS) with a round that has no activity-style question (q.ty:
                              match the model, spot the mistake, show it two ways)
+     ERROR  no-hands-on      MPA-21 pilot topic (MP.IA_TOPICS) with a round that has no hands-on question (q.ia: drag to order or sort,
+                             number-line placement, build a number), or a hands-on question whose own answer does not score as right
      ERROR  level-split      MPA-22 topic (MP.LEVEL_TOPICS: shapes, clocks, money, fractions of shapes) whose levels are not clearly
                              apart: more than 20% of Hard questions are facts that also appear at Easy, under 50% of Hard questions
                              use a harder variant (q.x: turned or stretched shape, NOT question, near distractors, two steps…), or
@@ -57,6 +59,7 @@ require(path.join(ROOT, 'curriculum.js'));
 require(path.join(ROOT, 'curriculum35.js'));
 require(path.join(ROOT, 'qtypes.js'));
 require(path.join(ROOT, 'variety.js'));
+require(path.join(ROOT, 'interact.js'));
 const MP = globalThis.MP;
 
 const NAMES = ['Mia', 'Leo', 'Ava', 'Sam', 'Zoe', 'Ben', 'Ivy', 'Max', 'Nora', 'Eli'];
@@ -106,30 +109,32 @@ const rows = [], issues = [];
 for (const t of topics) {
   const r = { grade: t.g, id: t.id, name: t.name, std: t.std, levels: {} };
   for (const lv of [1, 2, 3]) {
-    const sizes = [], distinct = new Set(), allAns = new Set(), keyList = []; let xq = 0, minAct = PER, minStrat = PER, minWord = PER, word = 0, n = 0, repAns = 0, dupRounds = 0, facts = 0, bridged = 0, ansCap = 0;
+    const sizes = [], distinct = new Set(), allAns = new Set(), keyList = []; let xq = 0, minIa = PER, iaBad = 0, iaBadEx = '', minAct = PER, minStrat = PER, minWord = PER, word = 0, n = 0, repAns = 0, dupRounds = 0, facts = 0, bridged = 0, ansCap = 0;
     for (let s = 0; s < ROUNDS; s++) {
-      const qs = MP.makeSet([t.id], PER, 1000 + s * 7 + lv, lv), keys = new Set(), ans = new Set(), ansN = {}; let dup = false, rw = 0, rs = 0, ra = 0;
+      const qs = MP.makeSet([t.id], PER, 1000 + s * 7 + lv, lv), keys = new Set(), ans = new Set(), ansN = {}; let dup = false, rw = 0, rs = 0, ra = 0, ri = 0;
       for (const q of qs) {
         n++; if (isWord(q)) { word++; rw++; }
         if (q.st) rs++;
         if (q.ty) ra++;
+        if (q.ia) { ri++; if (!(MP.IA && MP.IA.check(q, MP.IA.ansValue(q)))) { iaBad++; iaBadEx = q.t; } }
         if (q.sty === '2step') twoStep[t.g + lv] = true;
         if (q.sty === 'rem') remainder.add(t.g);
         if (q.sty && (t.g === '1' || t.g === '2')) { storyTypes.all.add(q.sty); if (lv === 3) storyTypes.hard.add(q.sty); }
         const br = bridge(q); if (br !== null) { facts++; if (br) bridged++; }
         ansN[q.a] = (ansN[q.a] || 0) + 1; allAns.add(q.a);
-        const ns = nums(q); sizes.push(ns.length ? Math.max(...ns) : 0);
+        /* MPA-21: hands-on questions get harder by scaffolding (fewer labels, more cards, a trade), not number size, so they stay out of the size check */
+        const ns = nums(q); if (!q.ia) sizes.push(ns.length ? Math.max(...ns) : 0);
         const k = factKey(q); distinct.add(k); keyList.push(k); if (q.x) xq++;
         if (keys.has(k)) dup = true; keys.add(k);
         if (ans.has(q.a)) repAns++; ans.add(q.a);
       }
       if (dup) dupRounds++;
-      minWord = Math.min(minWord, rw); minStrat = Math.min(minStrat, rs); minAct = Math.min(minAct, ra);
+      minWord = Math.min(minWord, rw); minStrat = Math.min(minStrat, rs); minAct = Math.min(minAct, ra); minIa = Math.min(minIa, ri);
       if (Math.max(...Object.values(ansN)) > 2) ansCap++;
     }
     sizes.sort((a, b) => a - b);
     r.levels[lv] = { med: median(sizes), p90: sizes[Math.floor(sizes.length * 0.9)] || 0, distinct: distinct.size, of: n,
-      repAns: +(repAns / ROUNDS).toFixed(1), dupFact: dupRounds, ansCap, word: Math.round(100 * word / n), minWord: Math.round(100 * minWord / PER), minStrat, minAct,
+      repAns: +(repAns / ROUNDS).toFixed(1), dupFact: dupRounds, ansCap, word: Math.round(100 * word / n), minWord: Math.round(100 * minWord / PER), minStrat, minAct, minIa, iaBad, iaBadEx,
       distinctAns: allAns.size, facts, bridge: facts ? Math.round(100 * bridged / facts) : null, x: Math.round(100 * xq / n), keys: keyList, keySet: distinct };
   }
   const L = r.levels, split = SPLIT.includes(t.id), numeric = L[2].med >= 5 && !split;
@@ -156,6 +161,10 @@ for (const t of topics) {
     for (const lv of [1, 2, 3]) if (L[lv].minWord < 25) issues.push(['ERROR', 'few-word', t, `${LV[lv]}: a round has only ${L[lv].minWord}% word problems (need 25%)`]);
   if (OPS35.includes(t.id)) for (const lv of [1, 2, 3]) if (L[lv].minWord < 20) issues.push(['ERROR', 'few-word', t, `${LV[lv]}: a round has only ${L[lv].minWord}% word problems (need 20%)`]);
   if (t.s) for (const lv of [1, 2, 3]) if (!L[lv].minStrat) issues.push(['ERROR', 'no-strategy', t, `${LV[lv]}: a round has no strategy question`]);
+  if ((MP.IA_TOPICS || []).includes(t.id)) for (const lv of [1, 2, 3]) {
+    if (!L[lv].minIa) issues.push(['ERROR', 'no-hands-on', t, `${LV[lv]}: a round has no hands-on question`]);
+    if (L[lv].iaBad) issues.push(['ERROR', 'no-hands-on', t, `${LV[lv]}: ${L[lv].iaBad} hands-on question(s) whose own answer does not score as right, e.g. ${L[lv].iaBadEx}`]);
+  }
   if ((MP.ACT_TOPICS || []).includes(t.id)) for (const lv of [1, 2, 3]) if (!L[lv].minAct) issues.push(['ERROR', 'no-activity', t, `${LV[lv]}: a round has no activity-style question`]);
   if (STRAT_REQ.includes(t.id) && !t.s) issues.push(['ERROR', 'no-strategy', t, 'topic has no strategy question types']);
   rows.push(r);

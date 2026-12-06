@@ -1,0 +1,472 @@
+/* MathPath hands-on question types (MPA-21): drag-and-drop ordering and sorting, number-line placement, and build-a-number with
+   place-value blocks. Every type works with touch, mouse and keyboard, and is scored like any other question (same levels,
+   tries, stars, review list and misconception feedback).
+
+   Question format: the normal question object ({ t, v, a, e, h, m }, with c = null) plus
+     q.ia = { k, … }    the interaction. q.v is the print version (worksheets); q.a is the answer as the answer key prints it.
+       k 'nline'   ticks: labels left to right, show: indices with a visible label, ans: index of the right tick
+       k 'order'   items: cards in the starting order, ans: the cards in the right order, dir: 'up' | 'down'
+       k 'group'   items: cards, bins: [name A, name B], ans: 'A' or 'B' per card ('ABBA')
+       k 'build'   places: ['h','t','o'] or ['t','o'], target, need: { p, n } (use exactly n blocks of place p) or null,
+                   total: show the running total (Easy), std: one right set of counts
+   Answer values (what the widget hands to submit, and what misconception tags q.m are keyed by):
+       nline 'index' · order 'card|card|…' · group 'ABBA' · build 'h,t,o' (blocks per place). check(q, v) scores one.
+       build accepts any blocks that make the number (3 tens 13 ones is 43) unless need asks for an exact count.
+
+   Generators are tagged IA (f.ia) and appended to each pilot topic's generator list (after the activity generators), so saved
+   question-type numbers keep pointing at the same generators. topic.i lists them; makeSet keeps slot 5 of each 10 for one.
+   Pilot topics (MP.IA_TOPICS): K Topics 5 and 10, G1 Topics 8–9, G2 Topics 4, 10 and 15, G3 Topic 9, G4 Topics 7 and 12, G5 Topic 1.
+
+   Widget (browser only): MP.IA.html(q) draws it, mount(el, q) wires it up, value() reads it (null = not finished yet; needMsg()
+   says what is missing), lock(ok) freezes it and, after a miss, shows the right answer. solve(wrong) is a hook for the browser test. */
+(function (root) {
+  'use strict';
+  const MP = root.MP, H = MP._h, T = MP.T;
+  const { hint, hp, L, riU, pick, shuf, rnd, Q, mis } = H;
+  const IA = (k, f) => { f.ia = k; return f; };
+  const lvOf = () => L(1, 2, 3);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const PV = { h: 100, t: 10, o: 1 }, PN = { h: ['hundred', 'hundreds'], t: ['ten', 'tens'], o: ['one', 'ones'] }, CAP = 19;
+  const pw = (n, p) => `${n} ${PN[p][n === 1 ? 0 : 1]}`;
+  const cap1 = s => s[0].toUpperCase() + s.slice(1);
+
+  Object.assign(MP.MIS, {
+    'nl-count-ticks': 'Counts the tick marks instead of the jumps (spaces) on a number line, so lands one tick short',
+    'nl-whole-line': 'Treats a number line from 0 to 2 as one whole when placing a fraction',
+    'longer-decimal': 'Thinks a decimal with more digits is bigger (0.45 > 0.5)',
+    'pv-zero': 'Skips a zero place when building a number with blocks (507 built as 5 hundreds 7 tens)',
+    'pv-reversed': 'Swaps the tens and ones when building a number',
+    'ignore-trade': 'Builds the number the usual way instead of trading a ten (or a hundred) for smaller blocks',
+    'even-tens': 'Looks at the tens digit instead of the ones digit to decide even or odd',
+    'odd-is-prime': 'Thinks every odd number is prime'
+  });
+
+  /* ---------- print pictures (also what fact keys are made from) ---------- */
+  const NW = 560, NP = 28, NY = 52;
+  const nx = (i, n) => NP + i * (NW - 2 * NP) / (n - 1);
+  function nlSvg(ia, extra, attrs) {
+    const n = ia.ticks.length;
+    let s = `<line x1="${NP - 14}" y1="${NY}" x2="${NW - NP + 14}" y2="${NY}" stroke="#334" stroke-width="3"/><path d="M${NP - 20} ${NY}l9 -6v12z M${NW - NP + 20} ${NY}l-9 -6v12z" fill="#334"/>`;
+    ia.ticks.forEach((lab, i) => {
+      const on = ia.show.includes(i), x = nx(i, n).toFixed(1);
+      s += `<line x1="${x}" y1="${NY - (on ? 12 : 8)}" x2="${x}" y2="${NY + (on ? 12 : 8)}" stroke="#334" stroke-width="${on ? 3 : 2}"/>`;
+      if (on) s += `<text x="${x}" y="${NY + 34}" text-anchor="middle" font-size="17" font-weight="700" fill="#1f2544">${esc(lab)}</text>`;
+    });
+    return `<svg class="vis nl" viewBox="0 0 ${NW} 96" width="${NW}" height="96"${attrs || ' aria-hidden="true"'}>${s}${extra || ''}</svg>`;
+  }
+  const cards = items => `<div class="iacards">${items.map(x => `<span class="iacard">${esc(x)}</span>`).join('')}</div>`;
+  const boxes = bins => `<div class="iabox2">${bins.map(b => `<div class="iabox"><b>${esc(b)}</b></div>`).join('')}</div>`;
+  const chart = places => `<table class="pvchart"><tr>${places.map(p => `<th>${cap1(PN[p][1])}</th>`).join('')}</tr><tr>${places.map(() => '<td></td>').join('')}</tr></table>`;
+  const plain = s => String(s).replace(/<[^>]*>/g, '');
+
+  /* ---------- number line placement ---------- */
+  /* explanations count from the nearest tick with a visible label */
+  const near = (show, i) => show.slice().sort((a, b) => Math.abs(a - i) - Math.abs(b - i) || a - b)[0];
+  function nlQ(t, ticks, show, ans, e, h) {
+    const ia = { k: 'nline', ticks, show, ans };
+    const q = Q(t, nlSvg(ia), ticks[ans], null, e, { ia });
+    q.say = `${plain(t)} The number line goes from ${ticks[0]} to ${ticks[ticks.length - 1]}.`;
+    return hint(q, h);
+  }
+  /* whole numbers (1.NBT, 2.MD.B.6): Easy 0–20 or 10–30 labelled every 5; Medium a stretch of 20 labelled at the ends and the
+     middle; Hard 0–100 in 5s with only the ends labelled */
+  const gNlWhole = IA('nline', () => {
+    const lv = lvOf(), lo = L(pick([0, 10]), 10 * riU(0, 7), 0), step = L(1, 1, 5), n = 21, show = L([0, 5, 10, 15, 20], [0, 10, 20], [0, 20]);
+    const ticks = Array.from({ length: n }, (_, i) => String(lo + i * step));
+    let ans; do ans = riU(1, n - 2); while (show.includes(ans));
+    const s = near(show, ans), k = Math.abs(ans - s), dir = ans > s ? 'right' : 'left', val = ticks[ans];
+    const q = nlQ(`Mark <b>${val}</b> on the number line.`, ticks, show, ans,
+      `Each tick is ${step} more than the one before. Start at ${ticks[s]} and count ${k} tick${k > 1 ? 's' : ''} to the ${dir}${step > 1 ? ' by 5s' : ''} to reach ${val}.`,
+      [hp('', `Find the numbers that are written. How much does each tick add?${lv === 3 ? ' (There are 20 jumps from 0 to 100.)' : ''}`),
+        hp('', `Start at the nearest written number and count ${step === 1 ? 'by 1s' : 'by ' + step + 's'} to ${val}.`)]);
+    if (k >= 2) mis(q, [[String(ans + (dir === 'right' ? -1 : 1)), 'nl-count-ticks', `Count the jumps, not the tick marks: from ${ticks[s]} to ${val} is ${k} jumps of ${step}.`]]);
+    return q;
+  });
+  /* fractions (3.NF.A.2): Easy 0–1 in halves, thirds or fourths; Medium sixths and eighths too; Hard 0–2, mostly fractions past 1 */
+  const gNlFrac = IA('nline', () => {
+    const lv = lvOf(), d = L(pick([2, 3, 4]), pick([3, 4, 6, 8]), pick([2, 3, 4])), w = lv === 3 ? 2 : 1, n = d * w + 1;
+    const ticks = Array.from({ length: n }, (_, i) => i % d === 0 ? String(i / d) : `${i}/${d}`), show = w === 2 ? [0, d, 2 * d] : [0, d];
+    let ans; do ans = lv === 3 && rnd() < .7 ? riU(d + 1, 2 * d - 1) : riU(1, n - 2); while (show.includes(ans));
+    const f = ticks[ans];
+    const q = nlQ(`Mark <b>${f}</b> on the number line.`, ticks, show, ans,
+      `${w === 2 ? 'Each whole' : 'The whole from 0 to 1'} is cut into ${d} equal parts, so each jump is 1/${d}. ${f} is ${ans} jump${ans > 1 ? 's' : ''} of 1/${d} from 0.`,
+      [hp('', 'How many equal jumps are there from 0 to 1? Each jump is one part of the whole.'), hp('', `Start at 0 and count jumps (spaces, not tick marks) to ${f}.`)]);
+    if (ans > 1) mis(q, [[String(ans - 1), 'nl-count-ticks', `Count the jumps from 0, not the tick marks: ${f} is ${ans} jumps of 1/${d}.`]]);
+    /* reading the whole 0–2 line as one whole puts n/d at the n-th of d parts of the whole line */
+    const half = Math.round(ans / 2);
+    if (w === 2 && ans % 2 === 0 && half !== ans - 1 && !show.includes(half)) mis(q, [[String(half), 'nl-whole-line', `This line goes from 0 to 2. Only the part from 0 to 1 is one whole, cut into ${d} parts.`]]);
+    return q;
+  });
+  /* decimals (4.NF.C.6): Easy tenths with 0, 0.5 and 1 labelled; Medium tenths with the ends only; Hard hundredths between two tenths */
+  const gNlDec = IA('nline', () => {
+    const lv = lvOf(), lo = lv === 3 ? riU(1, 8) : 0, dp = lv === 3 ? 2 : 1, show = L([0, 5, 10], [0, 10], [0, 10]);
+    /* whole hundredths, so 0.1 + 0.2 rounding never shows */
+    const lab = i => lv === 3 ? ((lo * 10 + i) / 100).toFixed(2) : i === 0 ? '0' : i === 10 ? '1' : (i / 10).toFixed(1);
+    const ticks = Array.from({ length: 11 }, (_, i) => lab(i));
+    let ans; do ans = riU(1, 9); while (show.includes(ans));
+    const v = ticks[ans];
+    const q = nlQ(`Mark <b>${v}</b> on the number line.`, ticks, show, ans,
+      `There are 10 equal jumps from ${ticks[0]} to ${ticks[10]}, so each jump is ${lv === 3 ? '0.01 (one hundredth)' : '0.1 (one tenth)'}. ${v} is ${ans} jump${ans > 1 ? 's' : ''} from ${ticks[0]}.`,
+      [hp('', `Count the jumps from ${ticks[0]} to ${ticks[10]}. What is each jump worth?`), hp('', `${v} is ${ans} ${lv === 3 ? 'hundredth' : 'tenth'}${ans > 1 ? 's' : ''} more than ${ticks[0]}.`)]);
+    if (ans > 1) mis(q, [[String(ans - 1), 'nl-count-ticks', `Count the jumps, not the tick marks: ${v} is ${ans} jumps from ${ticks[0]}.`]]);
+    return q;
+  });
+
+  /* ---------- drag the cards into order ---------- */
+  function orderQ(nums, fmt, dir, h) {
+    const v = nums.map(fmt), ans = nums.slice().sort((a, b) => dir === 'up' ? a - b : b - a).map(fmt);
+    let items, g = 0; do items = shuf(v); while (items.join('|') === ans.join('|') && g++ < 50);
+    if (items.join('|') === ans.join('|')) items = ans.slice().reverse();
+    const word = dir === 'up' ? 'least to greatest' : 'greatest to least';
+    const q = Q(`Put the numbers in order from <b>${word}</b>.`, cards(items), ans.join(', '), null,
+      `In order from ${word}: ${ans.join(dir === 'up' ? ' &lt; ' : ' &gt; ')}.`, { ia: { k: 'order', items, ans, dir } });
+    q.say = `Put the numbers in order from ${word}: ${items.join(', ')}.`;
+    return hint(q, h || [hp('', 'Compare the biggest place first. If it is the same, compare the next place.'), hp('', `Find the ${dir === 'up' ? 'least' : 'greatest'} number first and move it to the start.`)]);
+  }
+  const distinct = (k, f) => { const s = new Set(); let g = 0; while (s.size < k && g++ < 400) s.add(f()); return [...s]; };
+  /* numbers to 100 (1.NBT.B.3): Easy 3 numbers from different tens; Medium 4; Hard 4 sharing digits or tens, sometimes greatest first */
+  const gOrder100 = IA('order', () => {
+    const lv = lvOf();
+    let nums;
+    if (lv === 1) nums = shuf([1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 3).map(t => t * 10 + riU(0, 9));
+    else if (lv === 2) nums = distinct(4, () => riU(10, 99));
+    else {
+      const [a, b] = shuf([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+      nums = [...new Set([10 * a + b, 10 * b + a])];
+      let g = 0; while (nums.length < 4 && g++ < 100) nums = [...new Set(nums.concat(10 * pick([a, b]) + riU(0, 9)))];
+    }
+    return orderQ(nums, String, lv === 3 && rnd() < .5 ? 'down' : 'up');
+  });
+  /* numbers to 1,000 (2.NBT.A.4): Easy 3 from different hundreds; Medium 4; Hard 4 made from the same three digits */
+  const gOrder1000 = IA('order', () => {
+    const lv = lvOf();
+    let nums;
+    if (lv === 1) nums = shuf([1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 3).map(h => h * 100 + riU(0, 99));
+    else if (lv === 2) nums = distinct(4, () => riU(100, 999));
+    else {
+      const d = shuf([1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 3);
+      nums = shuf([[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]].map(p => 100 * d[p[0]] + 10 * d[p[1]] + d[p[2]])).slice(0, 4);
+    }
+    return orderQ(nums, String, lv === 3 && rnd() < .5 ? 'down' : 'up');
+  });
+  /* decimals (5.NBT.A.3b): Easy 3 numbers in tenths; Medium 4 mixing tenths and hundredths; Hard 4 to thousandths where the
+     number with more digits is not the bigger one (0.5, 0.47, 0.432, 0.056) */
+  const gOrderDec = IA('order', () => {
+    const lv = lvOf();
+    let nums;
+    if (lv === 1) { const w = riU(0, 3); nums = distinct(3, () => w * 10 + riU(1, 19)).map(x => x / 10); }
+    else if (lv === 2) nums = distinct(4, () => rnd() < .5 ? riU(1, 9) * 10 : riU(1, 99)).map(x => x / 100);
+    else { const a = riU(2, 8); nums = [100 * a, 100 * a - 10 * riU(1, 4), 100 * a - riU(41, 95), 10 * a + riU(1, 9)].map(x => x / 1000); }
+    const fmt = x => String(+x.toFixed(3));
+    const q = orderQ(nums, fmt, 'up', [hp('', 'Line up the decimal points. Compare tenths first, then hundredths, then thousandths.'), hp('', 'Writing zeros at the end can help: 0.5 = 0.500.')]);
+    /* longer-is-bigger: ordered as if the digits after the point were a whole number */
+    const dec = s => +(s.split('.')[1] || '0');
+    const wrong = nums.map(fmt).sort((x, y) => Math.floor(+x) - Math.floor(+y) || dec(x) - dec(y));
+    if (wrong.join('|') !== q.ia.ans.join('|')) mis(q, [[wrong.join('|'), 'longer-decimal', 'A decimal with more digits is not always bigger. Compare tenths first: 0.5 has 5 tenths, 0.45 has only 4.']]);
+    return q;
+  });
+
+  /* ---------- drag the cards into two boxes ---------- */
+  function groupQ(t, items, bins, side, e, h, sayItems) {
+    const ans = items.map(x => side(x) ? 'A' : 'B').join('');
+    const list = k => items.filter((x, i) => ans[i] === k).join(', ') || '(none)';
+    const q = Q(t, cards(items) + boxes(bins), `${bins[0]}: ${list('A')}; ${bins[1]}: ${list('B')}`, null, e, { ia: { k: 'group', items, bins, ans } });
+    q.say = `${plain(t)}${sayItems === false ? '' : ' ' + items.join(', ') + '.'}`;
+    return hint(q, h);
+  }
+  const SORTS = [
+    { bins: ['Animals', 'Food'], a: ['🐶', '🐱', '🐟', '🐥', '🐸', '🐰', '🐻'], b: ['🍎', '🍌', '🍪', '🍓', '🥕', '🧀', '🍇'] },
+    { bins: ['Can fly', 'Cannot fly'], a: ['🦋', '🐝', '✈️', '🎈', '🚁', '🦅'], b: ['🚗', '🐶', '🐟', '🌳', '🏠', '🐢'] },
+    { bins: ['Has wheels', 'No wheels'], a: ['🚗', '🚲', '🚌', '🚂', '🛒', '🚜'], b: ['⛵', '🐴', '🛶', '🎈', '👟', '🌂'] }
+  ];
+  /* classify objects (K.MD.B.3): Easy 4 pictures, animals or food; Medium 6; Hard 6, split unevenly, with a less obvious rule */
+  const gSortK = IA('group', () => {
+    const lv = lvOf(), S = L(SORTS[0], pick(SORTS.slice(0, 2)), pick(SORTS.slice(1))), na = L(2, 3, pick([2, 4])), nb = L(2, 3, 6 - na);
+    const A = shuf(S.a).slice(0, na), B = shuf(S.b).slice(0, nb), items = shuf(A.concat(B));
+    return groupQ(`Sort the pictures: <b>${S.bins[0]}</b> or <b>${S.bins[1]}</b>?`, items, S.bins, x => A.includes(x),
+      `${S.bins[0]}: ${A.join(' ')} (${A.length}). ${S.bins[1]}: ${B.join(' ')} (${B.length}).${A.length !== B.length ? ` There are more ${(A.length > B.length ? S.bins[0] : S.bins[1]).toLowerCase()}.` : ''}`,
+      [hp('', `Look at one picture at a time. Ask: ${S.bins[0].toLowerCase()}, yes or no?`), hp('', 'Yes: put it in the first box. No: put it in the other box.')], false);
+  });
+  /* even and odd (2.OA.C.3): Easy 4 numbers to 10; Medium 6 to 20; Hard 6 two-digit numbers whose tens digit points the other way */
+  const gSortEO = IA('group', () => {
+    const lv = lvOf(); let items, g = 0;
+    do {
+      items = lv === 3 ? distinct(6, () => { const t = riU(1, 9); let o = riU(0, 9); if ((t + o) % 2 === 0) o = (o + 1) % 10; return 10 * t + o; })
+        : distinct(L(4, 6, 6), () => riU(1, L(10, 20, 99)));
+    } while ((items.every(x => x % 2) || items.every(x => !(x % 2))) && g++ < 50);
+    const q = groupQ('Sort the numbers: <b>Even</b> or <b>Odd</b>?', items.map(String), ['Even', 'Odd'], x => +x % 2 === 0,
+      'A number is even when it splits into pairs with none left over. Only the ones digit decides: 0, 2, 4, 6 or 8 means even.',
+      [hp('', 'Make pairs. Is one left over? Then the number is odd.'), hp('', 'Look at the ones digit: 0, 2, 4, 6, 8 means even.')]);
+    if (lv === 3) { const wrong = q.ia.items.map(x => Math.floor(+x / 10) % 2 === 0 ? 'A' : 'B').join(''); if (wrong !== q.ia.ans) mis(q, [[wrong, 'even-tens', 'Look at the ones digit, not the tens digit: 34 is even because 4 is even.']]); }
+    return q;
+  });
+  const isPrime = n => { if (n < 2) return false; for (let i = 2; i * i <= n; i++) if (n % i === 0) return false; return true; };
+  /* factors and multiples (4.OA.B.4): Easy multiples of 2, 5 or 10; Medium multiples of 3, 4 or 6; Hard prime or composite, with odd composites */
+  const gSortMult = IA('group', () => {
+    const lv = lvOf();
+    if (lv === 3) {
+      const P = shuf([2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97]).slice(0, 3);
+      const odd = shuf([9, 15, 21, 25, 27, 33, 35, 39, 49, 51, 57, 63, 77, 81, 87, 91, 93]).slice(0, 2), C = odd.concat(pick([12, 18, 24, 32, 44, 56, 62]));
+      const items = shuf(P.concat(C)).map(String), sf = x => { let f = 3; while (x % f) f += 2; return f; };
+      const q = groupQ('Sort the numbers: <b>Prime</b> or <b>Composite</b>?', items, ['Prime', 'Composite'], x => isPrime(+x),
+        `A prime number has exactly two factors: 1 and itself. ${odd.map(x => `${x} = ${sf(x)} × ${x / sf(x)}`).join(' and ')}, so these odd numbers are composite.`,
+        [hp('', 'Try dividing by 2, 3, 5 and 7. If one of them works (and is not the number itself), the number is composite.'), hp('', 'Odd numbers can be composite too: 21 = 3 × 7.')]);
+      const wrong = items.map(x => +x % 2 || +x === 2 ? 'A' : 'B').join('');
+      if (wrong !== q.ia.ans) mis(q, [[wrong, 'odd-is-prime', 'Not every odd number is prime. Check for factors like 3, 5 and 7: 21 = 3 × 7.']]);
+      return q;
+    }
+    const m = lv === 1 ? pick([2, 5, 10]) : pick([3, 4, 6]), k = L(4, 6, 6);
+    let items, g = 0;
+    do items = distinct(k, () => rnd() < .5 ? m * riU(1, lv === 1 ? 10 : 12) : riU(2, m * (lv === 1 ? 10 : 12))); while ((items.every(x => x % m === 0) || items.every(x => x % m)) && g++ < 50);
+    return groupQ(`Sort the numbers: <b>Multiple of ${m}</b> or <b>Not a multiple of ${m}</b>?`, items.map(String), [`Multiple of ${m}`, `Not a multiple of ${m}`], x => +x % m === 0,
+      `Multiples of ${m} are the numbers you say when you skip-count by ${m}: ${Array.from({ length: 8 }, (_, i) => m * (i + 1)).join(', ')}, … A number is a multiple of ${m} when it divides by ${m} with nothing left over.`,
+      [hp('', `Skip-count by ${m}. Do you say the number?`), hp('', `Or divide by ${m}: is anything left over?`)]);
+  });
+
+  /* ---------- build a number with place-value blocks ---------- */
+  function buildQ(t, places, target, need, total, e, h) {
+    const std = places.map((p, k) => k === 0 ? Math.floor(target / PV[p]) : Math.floor(target / PV[p]) % 10);
+    if (need) { const k = places.indexOf(need.p); std[k + 1] += (std[k] - need.n) * 10; std[k] = need.n; }
+    const q = Q(t, chart(places), places.map((p, k) => pw(std[k], p)).join(' '), null, e, { ia: { k: 'build', places, target, need, total, std } });
+    q.say = plain(t);
+    return hint(q, h);
+  }
+  /* teen numbers (K.NBT.A.1): Easy 11–15 with the total shown; Medium 11–19; Hard one more or one less than a teen number */
+  const gBuildK = IA('build', () => {
+    const lv = lvOf(), n = L(riU(11, 15), riU(11, 19), riU(12, 18)), mo = lv === 3 ? pick([1, -1]) : 0, base = n - mo;
+    const t = lv === 3 ? `Build the number that is <b>1 ${mo > 0 ? 'more' : 'less'} than ${base}</b>.` : `Build <b>${n}</b> with tens and ones.`;
+    return buildQ(t, ['t', 'o'], n, null, lv === 1, `${lv === 3 ? `1 ${mo > 0 ? 'more' : 'less'} than ${base} is ${n}. ` : ''}${n} is 1 ten and ${pw(n - 10, 'o')}.`,
+      [hp('', 'A ten is a stick of 10 ones.'), hp('', lv === 3 ? `Build ${base} first, then ${mo > 0 ? 'add' : 'take away'} 1 one.` : `${n} is 10 and ${n - 10} more.`)]);
+  });
+  /* tens and ones (1.NBT.B.2): Easy to 50 with the total shown; Medium to 99; Hard: use exactly one ten fewer (trade a ten for 10 ones) */
+  const gBuild1 = IA('build', () => {
+    const lv = lvOf(), n = L(riU(11, 50), riU(10, 99), riU(21, 99)), tens = Math.floor(n / 10), o = n % 10, need = lv === 3 ? { p: 't', n: tens - 1 } : null;
+    const q = buildQ(need ? `Build <b>${n}</b> using exactly <b>${pw(need.n, 't')}</b>.` : `Build <b>${n}</b> with tens and ones.`, ['t', 'o'], n, need, lv === 1,
+      need ? `${n} is ${pw(tens, 't')} ${pw(o, 'o')}. Trade 1 ten for 10 ones: ${pw(need.n, 't')} ${pw(o + 10, 'o')} is still ${n}.` : `${n} is ${pw(tens, 't')} and ${pw(o, 'o')}.`,
+      [hp('', 'The tens digit says how many tens. The ones digit says how many ones.'), hp('', need ? '1 ten is the same as 10 ones.' : `In ${n}, the ${String(n)[0]} is in the tens place.`)]);
+    if (need) mis(q, [[`${tens},${o}`, 'ignore-trade', `That makes ${n}, but with ${pw(tens, 't')}. Use ${pw(need.n, 't')}: trade 1 ten for 10 ones.`]]);
+    else if (o && o !== tens) mis(q, [[`${o},${tens}`, 'pv-reversed', `That makes ${10 * o + tens}. The first digit of ${n} is the tens.`]]);
+    return q;
+  });
+  /* hundreds, tens and ones (2.NBT.A.1): Easy 100–499 with the total shown; Medium to 999, often with a zero; Hard: one hundred fewer */
+  const gBuild2 = IA('build', () => {
+    const lv = lvOf(); let h, t, o;
+    if (lv === 1) { h = riU(1, 4); t = riU(1, 9); o = riU(1, 9); }
+    else if (lv === 2) { h = riU(1, 9); t = riU(0, 9); o = riU(0, 9); if (rnd() < .5) { if (rnd() < .5) t = 0; else o = 0; } }
+    else { h = riU(2, 9); t = riU(0, 9); o = riU(0, 9); }
+    const n = 100 * h + 10 * t + o, need = lv === 3 ? { p: 'h', n: h - 1 } : null;
+    const q = buildQ(need ? `Build <b>${n}</b> using exactly <b>${pw(need.n, 'h')}</b>.` : `Build <b>${n}</b> with hundreds, tens and ones.`, ['h', 't', 'o'], n, need, lv === 1,
+      need ? `${n} is ${pw(h, 'h')} ${pw(t, 't')} ${pw(o, 'o')}. Trade 1 hundred for 10 tens: ${pw(h - 1, 'h')} ${pw(t + 10, 't')} ${pw(o, 'o')} is still ${n}.`
+        : `${n} is ${pw(h, 'h')}, ${pw(t, 't')} and ${pw(o, 'o')}.${t === 0 || o === 0 ? ' A zero means no blocks in that place.' : ''}`,
+      [hp('', 'Read the number one digit at a time: hundreds, tens, ones.'), hp('', need ? '1 hundred is the same as 10 tens.' : 'A 0 digit means no blocks of that kind.')]);
+    if (need) mis(q, [[`${h},${t},${o}`, 'ignore-trade', `That makes ${n}, but with ${pw(h, 'h')}. Use ${pw(h - 1, 'h')}: trade 1 hundred for 10 tens.`]]);
+    else if (t === 0 && o) mis(q, [[`${h},${o},0`, 'pv-zero', `That makes ${100 * h + 10 * o}. ${n} has 0 tens, so the ${o} goes in the ones.`]]);
+    return q;
+  });
+
+  /* ---------- scoring ---------- */
+  function check(q, v) {
+    const ia = q && q.ia; if (!ia || v == null) return false;
+    v = String(v);
+    if (ia.k === 'nline') return v === String(ia.ans);
+    if (ia.k === 'order') return v === ia.ans.join('|');
+    if (ia.k === 'group') return v === ia.ans;
+    if (ia.k === 'build') {
+      const n = v.split(',').map(Number); if (n.length !== ia.places.length || n.some(x => !(x >= 0 && x <= CAP))) return false;
+      const sum = ia.places.reduce((s, p, k) => s + n[k] * PV[p], 0);
+      return sum === ia.target && (!ia.need || n[ia.places.indexOf(ia.need.p)] === ia.need.n);
+    }
+    return false;
+  }
+
+  /* the answer as a widget value (for the content audit and tests) */
+  function ansValue(q) { const ia = q.ia; return ia.k === 'nline' ? String(ia.ans) : ia.k === 'order' ? ia.ans.join('|') : ia.k === 'group' ? ia.ans : ia.std.join(','); }
+
+  /* ---------- pilot topics ---------- */
+  const IAS = { k5: [gSortK], k10: [gBuildK], g1_8: [gBuild1], g1_9: [gNlWhole, gOrder100], g2_4: [gSortEO], g2_10: [gBuild2, gOrder1000], g2_15: [gNlWhole], g3_9: [gNlFrac], g4_7: [gSortMult], g4_12: [gNlDec], g5_1: [gOrderDec] };
+  Object.entries(IAS).forEach(([id, gs]) => { const t = T.find(x => x.id === id); if (t) { t.gens = t.gens.concat(gs); t.i = gs; } });
+  MP.IA_TOPICS = Object.keys(IAS).filter(id => T.some(t => t.id === id));
+
+  /* ================= widget (browser only) ================= */
+  let C = null; /* { q, el, st, locked, reveal, live, dragged } */
+  const BLK = {
+    h: '<svg viewBox="0 0 34 34" width="34" height="34" aria-hidden="true"><rect x="1" y="1" width="32" height="32" fill="#cfe8ff" stroke="#2b6cb0" stroke-width="2"/><path d="M7.4 1V33M13.8 1V33M20.2 1V33M26.6 1V33M1 7.4H33M1 13.8H33M1 20.2H33M1 26.6H33" stroke="#2b6cb0" stroke-width=".7" opacity=".6"/></svg>',
+    t: '<svg viewBox="0 0 10 34" width="10" height="34" aria-hidden="true"><rect x="1" y="1" width="8" height="32" fill="#bfe5c8" stroke="#2f855a" stroke-width="1.6"/><path d="M1 7.4H9M1 13.8H9M1 20.2H9M1 26.6H9" stroke="#2f855a" stroke-width=".7"/></svg>',
+    o: '<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><rect x="1" y="1" width="8" height="8" fill="#ffd9a0" stroke="#c05621" stroke-width="1.4"/></svg>'
+  };
+  function init(q) {
+    const ia = q.ia;
+    if (ia.k === 'nline') return { v: null };
+    if (ia.k === 'order') return { o: ia.items.slice(), sel: null };
+    if (ia.k === 'group') return { b: ia.items.map(() => '?'), sel: null };
+    return { n: ia.places.map(() => 0) };
+  }
+  function value() {
+    if (!C) return null;
+    const ia = C.q.ia, st = C.st;
+    if (ia.k === 'nline') return st.v == null ? null : String(st.v);
+    if (ia.k === 'order') return st.o.join('|');
+    if (ia.k === 'group') return st.b.includes('?') ? null : st.b.join('');
+    return st.n.every(x => !x) ? null : st.n.join(',');
+  }
+  function needMsg() {
+    const k = C && C.q.ia.k;
+    return k === 'nline' ? 'Put the marker on the number line first: tap the line or drag the marker.' : k === 'group' ? 'Put every card in a box first.' : 'Add some blocks first.';
+  }
+  const tip = s => `<p class="iatip">${s}</p>`;
+  const live = () => `<p class="sr" aria-live="polite" id="iaLive">${esc(C.live || '')}</p>`;
+  function bodyNline() {
+    const ia = C.q.ia, n = ia.ticks.length, v = C.st.v;
+    const pin = (i, cls) => `<g class="nlm${cls ? ' ' + cls : ''}" transform="translate(${nx(i, n).toFixed(1)} 0)"><path d="M0 ${NY - 4} L-10 ${NY - 26} A12 12 0 1 1 10 ${NY - 26} Z"/></g>`;
+    const attrs = ` role="slider" tabindex="${C.locked ? -1 : 0}" data-f="nl" aria-label="Number line marker" aria-valuemin="0" aria-valuemax="${n - 1}" aria-valuenow="${v == null ? 0 : v}" aria-valuetext="${v == null ? 'not placed yet' : `tick ${v} of ${n - 1}, counting from ${esc(ia.ticks[0])}`}"${C.locked ? ' aria-disabled="true"' : ''}`;
+    return `<div class="ianl">${nlSvg(ia, (C.reveal ? pin(ia.ans, 'ok') : '') + (v == null ? '' : pin(v, C.reveal ? 'no' : '')), attrs)}</div>${C.locked ? '' : tip('Tap the line or drag the marker. With a keyboard, use the arrow keys.')}`;
+  }
+  function cardBtn(i, label, extra, aria) {
+    const sel = C.st.sel === i;
+    return `<button type="button" class="iac${sel ? ' sel' : ''}${extra || ''}" data-i="${i}" data-f="c${i}" aria-pressed="${sel}" aria-label="${esc(aria || label)}" ${C.locked ? 'disabled' : ''}>${esc(label)}</button>`;
+  }
+  function bodyOrder() {
+    const ia = C.q.ia, o = C.st.o;
+    return `<div class="iaord">${o.map((x, i) => cardBtn(i, x, C.reveal ? (x === ia.ans[i] ? ' ok' : ' no') : '', `${x}, place ${i + 1} of ${o.length}`)).join('')}</div>
+      <div class="iaends" aria-hidden="true"><span>◀ ${ia.dir === 'up' ? 'least' : 'greatest'}</span><span>${ia.dir === 'up' ? 'greatest' : 'least'} ▶</span></div>
+      ${C.reveal ? `<div class="iaord ans" aria-label="The right order">${ia.ans.map(x => `<span class="iacard ok">${esc(x)}</span>`).join('')}</div>` : ''}
+      ${C.locked ? '' : tip('Drag a card to its place, or tap two cards to swap them. With a keyboard: Tab to a card and press ← or →.')}${live()}`;
+  }
+  function bodyGroup() {
+    const ia = C.q.ia, b = C.st.b, sel = C.st.sel, nm = k => k === '?' ? 'cards to sort' : ia.bins[k === 'A' ? 0 : 1];
+    const cardsIn = k => ia.items.map((x, i) => b[i] === k ? cardBtn(i, x, C.reveal && k !== '?' ? (ia.ans[i] === k ? ' ok' : ' no') : '', `${x}${k === '?' ? '' : ', in ' + nm(k)}`) : '').join('');
+    const area = (k, label) => `<div class="iabin${k === '?' ? ' pool' : ''}${sel != null && b[sel] !== k ? ' target' : ''}" data-bin="${k}"><button type="button" class="iabtn" data-bin="${k}" data-f="bin${k}" ${C.locked ? 'disabled' : ''} aria-label="${esc(k === '?' ? 'Cards to sort (put the chosen card back here)' : 'Box: ' + label + (sel != null ? '. Put the chosen card here' : ''))}">${esc(label)}</button><div class="iabody">${cardsIn(k) || (k === '?' ? '<span class="muted iadone">All sorted! Press ✔ Check.</span>' : '')}</div></div>`;
+    return `<div class="iagrp">${area('?', 'Cards to sort')}<div class="iabins">${area('A', ia.bins[0])}${area('B', ia.bins[1])}</div></div>
+      ${C.locked ? '' : tip('Drag each card into a box, or tap a card and then a box. With a keyboard: Tab to a card and press 1 or 2 (0 sends it back).')}${live()}`;
+  }
+  function bodyBuild() {
+    const ia = C.q.ia, n = C.st.n, sum = ia.places.reduce((s, p, k) => s + n[k] * PV[p], 0);
+    const col = (p, k) => `<div class="iacol p${p}" data-col="${k}"><div class="iahd">${cap1(PN[p][1])}</div>
+      <div class="iablocks">${Array.from({ length: n[k] }, () => `<span class="blk" data-rm="${k}">${BLK[p]}</span>`).join('')}</div>
+      <div class="iacnt" aria-hidden="true">${n[k]}</div>
+      <div class="iapm"><button type="button" data-pm="-1" data-k="${k}" data-f="m${k}" aria-label="Take away one ${PN[p][0]} (now ${n[k]})" ${C.locked || !n[k] ? 'disabled' : ''}>−</button><button type="button" data-pm="1" data-k="${k}" data-f="p${k}" aria-label="Add one ${PN[p][0]} (now ${n[k]})" ${C.locked || n[k] >= CAP ? 'disabled' : ''}>+</button></div></div>`;
+    return `<div class="iabuild">${C.locked ? '' : `<div class="iatray">${ia.places.map((p, k) => `<span class="blk src p${p}" data-add="${k}" title="Drag a ${PN[p][0]} onto the mat" aria-hidden="true">${BLK[p]}</span>`).join('')}<span class="muted">Drag blocks onto the mat, or use + and −.</span></div>`}
+      <div class="iamat" data-mat="1">${ia.places.map(col).join('')}</div>
+      ${ia.total ? `<div class="iatot">You made <b>${sum}</b></div>` : ''}
+      ${C.reveal ? `<div class="fb hint" style="margin-top:8px">One way: ${esc(C.q.a)}</div>` : ''}
+      <p class="sr" aria-live="polite" id="iaLive">${esc(ia.places.map((p, k) => pw(n[k], p)).join(', '))}</p></div>`;
+  }
+  const BODY = { nline: bodyNline, order: bodyOrder, group: bodyGroup, build: bodyBuild };
+  function html(q) {
+    if (!C || C.q !== q) C = { q, el: null, st: init(q), locked: false, reveal: false, live: '' };
+    return `<div class="iaw ia-${q.ia.k}">${BODY[q.ia.k]()}</div>`;
+  }
+  function draw(focusKey) {
+    if (!C || !C.el) return;
+    const ae = document.activeElement, f = focusKey || (ae && C.el.contains(ae) && ae.getAttribute('data-f'));
+    C.el.innerHTML = html(C.q);
+    if (f) { const x = C.el.querySelector(`[data-f="${f}"]`); if (x && !x.disabled) x.focus({ preventScroll: true }); }
+  }
+  function nlSet(i) {
+    const n = C.q.ia.ticks.length; i = Math.max(0, Math.min(n - 1, i));
+    if (C.st.v === i) return;
+    C.st.v = i; draw('nl');
+  }
+  function nlFromX(svg, x) { const r = svg.getBoundingClientRect(), vx = (x - r.left) * NW / r.width, n = C.q.ia.ticks.length; return Math.round((vx - NP) / ((NW - 2 * NP) / (n - 1))); }
+  function moveCard(from, to) { const o = C.st.o, [x] = o.splice(from, 1); o.splice(to, 0, x); C.live = `${x} moved to place ${to + 1}. Order: ${o.join(', ')}.`; }
+  function putCard(i, k) { C.st.b[i] = k; C.st.sel = null; const ia = C.q.ia; C.live = `${ia.items[i]} ${k === '?' ? 'is back with the cards to sort' : 'is in ' + ia.bins[k === 'A' ? 0 : 1]}.`; }
+  function addBlock(k, d) { const n = C.st.n; n[k] = Math.max(0, Math.min(CAP, n[k] + d)); }
+  const nextUnsorted = () => { const i = C.st.b.indexOf('?'); return i >= 0 ? 'c' + i : null; };
+
+  function onClick(e) {
+    if (!C || C.locked) return;
+    if (C.dragged) { C.dragged = false; e.preventDefault(); return; }
+    const ia = C.q.ia, card = e.target.closest('.iac');
+    if (ia.k === 'order' && card) {
+      const i = +card.dataset.i, s = C.st.sel;
+      if (s == null) C.st.sel = i; else if (s === i) C.st.sel = null;
+      else { const o = C.st.o; [o[s], o[i]] = [o[i], o[s]]; C.st.sel = null; C.live = `Swapped. Order: ${o.join(', ')}.`; }
+      return draw('c' + i);
+    }
+    if (ia.k === 'group') {
+      if (card) { const i = +card.dataset.i; C.st.sel = C.st.sel === i ? null : i; return draw('c' + i); }
+      const bin = e.target.closest('[data-bin]');
+      if (bin && C.st.sel != null) { putCard(C.st.sel, bin.dataset.bin); return draw(nextUnsorted() || 'bin' + bin.dataset.bin); }
+      return;
+    }
+    if (ia.k === 'build') {
+      const pm = e.target.closest('[data-pm]'), src = e.target.closest('[data-add]');
+      if (pm) { addBlock(+pm.dataset.k, +pm.dataset.pm); return draw(pm.dataset.f); }
+      if (src) { addBlock(+src.dataset.add, 1); return draw(); }
+    }
+  }
+  function onKey(e) {
+    if (!C || C.locked) return;
+    const ia = C.q.ia, k = e.key, f = e.target.getAttribute && e.target.getAttribute('data-f');
+    if (ia.k === 'nline' && f === 'nl') {
+      const n = ia.ticks.length, v = C.st.v;
+      const to = k === 'ArrowRight' || k === 'ArrowUp' ? (v == null ? 0 : v + 1) : k === 'ArrowLeft' || k === 'ArrowDown' ? (v == null ? 0 : v - 1)
+        : k === 'Home' ? 0 : k === 'End' ? n - 1 : k === 'PageUp' ? (v || 0) + 5 : k === 'PageDown' ? (v || 0) - 5 : null;
+      if (to != null) { e.preventDefault(); e.stopPropagation(); nlSet(to); }
+      return;
+    }
+    const card = e.target.closest && e.target.closest('.iac'); if (!card) return;
+    const i = +card.dataset.i;
+    if (ia.k === 'order' && (k === 'ArrowLeft' || k === 'ArrowRight')) {
+      e.preventDefault(); e.stopPropagation();
+      const j = i + (k === 'ArrowLeft' ? -1 : 1); if (j < 0 || j >= C.st.o.length) return;
+      moveCard(i, j); C.st.sel = null; return draw('c' + j);
+    }
+    if (ia.k === 'group' && /^[012]$/.test(k)) { e.preventDefault(); e.stopPropagation(); putCard(i, k === '0' ? '?' : k === '1' ? 'A' : 'B'); return draw(nextUnsorted() || 'c' + i); }
+  }
+  /* pointer drags (mouse, pen and touch): a press that moves more than 6px becomes a drag; the drop target is what is under the pointer */
+  function onDown(e) {
+    if (!C || C.locked || (e.button != null && e.button > 0)) return;
+    const ia = C.q.ia;
+    if (ia.k === 'nline') {
+      const svg = e.target.closest('svg.nl'); if (!svg) return;
+      e.preventDefault(); nlSet(nlFromX(svg, e.clientX)); draw('nl');
+      const mv = ev => { const s = C && C.el && C.el.querySelector('svg.nl'); if (s) nlSet(nlFromX(s, ev.clientX)); };
+      const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+      window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+      return;
+    }
+    const el = e.target.closest(ia.k === 'build' ? '[data-add],[data-rm]' : '.iac'); if (!el) return;
+    const x0 = e.clientX, y0 = e.clientY; let ghost = null;
+    const mv = ev => {
+      const dx = ev.clientX - x0, dy = ev.clientY - y0;
+      if (!ghost && Math.hypot(dx, dy) < 6) return;
+      if (!ghost) {
+        ghost = el.cloneNode(true); ghost.classList.add('iaghost'); ghost.removeAttribute('data-f');
+        const r = el.getBoundingClientRect(); Object.assign(ghost.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+        document.body.appendChild(ghost); el.classList.add('lift');
+      }
+      ghost.style.transform = `translate(${dx}px, ${dy}px)`; if (ev.cancelable) ev.preventDefault();
+    };
+    const up = ev => {
+      window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+      if (!ghost || !C) return;
+      ghost.remove(); el.classList.remove('lift'); C.dragged = true; setTimeout(() => { if (C) C.dragged = false; }, 0);
+      const at = ev.type === 'pointercancel' ? null : document.elementFromPoint(ev.clientX, ev.clientY);
+      if (!at || !C.el.contains(at)) { if (ia.k === 'build' && el.dataset.rm != null) { addBlock(+el.dataset.rm, -1); draw(); } return; }
+      if (ia.k === 'order') { const t = at.closest('.iac'); if (t) { moveCard(+el.dataset.i, +t.dataset.i); C.st.sel = null; draw('c' + t.dataset.i); } return; }
+      if (ia.k === 'group') { const b = at.closest('[data-bin]'); if (b) { putCard(+el.dataset.i, b.dataset.bin); draw(nextUnsorted()); } return; }
+      const onMat = at.closest('[data-mat]');
+      if (el.dataset.add != null && onMat) { addBlock(+el.dataset.add, 1); draw(); }
+      else if (el.dataset.rm != null && !onMat) { addBlock(+el.dataset.rm, -1); draw(); }
+    };
+    window.addEventListener('pointermove', mv, { passive: false }); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+  }
+  function mount(el, q) {
+    if (!C || C.q !== q) C = { q, el, st: init(q), locked: false, reveal: false, live: '' }; else C.el = el;
+    el.addEventListener('click', onClick); el.addEventListener('keydown', onKey); el.addEventListener('pointerdown', onDown);
+  }
+  /* after the question locks: freeze; after a miss, show the right answer */
+  function lock(ok) { if (!C) return; C.locked = true; C.reveal = !ok; C.st.sel = null; draw(); }
+  /* hook for the browser test: put the widget in the right state, or a wrong one */
+  function solve(wrong) {
+    if (!C) return false;
+    const ia = C.q.ia, st = C.st;
+    if (ia.k === 'nline') st.v = wrong ? (ia.ans + 1) % ia.ticks.length : ia.ans;
+    else if (ia.k === 'order') st.o = wrong ? ia.ans.slice().reverse() : ia.ans.slice();
+    else if (ia.k === 'group') st.b = (wrong ? ia.ans.replace(/./g, c => c === 'A' ? 'B' : 'A') : ia.ans).split('');
+    else st.n = wrong ? ia.std.map((x, k) => k === ia.std.length - 1 ? (x + 1) % (CAP + 1) : x) : ia.std.slice();
+    draw(); return true;
+  }
+  MP.IA = { check, ansValue, html, mount, value, needMsg, lock, solve, isPrime, CAP, gens: { gNlWhole, gNlFrac, gNlDec, gOrder100, gOrder1000, gOrderDec, gSortK, gSortEO, gSortMult, gBuildK, gBuild1, gBuild2 } };
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -155,10 +155,37 @@ then skills that have not come up), and “Where the time went” (time per ques
 answers that missed, slowest skill), framed as planning, not speed. The contest page has a score trend chart (last 12 mocks, full and
 mini) and the skills map over the last 5 mocks with time per question. Only mocks handed in after this update are included.
 
+Contest plan (MPA-28): `plan.js`. On the Grown-ups page a grown-up picks the contest (Math Kangaroo, MOEMS or another one by name),
+the Contest Prep level to practise with, the contest date, and a weekday and time for mock sessions. Dates are never built in: the
+form links to the official site and the plan can only be made after ticking "I checked this date on the official site". The plan
+(`profile.cplan`) covers the weeks up to contest day (at most the last 16): two contest topics a week, weakest skills from recent
+mocks first (MPA-26), then every other topic; a mini mock each week (the first one as a baseline), a full mock every third week and in
+the two weeks before contest week, and in contest week a light review and a mini mock, never the day before. MOEMS plans use the
+5-problem contest mock every week. Weeks are frozen when the plan is made; "Refresh this week and later" re-plans from the current
+week with the latest mock results. Home shows the countdown, plan progress (topics count when practised that week, a mock when one
+of that contest level was handed in that week), this week's steps with links, and "Mock day today!". Reminders: a calendar file with
+one event per mock session (with an alert) plus the contest day as an all-day event that says to check the official site, and an
+optional on-device notification on mock days at the session time (quiet hours from the daily-goal reminders apply). No child's name
+goes into the calendar file.
+
+Hands-on questions (MPA-21): `interact.js` adds four answer types that use the same levels, tries, stars, review list and
+misconception feedback as every other question: **drag to order** (cards from least to greatest or greatest to least), **drag to sort**
+(cards into two labelled boxes), **number-line placement** (tap the line or drag the marker; snaps to ticks) and **build a number**
+(drag place-value blocks onto a mat or use + / −). Each works with touch, mouse and keyboard (arrow keys move the marker or a card;
+1 / 2 / 0 send a card to a box or back; + / − buttons are ordinary buttons) and has screen-reader labels and a live region. A question
+carries `q.ia` (see the file header); `q.v` is the print version, so worksheets show the number line, cards and boxes or a blank
+place-value chart, and the answer key prints the answer. Build accepts any blocks that make the number unless the question asks for an
+exact count ("Build 43 using exactly 3 tens"). Levels: Easy has more labels on the number line, fewer cards and the running total of
+blocks; Hard has only the end labels, numbers made from the same digits to order (or greatest first), uneven sorts with a trickier rule and a trade in build.
+Pilot topics (`MP.IA_TOPICS`): K Topics 5 and 10, G1 Topics 8–9, G2 Topics 4, 10 and 15, G3 Topic 9, G4 Topics 7 and 12, G5 Topic 1.
+Their generators are appended to the topic and listed in `topic.i`; question 6 of each practice round (slot 5 of each 10 in worksheets)
+is a hands-on one. The audit fails (`no-hands-on`) if a pilot round has none or a hands-on answer key does not score as right; the unit
+tests generate every type at every level, and the browser test plays each kind once with real keyboard and pointer input.
+
 ## Tests
 
 ```sh
-node scripts/unit_test.js               # pure helpers: daily goal/streak, quiet hours, contest skills map (no browser)
+node scripts/unit_test.js               # pure helpers: daily goal/streak, quiet hours, contest skills map, contest plan, hands-on questions (no browser)
 npm i --no-save playwright && npx playwright install chromium
 node scripts/ui_test.js                 # every topic × Easy/Medium/Hard through the real UI (about 10 minutes)
 node scripts/ui_test.js --grade 2       # one grade; also --topics g2_8,g3_9, --levels 1,3, --quiet

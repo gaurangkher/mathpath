@@ -1450,8 +1450,9 @@
         /* MPA-48: slots 2, 5, 8 … of each topic are word problems when the topic has story generators (≥ 25% of a round) */
         /* MPA-46: slots 3, 8 … are strategy questions when the topic has strategy generators (topic.s) */
         /* MPA-40: slot 6 of every 10 is an activity-style question (match the model, spot the mistake, two ways) when the topic has them (topic.a) */
-        const plain = gens.filter(f => !(t.w && f.word) && !(t.s && f.strat) && !(t.a && f.act)), pg = plain.length ? plain : gens;
-        const fn = t.w && k % 3 === 1 && tries < 160 ? pick(t.w) : t.s && k % 5 === 3 && tries < 160 ? pick(t.s) : t.a && k % 10 === 6 && tries < 160 ? pick(t.a) : rnd() < .6 ? pg[k % pg.length] : pick(pg), q = autoHint(easier(fn()));
+        /* MPA-21: slot 5 of every 10 is a hands-on question (drag to order or sort, number-line placement, build a number) when the topic has them (topic.i) */
+        const plain = gens.filter(f => !(t.w && f.word) && !(t.s && f.strat) && !(t.a && f.act) && !(t.i && f.ia)), pg = plain.length ? plain : gens;
+        const fn = t.w && k % 3 === 1 && tries < 160 ? pick(t.w) : t.s && k % 5 === 3 && tries < 160 ? pick(t.s) : t.a && k % 10 === 6 && tries < 160 ? pick(t.a) : t.i && k % 10 === 5 && tries < 160 ? pick(t.i) : rnd() < .6 ? pg[k % pg.length] : pick(pg), q = autoHint(easier(fn()));
         const ks = factKeys(q), a = mkey(q.a);
         const fresh = !ks.some(k => seen.has(k)), okAns = (ansN[a] || 0) < cap, notRecent = !avoid || !ks.some(k => avoid.has(k));
         const ok = tries < 60 ? fresh && okAns && notRecent : tries < 120 ? fresh && okAns : tries < 200 ? fresh : true;

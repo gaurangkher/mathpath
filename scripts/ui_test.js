@@ -10,6 +10,9 @@
    It also plays one mini mock per contest grade (all answers right must score full marks), renders a worksheet with an
    answer key for every topic, opens the review round, the Grown-ups PIN gate and the parent dashboard, checks the contest
    skills map and mock trends (MPA-26) and the daily goal setting and Home goal card (MPA-14).
+   Hands-on questions (MPA-21) are answered through the widget's test hook in the topic rounds, and each kind is also played once
+   with real input: keyboard for all four, mouse/pointer taps and drags for the number line, the cards and the blocks.
+   The contest plan (MPA-28) is made on the Grown-ups page and must show its countdown and this week's steps on Home.
    Any JavaScript error or console error fails the run.
 
    Usage:  node scripts/ui_test.js [--grade 2] [--levels 1,3] [--topics g2_8,g3_9] [--quiet]
@@ -45,23 +48,28 @@ const plain = s => String(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(
   await page.reload();
   const topics = await page.evaluate(() => MP.T.map(t => ({ id: t.id, g: t.g, name: t.name })));
   const grades = await page.evaluate(() => MP.GRADES.map(g => ({ id: g.id, contest: !!g.contest })));
+  const IA_T = await page.evaluate(() => MP.IA_TOPICS || []);
   const sel = topics.filter(t => (!ONLY_G || t.g === ONLY_G) && (!ONLY_T || ONLY_T.split(',').includes(t.id)));
   const t0 = Date.now(); let asked = 0;
 
   /* type or click an answer for the question on screen */
   async function answer(q, val) {
+    if (q.ia) { await page.evaluate(w => MP._iaSolve(w), val === WRONG); await page.click('#iaCheck'); return true; }
     if (q.c) { const b = await page.$(`.choice[data-v="${String(val).replace(/"/g, '\\"')}"]:not([disabled])`); if (!b) return false; await b.click(); return true; }
     for (const ch of String(val)) { const k = await page.$(`.pad [data-v="${ch}"]`); if (!k) return false; await k.click(); }
     await page.click('.pad [data-v="enter"]'); return true;
   }
-  const wrongOf = q => q.c ? q.c.find(c => c !== q.a) : String(Number(q.a) + 1 === Number(q.a) ? 1 : Math.abs(Math.round(Number(q.a))) + 1);
+  const WRONG = '__wrong__';
+  const wrongOf = q => q.ia ? WRONG : q.c ? q.c.find(c => c !== q.a) : String(Number(q.a) + 1 === Number(q.a) ? 1 : Math.abs(Math.round(Number(q.a))) + 1);
 
   for (const t of sel) {
     for (const l of LEVELS) {
       ctx = `${t.id} L${l}`;
       await page.goto(`${base}#/q/${t.id}?l=${l}`); await page.waitForSelector('.qcard', { timeout: 5000 }).catch(() => fail(ctx, 'round did not start'));
+      let sawIa = false;
       for (let i = 0; i < 10; i++) {
-        const q = await page.evaluate(() => { const q = MP._cur(); return q && { t: q.t, a: q.a, c: q.c, k: q.k, lv: q.lv, gen: q.gen }; });
+        const q = await page.evaluate(() => { const q = MP._cur(); return q && { t: q.t, a: q.a, c: q.c, k: q.k, lv: q.lv, gen: q.gen, ia: q.ia ? q.ia.k : null }; });
+        if (q && q.ia) sawIa = true;
         if (!q) { fail(ctx, 'no question on screen'); break; }
         const where = `${ctx} q${i + 1} (type ${q.gen})`, shown = await page.$eval('.qcard', e => e.innerText);
         asked++;
@@ -71,6 +79,8 @@ const plain = s => String(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(
           const vs = await page.$$eval('.choice', bs => bs.map(b => b.dataset.v));
           if (new Set(vs).size !== vs.length) fail(where, 'duplicate choices: ' + vs.join(' | '));
           if (!vs.includes(q.a)) fail(where, `answer "${q.a}" is not a choice: ${vs.join(' | ')}`);
+        } else if (q.ia) {
+          if (!(await page.$('.iaw #iaLive, .iaw svg.nl'))) fail(where, `hands-on ${q.ia} widget did not render`);
         } else {
           const okChars = q.k === 'dec' ? /^\d*\.?\d+$/ : /^\d+$/;
           if (!okChars.test(String(q.a))) fail(where, `answer "${q.a}" cannot be typed on the keypad`);
@@ -86,6 +96,7 @@ const plain = s => String(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(
         await nb.click(); await page.waitForTimeout(15);
       }
       if (!(await page.$('.result'))) fail(ctx, 'round did not end on the results card');
+      if (IA_T.includes(t.id) && !sawIa) fail(ctx, 'no hands-on question in the round (MPA-21)');
     }
     ctx = `${t.id} worksheet`;
     await page.goto(`${base}#/w?t=${t.id}&l=4`); await page.waitForTimeout(30);
@@ -122,6 +133,89 @@ const plain = s => String(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(
     if (/undefined|NaN/.test(tr)) fail(ctx, 'mock trends text looks wrong: ' + plain(tr).slice(0, 120));
   }
 
+  /* MPA-21: each hands-on kind once with real input (keyboard, and mouse/pointer taps and drags) */
+  async function toIa(topicId, kind) {
+    await page.goto(`${base}#/q/${topicId}?l=2`); await page.waitForSelector('.qcard', { timeout: 5000 });
+    for (let i = 0; i < 10; i++) {
+      const q = await page.evaluate(() => { const q = MP._cur(); return q && { a: q.a, c: q.c, ia: q.ia || null }; });
+      if (q && q.ia && q.ia.k === kind) return q;
+      if (q.ia) await answer({ ia: 1 }, q.a); else if (q.c) await answer(q, q.a); else await answer(q, q.a);
+      await page.click('#nextBtn'); await page.waitForTimeout(15);
+    }
+    return null;
+  }
+  const okNow = async () => !!(await page.$('.fb.ok'));
+  const iaVal = () => page.evaluate(() => MP.IA.value());
+  if (!ONLY_T && !ONLY_G) {
+    ctx = 'hands-on number line';
+    let q = await toIa('g2_15', 'nline');
+    if (!q) fail(ctx, 'no number-line question in a round'); else {
+      /* tap: click where the right tick is */
+      const box = await page.$eval('.ianl svg.nl', e => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+      const n = q.ia.ticks.length, px = box.x + (28 + q.ia.ans * (504 / (n - 1))) * box.w / 560;
+      await page.mouse.click(px, box.y + box.h * .54);
+      if ((await iaVal()) !== String(q.ia.ans)) fail(ctx, `tapping the line did not place the marker on tick ${q.ia.ans} (got ${await iaVal()})`);
+      /* drag the marker away and back with the keyboard */
+      await page.mouse.move(px, box.y + box.h * .5); await page.mouse.down(); await page.mouse.move(px + box.w * .3, box.y + box.h * .5, { steps: 4 }); await page.mouse.up();
+      if ((await iaVal()) === String(q.ia.ans)) fail(ctx, 'dragging did not move the marker');
+      await page.focus('.ianl svg.nl'); await page.keyboard.press('Home');
+      for (let i = 0; i < q.ia.ans; i++) await page.keyboard.press('ArrowRight');
+      if ((await iaVal()) !== String(q.ia.ans)) fail(ctx, 'arrow keys did not move the marker one tick at a time');
+      await page.click('#iaCheck'); await page.waitForTimeout(20);
+      if (!(await okNow())) fail(ctx, 'right placement was not accepted');
+    }
+    ctx = 'hands-on order';
+    q = await toIa('g5_1', 'order');
+    if (!q) fail(ctx, 'no ordering question in a round'); else {
+      const cur = () => page.$$eval('.iaord:not(.ans) .iac', bs => bs.map(b => b.textContent));
+      /* drag the last card onto the first: it moves to the front */
+      const before = await cur(), bs = await page.$$('.iaord:not(.ans) .iac'), a0 = await bs[bs.length - 1].boundingBox(), b0 = await bs[0].boundingBox();
+      await page.mouse.move(a0.x + a0.width / 2, a0.y + a0.height / 2); await page.mouse.down();
+      await page.mouse.move(b0.x + b0.width / 2, b0.y + b0.height / 2, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(20);
+      const after = await cur(); if (after[0] !== before[before.length - 1]) fail(ctx, `drag did not move the card (${before} → ${after})`);
+      /* keyboard: move each card left into place */
+      for (let i = 0; i < q.ia.ans.length; i++) {
+        const o = await cur(); let j = o.indexOf(q.ia.ans[i]);
+        if (j > i) { await page.focus(`.iaord:not(.ans) .iac[data-i="${j}"]`); while (j-- > i) await page.keyboard.press('ArrowLeft'); }
+      }
+      if ((await cur()).join('|') !== q.ia.ans.join('|')) fail(ctx, 'arrow keys did not reorder the cards');
+      await page.click('#iaCheck'); await page.waitForTimeout(20);
+      if (!(await okNow())) fail(ctx, 'right order was not accepted');
+    }
+    ctx = 'hands-on sort';
+    q = await toIa('g2_4', 'group');
+    if (!q) fail(ctx, 'no sorting question in a round'); else {
+      await page.click('#iaCheck'); if (!/every card/i.test(await page.$eval('#fb', e => e.innerText))) fail(ctx, 'checking with unsorted cards did not ask to sort them first');
+      /* tap a card, then a box (mouse), then move it back with the 0 key */
+      await page.click('.iabin.pool .iac[data-i="0"]'); await page.click('.iabin[data-bin="A"] .iabtn');
+      if (!(await page.$('.iabin[data-bin="A"] .iac[data-i="0"]'))) fail(ctx, 'tap card then box did not move the card');
+      await page.focus('.iac[data-i="0"]'); await page.keyboard.press('0');
+      if (!(await page.$('.iabin.pool .iac[data-i="0"]'))) fail(ctx, 'key 0 did not send the card back');
+      /* drag card 1 into box B */
+      const c1 = await (await page.$('.iac[data-i="1"]')).boundingBox(), bb = await (await page.$('.iabin[data-bin="B"]')).boundingBox();
+      await page.mouse.move(c1.x + c1.width / 2, c1.y + c1.height / 2); await page.mouse.down(); await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height - 15, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(20);
+      if (!(await page.$('.iabin[data-bin="B"] .iac[data-i="1"]'))) fail(ctx, 'dragging a card into a box did not move it');
+      for (let i = 0; i < q.ia.items.length; i++) { await page.focus(`.iac[data-i="${i}"]`); await page.keyboard.press(q.ia.ans[i] === 'A' ? '1' : '2'); }
+      await page.click('#iaCheck'); await page.waitForTimeout(20);
+      if (!(await okNow())) fail(ctx, 'right sorting was not accepted');
+    }
+    ctx = 'hands-on build';
+    q = await toIa('g1_8', 'build');
+    if (!q) fail(ctx, 'no build-a-number question in a round'); else {
+      /* drag a ones block from the tray onto the mat, then take it away with − */
+      const src = await (await page.$('.iatray [data-add="1"]')).boundingBox(), mat = await (await page.$('.iamat')).boundingBox();
+      await page.mouse.move(src.x + src.width / 2, src.y + src.height / 2); await page.mouse.down(); await page.mouse.move(mat.x + mat.width / 2, mat.y + 30, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(20);
+      if ((await iaVal()) !== '0,1') fail(ctx, `dragging a block onto the mat did not add it (${await iaVal()})`);
+      await page.click('[data-pm="-1"][data-k="1"]');
+      for (let k = 0; k < q.ia.std.length; k++) for (let i = 0; i < q.ia.std[k]; i++) await page.click(`[data-pm="1"][data-k="${k}"]`);
+      if ((await iaVal()) !== q.ia.std.join(',')) fail(ctx, `+ buttons did not build ${q.ia.std} (${await iaVal()})`);
+      await page.focus('[data-pm="1"][data-k="0"]'); await page.keyboard.press('Enter'); const up1 = await iaVal(); await page.focus('[data-pm="-1"][data-k="0"]'); await page.keyboard.press('Enter');
+      if ((await iaVal()) !== q.ia.std.join(',')) fail(ctx, `keyboard + and − did not work (${q.ia.std} → ${up1} → ${await iaVal()})`);
+      await page.click('#iaCheck'); await page.waitForTimeout(20);
+      if (!(await okNow())) fail(ctx, 'right blocks were not accepted');
+    }
+  }
+
   /* review, grown-up PIN gate and dashboard */
   if (!ONLY_T) {
     ctx = 'review';
@@ -144,6 +238,28 @@ const plain = s => String(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(
     await page.goto(base); await page.waitForSelector('.goalcard', { timeout: 3000 }).catch(() => fail(ctx, 'goal card missing on Home'));
     const gc = await page.$eval('.goalcard', e => e.innerText).catch(() => '');
     if (!/goal/i.test(gc) || /undefined|NaN/.test(gc)) fail(ctx, 'goal card text looks wrong: ' + plain(gc).slice(0, 120));
+    /* MPA-28: contest plan on the Grown-ups page, countdown and this week's steps on Home, calendar file */
+    ctx = 'contest plan';
+    await page.goto(`${base}#/grownups`);
+    /* the page reloaded, so the Grown-ups area is locked again: open it with the PIN */
+    if (await page.$('[data-act="pinok"]')) { await page.fill('#pin1', '2468'); await page.click('[data-act="pinok"]'); }
+    await page.waitForSelector('#planDate', { timeout: 3000 }).catch(() => fail(ctx, 'contest plan form missing'));
+    const mk = await page.$('[data-act="planmake"]'); if (!mk || !(await mk.isDisabled())) fail(ctx, 'plan can be made before a date is entered and checked');
+    const date = await page.evaluate(() => { const d = new Date(Date.now() + 40 * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
+    await page.fill('#planDate', date); await page.waitForTimeout(30);
+    if (!(await page.$eval('[data-act="planmake"]', b => b.disabled))) fail(ctx, 'plan can be made before the date is confirmed on the official site');
+    await page.check('#planOk'); await page.waitForTimeout(30);
+    await page.click('[data-act="planmake"]'); await page.waitForTimeout(50);
+    const cp = await page.evaluate(() => JSON.parse(localStorage.getItem('mathpath:v1')).profiles.Test.cplan);
+    if (!cp || !cp.weeks || cp.weeks.length !== 6 || !cp.weeks.every(w => w.t.length === 2)) fail(ctx, 'plan not saved with 6 weekly steps: ' + JSON.stringify(cp && cp.weeks && cp.weeks.length));
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 3000 }).catch(() => null), page.click('[data-act="planics"]')]);
+    if (!dl || dl.suggestedFilename() !== 'mathpath-contest-plan.ics') fail(ctx, 'mock-session calendar file was not offered');
+    const gp = await page.$eval('.ptable', e => e.textContent).catch(() => ''); if (!gp || /undefined|NaN/.test(gp)) fail(ctx, 'whole plan table missing or broken');
+    await page.goto(base); await page.waitForSelector('.planc', { timeout: 3000 }).catch(() => fail(ctx, 'countdown card missing on Home'));
+    const pc = await page.$eval('.planc', e => e.innerText).catch(() => '');
+    if (!/40\s*days to go/.test(pc) || !/This week|Mock day/.test(pc) || /undefined|NaN/.test(pc)) fail(ctx, 'countdown card text looks wrong: ' + plain(pc).slice(0, 160));
+    /* the KA34 mini mock above was handed in today, so this week's mock step must already count as done */
+    if (!/(Mini|Full) mock[^]*\(done\)/.test(pc)) fail(ctx, 'this week\'s mock step missing or not counted as done: ' + plain(pc).slice(0, 200));
   }
 
   await browser.close(); server.close();
