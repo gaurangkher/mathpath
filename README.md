@@ -127,6 +127,77 @@ a second block for a borderline grade at the boundary, and it stops once a firm 
 questions. The result (start grade, 3 topics, plain-language reason) is saved in `profile.place`, shown on Home and Grown-ups,
 and can be retaken. It never changes stars, review lists, mix-up counts or the garden.
 
+Parent dashboard (MPA-16): every finished round (practice, review, mock) adds a small entry to `profile.log` (day, seconds capped
+at 20 minutes, first-try results per topic and level; at most 400 rounds). `dashboard.js` turns it into the weekly summary at the top
+of the Grown-ups page: minutes practised (vs the week before), rounds and active days, first-try accuracy, topics by level, the top 3
+strengths (80%+ right, 5+ questions in the last 4 weeks) and gaps (under 70%, with the most common mix-up), and one suggested next
+step with a link. The Grown-ups area is behind a 4-digit PIN chosen on first visit (stored as a salted hash; unlocked for 15
+minutes; “Forgot the PIN?” asks a two-digit multiplication before letting you choose a new one).
+
+Read-aloud (MPA-23): `speech.js` reads each question and its choices with the best English voice on the device (natural/enhanced
+and on-device voices first, so it also works offline) and turns maths into words (3/4 → “3 fourths”, − → “minus”, × → “times”,
+&lt; → “is less than”, a trailing blank → “equals?”). Grown-ups choose when it reads automatically (default: Kindergarten and
+Grade 1; or every grade; or only on the 🔊 button) and the speed. When reading is on, each choice has its own 🔊 button and short
+feedback is spoken too.
+
+Daily goal and streak (MPA-14): `habit.js`. A grown-up sets 1–3 short rounds a day (default 1) on the Grown-ups page; any finished
+practice, review or mock round counts (from `profile.log`). Days the goal is met go into `profile.goal.met`. The streak counts goal days;
+one missed day in a row is a rest (grace) day and keeps the streak, two in a row start a fresh one. Wording is always positive (no
+"lost" or "broken"). Home shows today's goal with progress dots, the streak and a “Start a round” link (today's review, else the last
+topic). Reminders are opt-in and per device (`store.remind`: time and quiet hours, default 19:30–07:30): a daily calendar event
+(`.ics` download, no child's name in it) and an on-device notification at the reminder time while MathPath is open or installed, only
+when the goal is not done and never in quiet hours. Push and email reminders need parent accounts and a server (MPA-37).
+
+Contest skills map and trends (MPA-26): `mockstats.js`. Each handed-in mock adds an entry to `profile.mocks` (at most 60): per question
+the skill (contest topic), point tier, right/blank and seconds on screen. The mock result screen shows accuracy and points missed per
+skill and per point tier (not for MOEMS, which has one tier), three skills to practise next (most points missed over the last 5 mocks,
+then skills that have not come up), and “Where the time went” (time per question against the time limit, the longest questions, quick
+answers that missed, slowest skill), framed as planning, not speed. The contest page has a score trend chart (last 12 mocks, full and
+mini) and the skills map over the last 5 mocks with time per question. Only mocks handed in after this update are included.
+
+Contest plan (MPA-28): `plan.js`. On the Grown-ups page a grown-up picks the contest (Math Kangaroo, MOEMS or another one by name),
+the Contest Prep level to practise with, the contest date, and a weekday and time for mock sessions. Dates are never built in: the
+form links to the official site and the plan can only be made after ticking "I checked this date on the official site". The plan
+(`profile.cplan`) covers the weeks up to contest day (at most the last 16): two contest topics a week, weakest skills from recent
+mocks first (MPA-26), then every other topic; a mini mock each week (the first one as a baseline), a full mock every third week and in
+the two weeks before contest week, and in contest week a light review and a mini mock, never the day before. MOEMS plans use the
+5-problem contest mock every week. Weeks are frozen when the plan is made; "Refresh this week and later" re-plans from the current
+week with the latest mock results. Home shows the countdown, plan progress (topics count when practised that week, a mock when one
+of that contest level was handed in that week), this week's steps with links, and "Mock day today!". Reminders: a calendar file with
+one event per mock session (with an alert) plus the contest day as an all-day event that says to check the official site, and an
+optional on-device notification on mock days at the session time (quiet hours from the daily-goal reminders apply). No child's name
+goes into the calendar file.
+
+Hands-on questions (MPA-21): `interact.js` adds four answer types that use the same levels, tries, stars, review list and
+misconception feedback as every other question: **drag to order** (cards from least to greatest or greatest to least), **drag to sort**
+(cards into two labelled boxes), **number-line placement** (tap the line or drag the marker; snaps to ticks) and **build a number**
+(drag place-value blocks onto a mat or use + / −). Each works with touch, mouse and keyboard (arrow keys move the marker or a card;
+1 / 2 / 0 send a card to a box or back; + / − buttons are ordinary buttons) and has screen-reader labels and a live region. A question
+carries `q.ia` (see the file header); `q.v` is the print version, so worksheets show the number line, cards and boxes or a blank
+place-value chart, and the answer key prints the answer. Build accepts any blocks that make the number unless the question asks for an
+exact count ("Build 43 using exactly 3 tens"). Levels: Easy has more labels on the number line, fewer cards and the running total of
+blocks; Hard has only the end labels, numbers made from the same digits to order (or greatest first), uneven sorts with a trickier rule and a trade in build.
+Pilot topics (`MP.IA_TOPICS`): K Topics 5 and 10, G1 Topics 8–9, G2 Topics 4, 10 and 15, G3 Topic 9, G4 Topics 7 and 12, G5 Topic 1.
+Their generators are appended to the topic and listed in `topic.i`; question 6 of each practice round (slot 5 of each 10 in worksheets)
+is a hands-on one. The audit fails (`no-hands-on`) if a pilot round has none or a hands-on answer key does not score as right; the unit
+tests generate every type at every level, and the browser test plays each kind once with real keyboard and pointer input.
+
+## Tests
+
+```sh
+node scripts/unit_test.js               # pure helpers: daily goal/streak, quiet hours, contest skills map, contest plan, hands-on questions (no browser)
+npm i --no-save playwright && npx playwright install chromium
+node scripts/ui_test.js                 # every topic × Easy/Medium/Hard through the real UI (about 10 minutes)
+node scripts/ui_test.js --grade 2       # one grade; also --topics g2_8,g3_9, --levels 1,3, --quiet
+```
+
+The browser test (MPA-31) plays a full practice round per topic and level in headless Chromium: it checks each question renders
+without broken text, multiple-choice questions have no duplicate choices and include the answer, keypad answers can be typed, the
+right answer is accepted (one question per round is first answered wrong), and the round ends on the results card. It also plays a
+mini mock per contest grade (all right must give full marks), renders a worksheet per topic (answer key matches), and opens the
+grown-up PIN and dashboard. Any JavaScript or console error fails it. CI runs it as the `ui-test` job, one shard per grade, next to
+`content-audit`; the Netlify deploy on `main` now waits for both.
+
 ## Notes
 
 - `research/` holds copyrighted reference books and is git-ignored; only `research/standards-map/` is tracked.

@@ -4,6 +4,8 @@
   const { T, GRADES, MIS, mkey, makeSet, makeOne, MINUS } = window.MP;
   const NOTES = window.MP.NOTES || {};
   const ACTS = window.MP.ACTS || {};
+  const DASH = window.MP.DASH;
+  const MSTAT = window.MP.MSTAT, HABIT = window.MP.HABIT, PLAN = window.MP.PLAN, IA = window.MP.IA;
   const app = document.getElementById('app');
   const KEY = 'mathpath:v1';
   const AVS = ['🦊', '🐼', '🐯', '🐸', '🦄', '🐙', '🚀', '🦖'];
@@ -87,6 +89,82 @@
     }).join('')}</table>`;
   }
 
+  /* MPA-16: one entry per finished round for the parent dashboard (time, topics, first-try results by level) */
+  function logRound(kind, qs, res, sec) {
+    const p = me(); if (!p || !DASH) return false;
+    p.log = DASH.push(p.log || [], DASH.entry(kind, qs, res, sec, today()));
+    /* MPA-14: true when this round finished today's goal */
+    return HABIT ? HABIT.mark(p, today()) : false;
+  }
+
+  /* ---------- daily goal and streak (MPA-14) ----------
+     A grown-up sets 1–3 short rounds a day (default 1). Any finished round counts (practice, review, mock). The streak
+     counts goal days; one missed day in a row is a rest (grace) day and keeps it. Words stay positive: never "lost". */
+  const goalState = () => {
+    const p = me(), n = HABIT.goalN(p), done = HABIT.roundsOn(p.log, today()), s = HABIT.streak((p.goal && p.goal.met) || [], today());
+    return { n, done: Math.min(done, n), s, best: Math.max((p.goal && p.goal.best) || 0, s.n) };
+  };
+  const goalDots = g => `<span class="gdots" aria-hidden="true">${Array.from({ length: g.n }, (_, i) => `<i class="${i < g.done ? 'on' : ''}"></i>`).join('')}</span>`;
+  /* where "Start a round" goes: today's review, else the last topic at its last level, else the placement or Kindergarten */
+  function goalHref() {
+    const p = me();
+    if (revDue().length) return '#/r';
+    const last = Object.entries(p.prog || {}).filter(([id]) => topic(id) && !gradeOf(topic(id).g).contest).sort((a, b) => (b[1].date || 0) - (a[1].date || 0))[0];
+    if (last) return `#/q/${last[0]}?l=${last[1].lastL || myLv()}`;
+    const pt = p.place && p.place.topics && topic(p.place.topics[0]);
+    return pt ? `#/t/${pt.id}` : '#/g/K';
+  }
+  function goalCard() {
+    if (!HABIT || !me()) return '';
+    const g = goalState(), met = g.s.todayDone;
+    return `<div class="card goalcard${met ? ' met' : ''}"><div class="row"><span class="goalic" aria-hidden="true">${met ? '🎯' : '🌤️'}</span>
+      <div style="flex:1;min-width:180px"><b>Today’s goal: ${g.n === 1 ? 'one short round' : g.n + ' short rounds'}</b> ${goalDots(g)} <span class="sr">${g.done} of ${g.n} done</span>
+      <div class="muted">${esc(HABIT.message(g.s, g.n, g.done))}</div></div>
+      ${g.s.n ? `<div class="streak" title="Goal days in this streak"><b>🌟 ${g.s.n}</b><small>day streak</small></div>` : ''}
+      ${met ? '' : `<a class="btn go sm" href="${goalHref()}">▶ Start a round</a>`}</div></div>`;
+  }
+  /* the line on a result screen: a celebration when this round met the goal, otherwise how many rounds are left today */
+  function goalHtml(hit) {
+    if (!HABIT || !me()) return '';
+    const g = goalState();
+    if (hit) return `<div class="card goalcard met"><div class="row"><span class="goalic" aria-hidden="true">🎯</span><div><b>Daily goal done!</b><div class="muted">${esc(HABIT.message(g.s, g.n, g.done))}${g.best > g.s.n ? '' : g.s.n > 1 ? ' That’s your best streak so far!' : ''}</div></div></div></div>`;
+    if (g.s.todayDone) return '';
+    const left = g.n - g.done;
+    return left > 0 ? `<p class="muted goalleft" style="margin:0">🎯 ${left} more round${left > 1 ? 's' : ''} for today’s goal ${goalDots(g)}</p>` : '';
+  }
+  /* MPA-14 reminders: no server yet, so (1) a daily calendar event the grown-up adds to their own calendar and (2) an
+     on-device notification while MathPath is open (or installed and in the background), never during quiet hours. */
+  const remind = () => (store.remind = store.remind || { on: false, at: '17:00', qs: '19:30', qe: '07:30', notify: false });
+  function remindTick() {
+    const r = store.remind; if (!HABIT || !r || !r.on || !r.notify || !('Notification' in window) || Notification.permission !== 'granted') return;
+    const p = me(), done = p ? HABIT.roundsOn(p.log, today()) >= HABIT.goalN(p) : false;
+    if (!HABIT.due(r, new Date(), today(), done)) return;
+    r.last = today(); save();
+    const body = p ? `Time for ${p.name}’s 5-minute round. 🌱` : 'Time for a 5-minute round. 🌱', opt = { body, icon: 'icons/icon-192.png', tag: 'mathpath-goal' };
+    if (navigator.serviceWorker && navigator.serviceWorker.ready && /^https?:$/.test(location.protocol)) navigator.serviceWorker.ready.then(reg => reg.showNotification('MathPath', opt)).catch(() => { try { new Notification('MathPath', opt); } catch (e) { } });
+    else try { new Notification('MathPath', opt); } catch (e) { }
+  }
+  setInterval(remindTick, 60000);
+  function remindIcs() {
+    const r = remind(), blob = new Blob([HABIT.ics(r.at, new Date())], { type: 'text/calendar' }), a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'mathpath-daily-goal.ics'; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  function goalSettings() {
+    if (!HABIT || !me()) return '';
+    const g = goalState(), r = remind(), quiet = HABIT.inQuiet(r.at, r.qs, r.qe), perm = 'Notification' in window ? Notification.permission : 'none';
+    const tm = (id, v, label) => `<label>${label} <input class="txt tm" type="time" id="${id}" value="${esc(v)}"></label>`;
+    return `<div class="card stack"><h3 style="margin:0">🎯 Daily goal and reminders</h3>
+      <div class="row"><label>Daily goal for ${esc(me().name)} <select id="goalN">${[1, 2, 3].map(n => `<option value="${n}" ${n === g.n ? 'selected' : ''}>${n} short round${n > 1 ? 's' : ''} (about ${n * 5} min)</option>`).join('')}</select></label></div>
+      <p class="muted" style="margin:0">Today: ${g.done} of ${g.n} rounds. Current streak: ${g.s.n} goal day${g.s.n === 1 ? '' : 's'}${g.s.grace ? ` (including ${g.s.grace} rest day${g.s.grace > 1 ? 's' : ''})` : ''}; best: ${g.best}. One missed day in a row is a rest day and never resets the streak, and nothing is ever taken away.</p>
+      <label class="row"><input type="checkbox" id="remindOn" ${r.on ? 'checked' : ''} style="width:22px;height:22px"> Remind us to practise</label>
+      ${r.on ? `<div class="row">${tm('remindAt', r.at, 'Reminder time')}${tm('remindQs', r.qs, 'Quiet hours from')}${tm('remindQe', r.qe, 'to')}</div>
+        ${quiet ? '<div class="fb no" role="alert">That reminder time is inside the quiet hours, so no reminder will be sent. Pick an earlier time or change the quiet hours.</div>' : ''}
+        <div class="row"><button class="btn alt sm" data-act="remindics" ${quiet ? 'disabled' : ''}>📅 Add a daily reminder to my calendar</button>
+        <label class="row" style="gap:8px"><input type="checkbox" id="remindNotify" ${r.notify && perm === 'granted' ? 'checked' : ''} ${perm === 'none' || perm === 'denied' ? 'disabled' : ''} style="width:22px;height:22px"> 🔔 Notify on this device</label></div>
+        <p class="muted" style="margin:0;font-size:.9rem">The calendar reminder works on any phone or computer: open the downloaded file and your calendar adds a daily 10-minute event at that time. Device notifications are sent at the reminder time while MathPath is open or installed, only on days the goal is not done yet, and never in quiet hours.${perm === 'denied' ? ' <b>Notifications are blocked for MathPath in this browser’s settings.</b>' : perm === 'none' ? ' This browser does not support notifications.' : ''} Nothing is sent to a server; push and email reminders need parent accounts (coming with cloud sync).</p>` : ''}</div>`;
+  }
+
   /* ---------- growing garden (MPA-13) ----------
      Effort, not speed or perfect scores, grows the garden: finishing any round (practice, review or mock), fixing a
      mistake on a later try, and coming back on a new day each add growth points. Points only ever go up, so a missed
@@ -160,17 +238,113 @@
       fx.appendChild(s); setTimeout(() => s.remove(), 2600);
     }
   }
-  function speak(html) {
-    if (!('speechSynthesis' in window)) return;
-    const txt = html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace('{_}', 'blank').replace(/−/g, ' minus ').replace(/\+/g, ' plus ').replace(/=/g, ' equals ').replace(/¢/g, ' cents');
-    const u = new SpeechSynthesisUtterance(txt); u.rate = .9;
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
-  }
+  /* ---------- read-aloud (MPA-23) ----------
+     store.readMode: 'auto' (default: on for Kindergarten and Grade 1 topics), 'on' (every grade) or 'off'.
+     store.rate: 'slow' | 'normal' | 'fast'. Text goes through MP.SAY.text so fractions and symbols are read as words. */
+  const SAY = window.MP.SAY;
+  const RATES = { slow: .7, normal: .9, fast: 1.1 };
+  const readMode = () => store.readMode || (store.read ? 'on' : 'auto');
+  const readOn = t => { const m = readMode(); return m === 'on' || (m === 'auto' && !!t && (t.g === 'K' || t.g === '1')); };
+  /* parts: HTML or text strings, spoken one after another */
+  function speak(parts) { if (SAY) SAY.speak([].concat(parts).filter(Boolean).map(SAY.text), RATES[store.rate] || .9); }
+  const sayQ = q => speak([q.say || q.t, SAY ? SAY.choices(q) : '']);
   function setChip() {
     const c = document.getElementById('profileChip');
     c.textContent = me() ? `${me().av} ${me().name}` : '👋 Who’s playing?';
   }
   const go = h => { location.hash = h; };
+
+  /* ---------- contest plan, countdown and mock reminders (MPA-28) ----------
+     A grown-up enters the contest and its date on the Grown-ups page (checked against the official site; dates are never built in).
+     plan.js turns it into a weekly plan of topics and mocks, frozen when it is made. Home shows the countdown, this week's steps
+     and progress; mock sessions go to the grown-up's calendar (.ics) and, if allowed, an on-device notification on mock days. */
+  const cplan = () => me() && me().cplan && me().cplan.date != null ? me().cplan : null;
+  const contestIds = g => topicsOf(g).map(t => t.id);
+  /* weakest skills from the last mocks (MPA-26), so the plan starts with them */
+  const planWeak = g => { const p = me(); if (!MSTAT || !p) return []; return MSTAT.suggest(MSTAT.skills(MSTAT.recent(p.mocks || [], g)), contestIds(g), topic).filter(x => !/not come up/.test(x.why)).map(x => x.id); };
+  const planProg = c => PLAN.progress(c, me().log || [], me().mocks || [], today());
+  const planName = c => esc(PLAN.nameOf(c));
+  function planStepRow(w, links) {
+    const tick = d => `<span class="pstep${d ? ' on' : ''}" aria-hidden="true">${d ? '✓' : ''}</span>`;
+    const ts = w.t.map(x => { const t = topic(x.id); return t ? `<li>${tick(x.done)}${links && !x.done ? `<a href="#/t/${t.id}">${t.icon} ${esc(t.name)}</a>` : `${t.icon} ${esc(t.name)}`}<span class="sr">${x.done ? ' (done)' : ''}</span></li>` : ''; });
+    const m = w.m ? `<li>${tick(w.m.done)}${links && !w.m.done ? `<a href="#/m/${cplan().g}?k=${w.m.k}">⏱️ ${w.m.k === 'full' ? 'Full' : 'Mini'} mock</a>` : `⏱️ ${w.m.k === 'full' ? 'Full' : 'Mini'} mock`} <span class="muted">· ${w.m.d === today() ? 'today' : PLAN.nice(w.m.d)}</span><span class="sr">${w.m.done ? ' (done)' : ''}</span></li>` : '';
+    return `<ul class="psteps">${ts.join('')}${m}</ul>`;
+  }
+  function planCard() {
+    const c = cplan(); if (!c || !PLAN) return '';
+    const cd = PLAN.countdown(c, today()), g = gradeOf(c.g);
+    if (!g) return '';
+    if (cd.over) return `<div class="card planc"><div class="row"><span class="goalic" aria-hidden="true">🏁</span><div><b>${planName(c)} is done. Well done for preparing! 🎉</b><div class="muted">A grown-up can set the next contest on the Grown-ups page.</div></div></div></div>`;
+    const pr = planProg(c), w = pr.cur, mockDay = PLAN.mockToday(c, pr, today());
+    return `<div class="card planc${mockDay ? ' due' : ''}"><div class="row"><span class="goalic" aria-hidden="true">🏁</span>
+      <div style="flex:1;min-width:190px"><b>${planName(c)}</b> <span class="muted">· ${PLAN.nice(c.date)}</span>
+        <div class="meter pmeter" role="img" aria-label="Plan progress: ${pr.all} of ${pr.total} steps done"><i style="width:${pr.pct}%"></i></div>
+        <div class="muted" style="font-size:.9rem">${pr.all} of ${pr.total} plan steps done${pr.open ? ` · ${pr.open} from earlier weeks still open` : ''}</div></div>
+      <div class="streak cdown"><b>${cd.n > 1 ? cd.n : cd.today ? '🎉' : '1'}</b><small>${cd.n > 1 ? 'days to go' : cd.today ? 'contest day' : 'day to go'}</small></div></div>
+      ${cd.today ? '<p style="margin:8px 0 0">Good luck today! Take your time, read every question twice, and have fun. 🍀</p>' : w ? `<div class="pweek"><b>${mockDay ? '⏰ Mock day today!' : w.last ? 'Contest week: light review, and rest the day before.' : 'This week'}</b>${planStepRow(w, true)}</div>` : '<p class="muted" style="margin:8px 0 0">The plan starts soon. Free practice until then!</p>'}
+      <p class="muted" style="margin:6px 0 0;font-size:.8rem">Date entered by a grown-up. Always check the official ${planName(c)} site for changes.</p></div>`;
+  }
+  /* on-device reminder on mock days (uses the quiet hours from the daily-goal reminders) */
+  function planTick() {
+    const c = cplan(); if (!c || !c.notify || !('Notification' in window) || Notification.permission !== 'granted' || c.last === today()) return;
+    const now = new Date(), hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0'), r = store.remind || {};
+    if (!PLAN.mockToday(c, planProg(c), today()) || HABIT.mins(hm) < HABIT.mins(c.at) || HABIT.inQuiet(hm, r.qs, r.qe)) return;
+    c.last = today(); save();
+    const opt = { body: `Mock day: a ${planProg(c).cur.m.k === 'full' ? 'full' : 'mini'} practice mock for ${PLAN.nameOf(c)} is on the plan today. ⏱️`, icon: 'icons/icon-192.png', tag: 'mathpath-mock' };
+    if (navigator.serviceWorker && navigator.serviceWorker.ready && /^https?:$/.test(location.protocol)) navigator.serviceWorker.ready.then(reg => reg.showNotification('MathPath', opt)).catch(() => { try { new Notification('MathPath', opt); } catch (e) { } });
+    else try { new Notification('MathPath', opt); } catch (e) { }
+  }
+  if (PLAN && HABIT) setInterval(planTick, 60000);
+  function planIcs() {
+    const c = cplan(); if (!c) return;
+    const blob = new Blob([PLAN.ics(c)], { type: 'text/calendar' }), a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'mathpath-contest-plan.ics'; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  /* the form keeps a draft until "Make the plan" (dr = draft; starts from the saved plan or sensible defaults) */
+  let planDr = null;
+  function planDraft() {
+    if (planDr && planDr.who === store.current) return planDr;
+    const c = me().cplan || {}, mo = c.g === 'MO';
+    planDr = { who: store.current, c: c.c || (mo ? 'moems' : 'mk'), other: c.other || '', g: c.g || 'KA34', date: c.date != null ? PLAN.ymd(c.date) : '', ok: false, wd: c.wd != null ? c.wd : 6, at: c.at || '10:00', err: '' };
+    return planDr;
+  }
+  function planSettings() {
+    if (!PLAN || !me()) return '';
+    const c = cplan(), d = planDraft(), con = PLAN.contestOf(d.c), gs = con.grades.map(gradeOf).filter(Boolean);
+    if (!con.grades.includes(d.g)) d.g = con.grades[0];
+    const dd = PLAN.dayOf(d.date), prob = d.date ? PLAN.dateProblem(dd, today()) : null;
+    const form = `<div class="pform stack">
+      <div class="row"><label>Contest <select id="planC">${PLAN.CONTESTS.map(x => `<option value="${x.id}" ${x.id === d.c ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+        ${d.c === 'other' ? `<label>Name <input class="txt" id="planOther" maxlength="40" value="${esc(d.other)}" placeholder="Contest name" style="width:200px"></label>` : ''}
+        <label>Practise with <select id="planG">${gs.map(g => `<option value="${g.id}" ${g.id === d.g ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label></div>
+      <div class="row"><label>Contest date <input class="txt" type="date" id="planDate" value="${esc(d.date)}" min="${PLAN.ymd(today() + 1)}" max="${PLAN.ymd(today() + 400)}"></label>
+        <label>Mock day <select id="planWd">${PLAN.WD.map((n, i) => `<option value="${i}" ${i === d.wd ? 'selected' : ''}>${n}s</option>`).join('')}</select></label>
+        <label>at <input class="txt tm" type="time" id="planAt" value="${esc(d.at)}"></label></div>
+      ${prob ? `<div class="fb no" role="alert">${esc(prob)}</div>` : ''}
+      <label class="row" style="gap:8px;align-items:flex-start"><input type="checkbox" id="planOk" ${d.ok ? 'checked' : ''} style="width:22px;height:22px;flex:none"> <span>I checked this date on the official ${con.url ? `<a href="${con.url}" target="_blank" rel="noopener">${esc(con.name)} site</a>` : 'contest site'}. <span class="muted">MathPath never fills in contest dates: they change every year and differ by region.</span></span></label>
+      ${d.err ? `<div class="fb no" role="alert">${esc(d.err)}</div>` : ''}
+      <div class="row"><button class="btn go sm" data-act="planmake" ${d.ok && dd != null && !prob && (d.c !== 'other' || d.other.trim()) ? '' : 'disabled'}>${c ? '↻ Update the plan' : '🏁 Make the plan'}</button>${c ? '<button class="btn alt sm" data-act="plancancel">Remove the plan</button>' : ''}</div></div>`;
+    if (!c) return `<div class="card stack"><h3 style="margin:0">🏁 Contest plan</h3><p class="muted" style="margin:0">Preparing for a real contest? Enter its date and MathPath builds a steady weekly plan of contest topics and practice mocks up to the day (at most the last ${PLAN.MAX_WEEKS} weeks), with a countdown on the Home screen and reminders for each mock.</p>${form}</div>`;
+    const pr = planProg(c), cd = PLAN.countdown(c, today());
+    const rows = pr.weeks.map((w, i) => `<tr class="${w.now ? 'now' : ''}"><td class="nowrap">${w.last ? '🏁' : 'Week ' + (i + 1)}<br><small class="muted">${PLAN.nice(w.s)}–${PLAN.nice(w.e)}</small></td><td>${planStepRow(w, false)}</td><td class="nowrap">${w.past || w.now ? `${w.done}/${w.steps}` : ''}</td></tr>`).join('');
+    return `<div class="card stack"><h3 style="margin:0">🏁 Contest plan: ${planName(c)} · ${esc(PLAN.nice(c.date))}</h3>
+      <p style="margin:0">${esc(cd.label)}. ${pr.all} of ${pr.total} steps done (${pr.done} of ${pr.due} due so far). Practising with ${esc(gradeOf(c.g).name)}; mocks on ${PLAN.WD[c.wd]}s at ${esc(c.at)}. Weekly topics start with the skills that lost the most points in recent mocks.</p>
+      <div class="row"><button class="btn alt sm" data-act="planics">📅 Add mock sessions to my calendar</button>
+        <label class="row" style="gap:8px"><input type="checkbox" id="planNotify" ${c.notify && 'Notification' in window && Notification.permission === 'granted' ? 'checked' : ''} ${!('Notification' in window) || Notification.permission === 'denied' ? 'disabled' : ''} style="width:22px;height:22px"> 🔔 Notify on this device on mock days</label>
+        <button class="btn alt sm" data-act="planrebuild">↻ Refresh this week and later</button></div>
+      <p class="muted" style="margin:0;font-size:.9rem">The calendar file has one event per mock session (with an alert) and the contest day; open it and your calendar adds them. Device notifications use the quiet hours from the daily-goal reminders. Refresh re-plans from this week using the latest mock results; past weeks stay as they were.</p>
+      <details><summary><b>Whole plan (${pr.weeks.length} week${pr.weeks.length === 1 ? '' : 's'})</b></summary><table class="prog ptable"><tr><th>Week</th><th>Topics and mock</th><th>Done</th></tr>${rows}</table></details>
+      <details><summary><b>Change the contest or date</b></summary>${form}</details></div>`;
+  }
+  function planMake() {
+    const d = planDraft(), dd = PLAN.dayOf(d.date), prob = PLAN.dateProblem(dd, today());
+    if (prob || !d.ok) { d.err = prob || 'Tick the box once you have checked the date on the official site.'; return viewGrown(); }
+    const old = me().cplan, cfg = { c: d.c, other: d.c === 'other' ? d.other.trim().slice(0, 40) : '', g: d.g, date: dd, checked: today(), wd: d.wd, at: d.at, notify: old ? !!old.notify : false };
+    const same = old && old.g === cfg.g && old.date === cfg.date && old.weeks;
+    me().cplan = same ? PLAN.rebuild(Object.assign({}, old, cfg), today(), contestIds(cfg.g), planWeak(cfg.g)) : PLAN.build(cfg, today(), contestIds(cfg.g), planWeak(cfg.g));
+    planDr = null; save(); viewGrown();
+  }
 
   /* ---------- screens ---------- */
   function viewWho() {
@@ -189,11 +363,13 @@
     const earned = T.filter(t => prog(t.id).best > 0);
     const card = g => `<a class="gcard" style="background:${g.color}" href="#/g/${g.id}"><span class="big">${g.emoji}</span><h2>${g.name}</h2><div>${topicsOf(g.id).length} topics</div><div class="meter"><i style="width:${Math.round(100 * got(g.id) / total(g.id))}%"></i></div><small>★ ${got(g.id)} / ${total(g.id)}</small></a>`;
     app.innerHTML = `<div class="hello"><div class="avatar">${p.av}</div><div><h1>Hi, ${esc(p.name)}!</h1><div class="muted">Pick a grade and start learning.</div></div></div>
+      ${goalCard()}
+      ${planCard()}
       ${reviewCard()}
       ${placeOffer()}
       ${gardenMini()}
       <div class="grades">${GRADES.filter(g => !g.contest).map(card).join('')}</div>
-      <h2 style="margin-top:26px">🏅 Contest Prep</h2><p class="muted" style="margin-top:0">Brain-teaser practice in the style of Math Kangaroo and MOEMS, with timed mock contests. Great once the grade topics feel comfortable.</p>
+      <h2 style="margin-top:26px">🏅 Contest Prep</h2><p class="muted" style="margin-top:0">Brain-teaser practice in the style of Math Kangaroo and MOEMS, with timed mock contests. Great once the grade topics feel comfortable.${PLAN && !cplan() ? ' Preparing for a real contest? A grown-up can make a weekly plan with a countdown on the <a href="#/grownups">Grown-ups</a> page.' : ''}</p>
       <div class="grades">${GRADES.filter(g => g.contest).map(card).join('')}</div>
       <div class="row" style="margin:18px 0"><a class="btn warn" href="#/w">🖨️ Printable worksheets</a><a class="btn alt" href="#/grownups">👩‍🏫 Grown-ups</a></div>
       <h2>My stickers</h2>${earned.length ? `<div class="shelf">${earned.map(t => `<span title="${esc(t.name)}">${t.icon}</span>`).join('')}</div>` : '<p class="muted">Finish a practice round to earn your first sticker!</p>'}`;
@@ -207,7 +383,7 @@
   function viewGrade(gid) {
     const g = gradeOf(gid); if (!g) return go('/');
     const mockBox = g.contest ? `<div class="card stack" style="margin-bottom:14px"><p style="margin:0">${g.about}</p>
-      <div class="row"><a class="btn warn" href="#/m/${g.id}?k=full">⏱️ ${g.mock.full.label}</a><a class="btn alt" href="#/m/${g.id}?k=mini">${g.mock.mini.label}</a><a class="btn alt" href="#/w?g=${g.id}&l=4">🖨️ Print a mock</a></div>${mockBest(g)}
+      <div class="row"><a class="btn warn" href="#/m/${g.id}?k=full">⏱️ ${g.mock.full.label}</a><a class="btn alt" href="#/m/${g.id}?k=mini">${g.mock.mini.label}</a><a class="btn alt" href="#/w?g=${g.id}&l=4">🖨️ Print a mock</a></div>${mockBest(g)}${mockTrends(g)}
       <p class="muted" style="margin:0;font-size:.85rem">Questions are original practice problems in the style of the contest. They are not real contest questions, and MathPath is not affiliated with ${g.fmt === 'num' ? 'MOEMS' : 'Math Kangaroo'}.</p></div>` : '';
     app.innerHTML = `<a class="crumb" href="#/">← Home</a><div class="row" style="margin-bottom:12px"><h1 style="margin:0">${g.emoji} ${g.name}</h1><div class="spacer"></div><a class="btn alt sm" href="#/w?g=${g.id}">🖨️ Worksheets</a></div>${mockBox}
       <div class="topics" style="--gc:${g.color}">${topicsOf(gid).map((t, i) => `<a class="tcard" href="#/t/${t.id}"><span class="ic">${t.icon}</span><span><b>${i + 1}. ${esc(t.name)}</b>${starsHtml(prog(t.id).best)} ${pips(t.id)}<br><small>${t.std}</small></span></a>`).join('')}</div>`;
@@ -413,7 +589,7 @@
     /* MPA-45: pools skip facts this learner saw in their last few rounds of the topic, and are a little larger than the
        round so the round can still avoid repeats when it moves between levels */
     const sd = seedNow(), avoid = recentSet(id), pools = { 1: makeSet([id], POOL, sd, 1, avoid), 2: makeSet([id], POOL, sd + 1, 2, avoid), 3: makeSet([id], POOL, sd + 2, 3, avoid) };
-    Z = { t, l, cur: l, up: 0, down: 0, pools, used: new Set(), ans: {}, n: 10, qs: [], res: [], i: 0, score: 0, tries: 0, max: LV[l].tries, input: '', locked: false, fix: 0, mis: [] };
+    Z = { t, l, cur: l, up: 0, down: 0, pools, used: new Set(), ans: {}, n: 10, qs: [], res: [], i: 0, score: 0, tries: 0, max: LV[l].tries, input: '', locked: false, fix: 0, mis: [], t0: Date.now() };
     Z.qs.push(drawQ());
     renderQ();
   }
@@ -423,7 +599,9 @@
     const pool = Z.pools[Z.cur], fresh = x => !(x.fk || []).some(k => Z.used.has(k)), okAns = x => (Z.ans[mkey(x.a)] || 0) < ANS_CAP;
     /* MPA-48: slots 2, 5, 8 of a round are word problems when the topic has them (same rule as makeSet) */
     const story = x => !Z.t.w || Z.qs.length % 3 !== 1 || x.w;
-    const q = pool.find(x => fresh(x) && okAns(x) && story(x)) || pool.find(x => fresh(x) && okAns(x)) || pool.find(fresh) || pool[Z.qs.length % pool.length];
+    /* MPA-21: question 6 of a round is the hands-on one when the topic has them, whichever level's pool the round is on */
+    const hands = x => !Z.t.i || (Z.qs.length === 5) === !!x.ia;
+    const q = pool.find(x => fresh(x) && okAns(x) && story(x) && hands(x)) || (Z.t.i && Z.qs.length === 5 && pool.find(x => fresh(x) && x.ia)) || pool.find(x => fresh(x) && okAns(x) && story(x)) || pool.find(x => fresh(x) && okAns(x)) || pool.find(fresh) || pool[Z.qs.length % pool.length];
     (q.fk || []).forEach(k => Z.used.add(k)); Z.ans[mkey(q.a)] = (Z.ans[mkey(q.a)] || 0) + 1;
     return q;
   }
@@ -445,7 +623,7 @@
     for (let i = 1; i < due.length; i++) if (due[i].topic === due[i - 1].topic) { const j = due.findIndex((r, k) => k > i && r.topic !== due[i - 1].topic); if (j > 0) [due[i], due[j]] = [due[j], due[i]]; }
     const sd = seedNow(), used = new Set(), qs = due.map((r, k) => { const q = makeOne(r.topic, r.gen, sd + k, r.lv, used); if (q) (q.fk || []).forEach(x => used.add(x)); return q; }).filter(Boolean);
     if (!qs.length) return go('/');
-    Z = { review: true, t: topic(qs[0].topic), l: qs[0].lv, n: qs.length, qs, res: [], retired: 0, i: 0, score: 0, tries: 0, max: LV[qs[0].lv].tries, input: '', locked: false, fix: 0, mis: [] };
+    Z = { review: true, t: topic(qs[0].topic), l: qs[0].lv, n: qs.length, qs, res: [], retired: 0, i: 0, score: 0, tries: 0, max: LV[qs[0].lv].tries, input: '', locked: false, fix: 0, mis: [], t0: Date.now() };
     renderQ();
   }
   /* called once per question when it locks (right, or out of tries) */
@@ -464,16 +642,20 @@
     if (Z.review || Z.place) Z.t = topic(q.topic);
     const g = gradeOf(Z.t.g), hasTok = q.t.includes('{_}');
     const blank = q.c ? '<span class="blank">?</span>' : '<span class="blank" id="blank">&nbsp;&nbsp;</span>';
-    const ans = q.c
-      ? `<div class="choices${chCls(q)}">${q.c.map(c => `<button class="choice" data-act="ch" data-v="${esc(c)}"${q.cv ? ` aria-label="Picture ${esc(c)}"` : ''}>${chBody(q, c)}</button>`).join('')}</div>`
+    /* MPA-21: hands-on questions (q.ia) draw their own widget in place of the picture and answer with a Check button */
+    const ans = q.ia && IA ? `<div class="iabar"><button class="btn go" data-act="iacheck" id="iaCheck">✔ Check</button></div>`
+      : q.c
+      ? `<div class="choices${chCls(q)}${readOn(Z.t) ? ' say' : ''}">${q.c.map(c => { const b = `<button class="choice" data-act="ch" data-v="${esc(c)}"${q.cv ? ` aria-label="Picture ${esc(c)}"` : ''}>${chBody(q, c)}</button>`;
+          return readOn(Z.t) ? `<div class="chw">${b}<button class="chsay" data-act="saych" data-v="${esc(c)}" aria-label="Read answer ${esc(c)} aloud">🔊</button></div>` : b; }).join('')}</div>`
       : `${hasTok ? '' : `<div class="ansbox" id="blank"></div>${q.u ? ' ' + q.u : ''}`}
          <div class="pad${q.k === 'dec' ? ' dec' : ''}">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-act="k" data-v="${n}">${n}</button>`).join('')}${q.k === 'dec' ? '<button data-act="k" data-v="." aria-label="Decimal point">.</button>' : '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>'}<button data-act="k" data-v="0">0</button>${q.k === 'dec' ? '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>' : ''}<button class="enter${q.k === 'dec' ? ' wide' : ''}" data-act="k" data-v="enter" aria-label="Check">✔</button></div>`;
     const bar = Z.place ? Math.round(Z.i * 100 / PLACE_MAX) : Math.round(Z.i * 100 / Z.n);
     app.innerHTML = `<a class="crumb" href="${Z.review || Z.place ? '#/' : '#/t/' + Z.t.id}">✕ Quit</a>
       <div class="qtop"><div class="bar"><i style="width:${bar}%;background:${g.color}"></i></div><b>${Z.place ? `Question ${Z.i + 1}` : `${Z.i + 1}/${Z.n}`}</b>${Z.place ? '<span class="lvb l2">🧭 Placement</span>' : `<span class="lvb l${ql}">${Z.review ? '🔁 ' : ''}${LV[ql].ic} ${LV[ql].name}</span>`}${ql === 1 && !Z.place ? `<button class="speak" data-act="hint" id="hintBtn" aria-label="Hint${q.h ? `, step 1 of ${q.h.length}` : ''}">💡</button>` : ''}<button class="speak" data-act="speak" aria-label="Read aloud">🔊</button><button class="speak rep" data-act="report" aria-label="Report this question" title="Report a confusing question">🚩</button></div>
-      ${Z.review ? `<div class="muted" style="margin:-4px 0 8px">Review · ${Z.t.icon} ${esc(Z.t.name)}</div>` : ''}${Z.place ? `<div class="muted" style="margin:-4px 0 8px">${Z.t.icon} ${esc(Z.t.name)}</div>` : ''}<div class="card qcard"><div class="qprompt">${q.t.replace('{_}', blank)}</div><div class="qvis">${q.v}</div>${ans}<div id="hintbox"></div><div id="fb"></div><div id="repbox"></div></div>`;
+      ${Z.review ? `<div class="muted" style="margin:-4px 0 8px">Review · ${Z.t.icon} ${esc(Z.t.name)}</div>` : ''}${Z.place ? `<div class="muted" style="margin:-4px 0 8px">${Z.t.icon} ${esc(Z.t.name)}</div>` : ''}<div class="card qcard"><div class="qprompt">${q.t.replace('{_}', blank)}</div><div class="qvis">${q.ia && IA ? IA.html(q) : q.v}</div>${ans}<div id="hintbox"></div><div id="fb"></div><div id="repbox"></div></div>`;
     Z.tries = 0; Z.locked = false; Z.input = ''; Z.max = Z.place ? 1 : LV[ql].tries; Z.hit = null; Z.hs = 0;
-    if (store.read) speak(q.say || q.t);
+    if (q.ia && IA) IA.mount(app.querySelector('.qvis'), q);
+    if (readOn(Z.t)) sayQ(q);
     window.scrollTo(0, 0);
   }
   /* MPA-39 staged hints: each 💡 press shows the next stage, from objects to a drawn model to the number sentence.
@@ -491,12 +673,14 @@
   function showBlank() { const b = document.getElementById('blank'); if (b) b.innerHTML = Z.input || '&nbsp;&nbsp;'; }
   function submit(val) {
     if (!Z || Z.locked) return;
-    const q = Z.qs[Z.i], fb = document.getElementById('fb'), ok = q.c ? String(val) === q.a : (val !== '' && Number(val) === Number(q.a));
+    const q = Z.qs[Z.i], fb = document.getElementById('fb'), ok = q.ia && IA ? IA.check(q, val) : q.c ? String(val) === q.a : (val !== '' && Number(val) === Number(q.a));
     /* built after settle(): in a placement check, settle decides whether another question follows */
     const next = () => { const last = Z.i === Z.n - 1; return `<div style="margin-top:12px;text-align:center"><button class="btn go" data-act="next" id="nextBtn">${last ? (Z.review ? 'Finish review ✅' : Z.place ? 'See my starting point 🧭' : 'See my stars ⭐') : 'Next →'}</button></div>`; };
     if (ok) {
       Z.locked = true; settle(Z.tries === 0); if (Z.tries === 0) burst(); else Z.fix++;
+      if (q.ia && IA) { IA.lock(true); const cb = document.getElementById('iaCheck'); if (cb) cb.remove(); }
       document.querySelectorAll('.choice').forEach(b => { if (b.dataset.v === String(val)) b.classList.add('right'); });
+      if (readOn(Z.t)) speak([Z.tries === 0 ? 'Great job!' : 'You got it!']);
       fb.innerHTML = `<div class="fb ok">${Z.tries === 0 ? '🎉 Great job!' : '✅ You got it!'}${q.e ? `<p>${q.e}</p>` : ''}</div>` + next();
     } else {
       Z.tries++;
@@ -506,12 +690,15 @@
       if (Z.tries >= Z.max || (q.c && q.c.length - Z.tries <= 1)) {
         Z.locked = true; settle(false);
         document.querySelectorAll('.choice').forEach(b => { if (b.dataset.v === q.a) b.classList.add('right'); });
+        if (q.ia && IA) { IA.lock(false); const cb = document.getElementById('iaCheck'); if (cb) cb.remove(); }
+        if (readOn(Z.t)) speak([`${Z.place ? 'Good try!' : 'Not quite.'} The answer is ${q.cv ? 'picture ' + q.a : q.a}${q.u ? ' ' + q.u : ''}.`]);
         fb.innerHTML = Z.place ? `<div class="fb hint">Good try! The answer is <b>${esc(q.a)}</b>${q.u ? ' ' + q.u : ''}. Let’s keep going. 💪</div>` + next()
           : `<div class="fb no">Not quite. The answer is <b>${esc(q.a)}</b>${q.u ? ' ' + q.u : ''}.${Z.hit ? `<p class="mis">🤔 ${Z.hit.msg}</p>` : ''}${q.e ? `<p>${q.e}</p>` : ''}</div>` + next();
       } else {
         Z.input = ''; showBlank();
         /* MPA-39: at Easy a wrong try reveals the next staged hint (objects → picture → number sentence) when the question has one */
         const staged = q.lv === 1 && q.h && Z.hs < q.h.length;
+        if (readOn(Z.t)) speak([hit ? hit.msg + ' Try again.' : 'Almost! Try one more time.']);
         fb.innerHTML = `<div class="fb hint">${hit ? `🤔 ${hit.msg} Try again. 💪` : `Almost! ${q.lv === 1 ? (staged ? '💡 Here is a hint. 👇' : '💡 Hint: ' + Z.t.learn[0]) : 'Look again and try one more time. 💪'}`}</div>`;
         if (staged) showHint();
       }
@@ -525,11 +712,12 @@
     else finishQuiz();
   }
   function finishReview() {
+    const hit = logRound('r', Z.qs, Z.res, (Date.now() - Z.t0) / 1000); save();
     const ok = Z.res.filter(Boolean).length, left = revDue().length, later = revAll().length - left;
     const msg = ok === Z.n ? 'You remembered them all! 🧠' : ok >= Z.n / 2 ? 'Great remembering! 🧠' : 'Good practice! These will come back to help you remember.', gr = growRound(Z.fix);
     app.innerHTML = `<div class="card result stack"><div style="font-size:3rem">🔁</div><h1>${msg}</h1>
       <div class="stats"><div class="stat"><b>${ok}/${Z.n}</b>right on first try</div><div class="stat"><b>${Z.retired}</b>learned for good 🌟</div>${later ? `<div class="stat"><b>${later}</b>coming back another day</div>` : ''}</div>
-      <p class="muted" style="margin:0">Review rounds help you remember. They don’t change your stars.</p>${misList(Z.mis)}${growHtml(gr)}
+      <p class="muted" style="margin:0">Review rounds help you remember. They don’t change your stars.</p>${misList(Z.mis)}${goalHtml(hit)}${growHtml(gr)}
       <div class="row" style="justify-content:center">${left ? `<a class="btn go" href="#/r" data-rerev="1">🔁 Review ${Math.min(left, REVIEW_N)} more</a>` : ''}<a class="btn" href="#/">🏠 Home</a></div></div>`;
     if (ok) burst();
     window.scrollTo(0, 0);
@@ -542,6 +730,7 @@
     const endL = Z.qs[Z.n - 1].lv, path = Z.qs.map(q => q.lv).filter((l, i, a) => i === 0 || l !== a[i - 1]);
     p.prog[id] = { best: Math.max(old.best, stars), att: old.att + 1, last: s, lastL: Z.l, endL, lvs, date: Date.now() };
     remember(id, Z.qs);
+    const hit = logRound('p', Z.qs, Z.res, (Date.now() - Z.t0) / 1000);
     save();
     const gr = growRound(Z.fix);
     const list = topicsOf(Z.t.g), nx = list[list.findIndex(t => t.id === id) + 1];
@@ -552,7 +741,7 @@
     app.innerHTML = `<div class="card result stack"><div style="font-size:3rem">${stars ? '🏆' : '💪'}</div><h1>${msg}</h1><div>${starsHtml(stars)}</div>
       <div class="stats"><div class="stat"><b>${fmtScore(s)}/10</b>points (right on first try)</div><div class="stat"><b>${lvTag(endL)}</b>level you ended on</div><div class="stat"><b>${lvs[Z.l]}★</b>best on ${LV[Z.l].name}</div></div>
       <p class="muted" style="margin:0">Your path: ${path.map(lvTag).join(' → ')}${half ? `<br>Questions easier than ${LV[Z.l].name} count half a point.` : ''}</p>
-      ${Z.l === 3 && stars === 3 ? '<p><b>💎 Hard master!</b></p>' : ''}${misList(Z.mis)}${growHtml(gr)}
+      ${Z.l === 3 && stars === 3 ? '<p><b>💎 Hard master!</b></p>' : ''}${misList(Z.mis)}${goalHtml(hit)}${growHtml(gr)}
       ${missed.length ? `<p style="margin:0"><a class="btn alt sm" href="${missLink(missed, Z.l)}">🖨️ Worksheet from this round’s mistakes</a></p>` : ''}
       <div class="row" style="justify-content:center">${up ? `<a class="btn warn" href="#/q/${id}?l=${up}">Try ${LV[up].name} ${LV[up].ic}</a>` : ''}${down ? `<a class="btn warn" href="#/q/${id}?l=${down}">Try ${LV[down].name} ${LV[down].ic} first</a>` : ''}<a class="btn go" href="#/q/${id}?l=${Z.l}" data-redo="1">↻ Practice again</a>${revDue().length ? '<a class="btn alt" href="#/r">🔁 Review</a>' : ''}${nx ? `<a class="btn" href="#/t/${nx.id}">Next topic →</a>` : ''}<a class="btn alt" href="#/w?t=${id}">🖨️ Worksheet</a><a class="btn alt" href="#/g/${Z.t.g}">All topics</a></div></div>`;
     if (stars) burst();
@@ -571,7 +760,7 @@
     const g = gradeOf(gid); if (!g || !g.contest) return go('/');
     const cfg = g.mock[kind] || g.mock.full, ids = topicsOf(gid).map(t => t.id);
     M = { g, kind: g.mock[kind] ? kind : 'full', cfg, qs: makeSet(ids, cfg.n, seedNow(), 4), i: 0, t0: Date.now(), limit: cfg.min * 60, confirm: false, timer: null };
-    M.ans = M.qs.map(() => '');
+    M.ans = M.qs.map(() => ''); M.tq = M.qs.map(() => 0); M.on = null;
     M.timer = setInterval(() => {
       const el = document.getElementById('mtimer'); if (!el) return;
       const left = M.limit - (Date.now() - M.t0) / 1000;
@@ -579,7 +768,14 @@
     }, 1000);
     drawMock();
   }
+  /* MPA-26: seconds each question was on screen, for the "where the time went" insight */
+  function mockClock(stop) {
+    const now = Date.now();
+    if (M.on) M.tq[M.on.i] += (now - M.on.t) / 1000;
+    M.on = stop ? null : { i: M.i, t: now };
+  }
   function drawMock() {
+    mockClock();
     const q = M.qs[M.i], g = M.g, n = M.qs.length, left = M.limit - (Date.now() - M.t0) / 1000, cur = M.ans[M.i];
     const ans = q.c ? `<div class="choices${chCls(q)}">${q.c.map(c => `<button class="choice${cur === c ? ' sel' : ''}" data-act="mch" data-v="${esc(c)}">${chBody(q, c)}</button>`).join('')}</div>`
       : `<label class="muted" for="mAns">Type your answer (a whole number)</label><input class="txt mans" id="mAns" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="${esc(cur)}" placeholder="Answer">`;
@@ -594,22 +790,92 @@
     window.scrollTo(0, 0);
   }
   function gradeMock() {
-    clearInterval(M.timer); M.timer = null;
+    clearInterval(M.timer); M.timer = null; mockClock(true);
     const g = M.g, secs = Math.round((Date.now() - M.t0) / 1000);
     const res = M.qs.map((q, i) => { const a = M.ans[i]; return { q, a, pts: ptsOf(i), ok: a !== '' && (q.c ? String(a) === q.a : Number(a) === Number(q.a)) }; });
     const score = res.reduce((s, r) => s + (r.ok ? r.pts : 0), 0), max = res.reduce((s, r) => s + r.pts, 0), correct = res.filter(r => r.ok).length;
     const p = me(); p.mock = p.mock || {}; const key = g.id + ':' + M.kind, prev = p.mock[key];
     if (!prev || score / max >= prev.score / prev.max) p.mock[key] = { score, max, correct, n: res.length, secs, date: Date.now() };
     res.forEach(r => { r.hit = r.ok ? null : misOf(r.q, r.a); if (r.hit) logMis(r.q, r.hit); });
+    const hit = logRound('m', res.map(r => r.q), res.map(r => r.ok), secs);
+    const me1 = MSTAT ? MSTAT.entry(g.id, M.kind, res, secs, M.limit, M.tq) : null;
+    if (me1) p.mocks = MSTAT.push(p.mocks || [], me1);
     save();
     const gr = growRound(0);
     const pct = score / max, msg = pct >= .85 ? 'Contest star! 🌟' : pct >= .6 ? 'Strong work! 💪' : pct >= .35 ? 'Good start. Review and try again.' : 'Tough contest! Every puzzle you review makes the next one easier.';
     app.innerHTML = `<div class="card result stack"><div style="font-size:3rem">${pct >= .6 ? '🏅' : '🧩'}</div><h1>${msg}</h1>
       <div class="stats"><div class="stat"><b>${score}/${max}</b>${max === correct ? 'points' : 'points'}</div><div class="stat"><b>${correct}/${res.length}</b>correct</div><div class="stat"><b>${mmss(secs)}</b>of ${M.cfg.min}:00 used</div></div>
-      ${growHtml(gr)}<div class="row" style="justify-content:center"><a class="btn go" href="#/m/${g.id}?k=${M.kind}" data-remock="1">↻ New mock</a><a class="btn alt" href="#/g/${g.id}">Back to topics</a><a class="btn alt" href="#/w?g=${g.id}&l=4">🖨️ Print a mock</a></div></div>
+      ${goalHtml(hit)}${growHtml(gr)}<div class="row" style="justify-content:center"><a class="btn go" href="#/m/${g.id}?k=${M.kind}" data-remock="1">↻ New mock</a><a class="btn alt" href="#/g/${g.id}">Back to topics</a><a class="btn alt" href="#/w?g=${g.id}&l=4">🖨️ Print a mock</a></div></div>
+      ${me1 ? mockInsight(me1, g) : ''}
       <h2 style="margin-top:20px">Review</h2>
       <div class="review">${res.map((r, i) => `<details class="rv ${r.ok ? 'ok' : 'no'}"${r.ok ? '' : ' open'}><summary>${r.ok ? '✅' : r.a === '' ? '⬜' : '❌'} <b>${i + 1}.</b> ${r.ok ? 'Correct' : r.a === '' ? 'Not answered' : 'Your answer: ' + esc(r.a)} <span class="muted">· ${r.pts} pt${r.pts > 1 ? 's' : ''}</span>${r.ok ? '' : ` · Answer: <b>${esc(r.q.a)}</b>`}</summary><div class="qprompt" style="font-size:1.05rem">${r.q.t}</div><div class="qvis">${r.q.v}</div>${r.hit ? `<div class="fb no">🤔 ${r.hit.msg}</div>` : ''}<div class="fb ${r.ok ? 'ok' : 'hint'}">${r.q.e}</div></details>`).join('')}</div>`;
     window.scrollTo(0, 0);
+  }
+
+  /* ---------- contest skills map and mock trends (MPA-26) ----------
+     Each finished mock adds an entry to profile.mocks (MP.MSTAT): per question the skill (contest topic), point tier,
+     right or not and seconds on screen. The result screen shows this mock; the contest page shows the last 5 and a trend. */
+  const pctTxt = x => Math.round(100 * x) + '%';
+  const accBar = (ok, n, col) => `<span class="sbar" aria-hidden="true"><i style="width:${n ? Math.round(100 * ok / n) : 0}%;background:${col}"></i></span>`;
+  function skillTable(rows, col, withTime) {
+    return `<table class="prog skills"><tr><th>Skill</th><th>Right</th>${rows.some(r => r.pts !== r.n) ? '<th>Points missed</th>' : ''}${withTime ? '<th>Time per question</th>' : ''}</tr>${rows.map(r => {
+      const t = topic(r.id);
+      return `<tr><td>${t ? `<a href="#/t/${t.id}">${t.icon} ${esc(t.name)}</a>` : esc(r.id)}</td><td class="nowrap">${accBar(r.ok, r.n, col)} ${r.ok}/${r.n}</td>${rows.some(x => x.pts !== x.n) ? `<td>${r.lost}</td>` : ''}${withTime ? `<td>${r.sec ? mmss(r.avg) : '–'}</td>` : ''}</tr>`;
+    }).join('')}</table>`;
+  }
+  const tierHtml = tr => tr.length ? `<div class="stats tiers">${tr.map(t => `<div class="stat"><b>${t.ok}/${t.n}</b>${t.p}-point questions (${pctTxt(t.ok / t.n)})</div>`).join('')}</div>` : '';
+  function nextHtml(sg) {
+    if (!sg.length) return '';
+    return `<div class="nextstep"><b>👉 Practise next</b><ol class="sugg">${sg.map(x => { const t = topic(x.id); return `<li><a class="btn alt sm" href="#/t/${t.id}">${t.icon} ${esc(t.name)}</a> <span class="muted">${esc(x.why)}</span></li>`; }).join('')}</ol></div>`;
+  }
+  /* score % per mock as a small line chart; full mocks are filled dots, mini mocks hollow */
+  function trendSvg(pts, col) {
+    if (pts.length < 2) return '';
+    const W = 340, H = 150, l = 34, r = 12, t = 12, b = 26, n = pts.length;
+    const x = i => l + (n === 1 ? 0 : i * (W - l - r) / (n - 1)), y = v => t + (100 - v) * (H - t - b) / 100;
+    const grid = [0, 50, 100].map(v => `<line x1="${l}" y1="${y(v)}" x2="${W - r}" y2="${y(v)}" stroke="#e3e7fb" stroke-width="1"/><text x="${l - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="#5d6590">${v}%</text>`).join('');
+    const line = `<polyline fill="none" stroke="${col}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="${pts.map((p, i) => `${x(i).toFixed(1)},${y(p.pct).toFixed(1)}`).join(' ')}"/>`;
+    const dots = pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.pct).toFixed(1)}" r="5" fill="${p.k === 'mini' ? '#fff' : col}" stroke="${col}" stroke-width="2.5"><title>${new Date(p.d).toLocaleDateString()} · ${p.k === 'mini' ? 'mini' : 'full'} mock · ${p.score}/${p.max} (${p.pct}%)</title></circle>`).join('');
+    const lbl = [0, n - 1].map(i => `<text x="${x(i)}" y="${H - 8}" text-anchor="${i ? 'end' : 'start'}" font-size="11" fill="#5d6590">${new Date(pts[i].d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</text>`).join('');
+    const said = `Mock scores from first to latest: ${pts.map(p => p.pct + '%').join(', ')}.`;
+    return `<figure class="trend"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(said)}">${grid}${line}${dots}${lbl}</svg>
+      <figcaption class="muted">Score in each mock (● full, ○ mini). ${pts.length >= 3 ? trendWords(pts) : ''}</figcaption></figure>`;
+  }
+  /* compares the average of the last 3 mocks with the 3 before them (or the first ones) */
+  function trendWords(pts) {
+    const avg = a => a.reduce((s, p) => s + p.pct, 0) / a.length, last = pts.slice(-3), before = pts.slice(-6, -3).length ? pts.slice(-6, -3) : pts.slice(0, 1);
+    const d = Math.round(avg(last) - avg(before));
+    return d >= 5 ? `Up ${d} points lately. 📈` : d <= -5 ? 'A little lower lately. Mixed-up days happen; the skills below show what to practise.' : 'Holding steady.';
+  }
+  function timeHtml(e) {
+    const ti = MSTAT.timeInsight(e); if (!ti) return '';
+    const qn = r => { const t = topic(r.t); return `question ${r.i + 1}${t ? ` (${t.icon} ${esc(t.name)})` : ''}`; };
+    const items = [];
+    if (ti.slow.length) items.push(`Longest: ${ti.slow.map(r => `${qn(r)}, ${mmss(r.s)}${r.ok ? ' ✅' : r.a ? ' ❌' : ' ⬜'}`).join('; ')}.${ti.share >= 30 ? ` Together that was ${ti.share}% of your time.` : ''}`);
+    if (ti.rushed.length) items.push(`Quick answers that missed: ${ti.rushed.map(qn).join(', ')}. Reading those once more might have caught it.`);
+    if (ti.slowSkill && ti.slowSkill.n > 1) items.push(`Slowest skill: ${topic(ti.slowSkill.id) ? `${topic(ti.slowSkill.id).icon} ${esc(topic(ti.slowSkill.id).name)}` : ''}, about ${mmss(ti.slowSkill.avg)} per question.`);
+    const budget = e.lim && e.q.length ? Math.round(e.lim / e.q.length) : 0;
+    return `<div class="card stack"><h3 style="margin:0">⏱️ Where the time went</h3><p style="margin:0">About <b>${mmss(ti.avg)}</b> per question${budget ? ` (the time limit allows about ${mmss(budget)})` : ''}.</p>
+      ${items.length ? `<ul style="margin:0">${items.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}
+      <p class="muted" style="margin:0;font-size:.9rem">Taking time to think is good, and accuracy matters more than speed. This is only for planning: if a puzzle takes more than about ${mmss(Math.max(120, 2 * (budget || ti.avg)))}, mark it, move on and come back at the end.</p></div>`;
+  }
+  function mockInsight(e, g) {
+    const rows = MSTAT.skills([e]), tr = MSTAT.tiers([e]), hist = MSTAT.recent(me().mocks, g.id), ids = topicsOf(g.id).map(t => t.id);
+    const sg = MSTAT.suggest(MSTAT.skills(hist), ids, topic);
+    return `<div class="card stack"><h2 style="margin:0">🧭 Skills map</h2><p class="muted" style="margin:0">How each kind of problem went in this mock${tr.length ? ', and by point value' : ''}.</p>
+      ${tierHtml(tr)}${skillTable(rows, g.color, false)}${nextHtml(sg)}
+      ${hist.length > 1 ? `<p class="muted" style="margin:0;font-size:.9rem">“Practise next” uses your last ${hist.length} mocks. The contest page shows your trend.</p>` : ''}</div>
+      ${timeHtml(e)}${trendSvg(MSTAT.trend(me().mocks, g.id).slice(-12), g.color) ? `<div class="card">${trendSvg(MSTAT.trend(me().mocks, g.id).slice(-12), g.color)}</div>` : ''}`;
+  }
+  /* on the contest page: trend of all mocks of this grade, skills over the last 5 mocks, and what to practise next */
+  function mockTrends(g) {
+    if (!MSTAT || !me()) return '';
+    const hist = MSTAT.recent(me().mocks, g.id); if (!hist.length) return '';
+    const rows = MSTAT.skills(hist), ids = topicsOf(g.id).map(t => t.id), tr = MSTAT.tiers(hist), pts = MSTAT.trend(me().mocks, g.id).slice(-12);
+    return `<details class="mtrends"${hist.length > 1 ? ' open' : ''}><summary>📈 My mock trends and skills map (${MSTAT.trend(me().mocks, g.id).length} mock${MSTAT.trend(me().mocks, g.id).length === 1 ? '' : 's'})</summary><div class="stack">
+      ${trendSvg(pts, g.color) || '<p class="muted" style="margin:0">Take one more mock to see your trend.</p>'}
+      ${tierHtml(tr)}${skillTable(rows, g.color, true)}${nextHtml(MSTAT.suggest(rows, ids, topic))}
+      <p class="muted" style="margin:0;font-size:.85rem">Skills and points from your last ${hist.length} mock${hist.length === 1 ? '' : 's'} (full and mini). Time per question is how long each question was on screen.</p></div></details>`;
   }
 
   /* ---------- worksheets ---------- */
@@ -673,7 +939,8 @@
   function sheetQ(q, i) {
     const hasTok = q.t.includes('{_}');
     const t = q.t.replace('{_}', '<span class="blank w"></span>');
-    const ans = q.c ? `<div class="opts${q.cv ? ' pics' : ''}">${q.c.map(c => `<span class="opt"><i>○</i> ${chBody(q, c)}</span>`).join('')}</div>` : (hasTok ? '' : `<div class="ansline">Answer: <span class="blank w"></span> ${q.u || ''}</div>`);
+    /* MPA-21: hands-on questions print their picture (number line, cards, boxes or place-value chart); only ordering needs an answer line */
+    const ans = q.ia ? (q.ia.k === 'order' ? `<div class="ansline">Answer: <span class="blank w"></span></div>` : '') : q.c ? `<div class="opts${q.cv ? ' pics' : ''}">${q.c.map(c => `<span class="opt"><i>○</i> ${chBody(q, c)}</span>`).join('')}</div>` : (hasTok ? '' : `<div class="ansline">Answer: <span class="blank w"></span> ${q.u || ''}</div>`);
     return `<div class="sq"><span class="num">${i + 1}</span><div class="sqb"><div class="sqt">${t}</div>${q.v}${ans}</div></div>`;
   }
   function sheetsHtml() {
@@ -736,14 +1003,92 @@
     const c = document.getElementById('wsCode'); if (c) c.textContent = W.mix || W.ids.length ? wsCode() : '–';
   };
 
+  /* ---------- grown-up check (MPA-16) ----------
+     The Grown-ups area (dashboard, settings, reset) sits behind a 4-digit PIN chosen by the grown-up. The PIN is stored as a
+     salted hash on this device only. It stays unlocked for 15 minutes. Forgot the PIN: answer a two-digit multiplication
+     (easy for an adult with a phone calculator, hard for a 5–9-year-old) to clear it and choose a new one. */
+  let adultUntil = 0, gateMode = '', gateQ = null;
+  const UNLOCK_MS = 15 * 60 * 1000;
+  const adultOk = () => Date.now() < adultUntil;
+  const pinIn = (id, label) => `<input class="txt pin" id="${id}" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" aria-label="${label}" placeholder="••••">`;
+  function viewGate(err) {
+    const mode = !store.pin ? 'set' : gateMode === 'forgot' ? 'forgot' : 'enter';
+    if (mode === 'forgot' && !gateQ) { const a = 12 + Math.floor(Math.random() * 38), b = 12 + Math.floor(Math.random() * 18); gateQ = { t: `${a} × ${b}`, a: a * b }; }
+    const body = mode === 'set'
+      ? `<h2 style="margin:0">Choose a grown-up PIN</h2><p class="muted" style="margin:0">The Grown-ups area shows progress and settings. Pick a 4-digit PIN so children go straight to practice. It is saved only on this device.</p>
+         <label>New PIN ${pinIn('pin1', 'New PIN')}</label><label>Type it again ${pinIn('pin2', 'Repeat PIN')}</label><button class="btn go" data-act="pinset">Save PIN and open</button>`
+      : mode === 'enter'
+        ? `<h2 style="margin:0">Grown-ups only</h2><p class="muted" style="margin:0">Enter your 4-digit PIN.</p><label>PIN ${pinIn('pin1', 'PIN')}</label>
+           <button class="btn go" data-act="pinok">Open</button><button class="btn alt sm" data-act="pinforgot">Forgot the PIN?</button>`
+        : `<h2 style="margin:0">Reset the PIN</h2><p class="muted" style="margin:0">To check you are a grown-up, work this out (a calculator is fine):</p>
+           <label><b style="font-size:1.4rem">${gateQ.t} =</b> <input class="txt" id="pinq" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" aria-label="Answer"></label>
+           <button class="btn go" data-act="pinreset">Reset PIN</button><button class="btn alt sm" data-act="pinback">Back</button>`;
+    app.innerHTML = `<a class="crumb" href="#/">← Home</a><div class="card stack gate">${err ? `<div class="fb no" role="alert">${esc(err)}</div>` : ''}${body}</div>`;
+    const f = document.getElementById('pin1') || document.getElementById('pinq'); if (f) f.focus();
+  }
+  const okPin = v => /^\d{4}$/.test(v);
+  function gateAct(a) {
+    const v = id => ((document.getElementById(id) || {}).value || '').trim();
+    if (a === 'pinset') {
+      if (!okPin(v('pin1'))) return viewGate('Use exactly 4 digits.');
+      if (v('pin1') !== v('pin2')) return viewGate('The two PINs do not match. Try again.');
+      store.pinSalt = Math.random().toString(36).slice(2, 10); store.pin = DASH.pinHash(v('pin1'), store.pinSalt); save();
+      adultUntil = Date.now() + UNLOCK_MS; gateMode = ''; return viewGrown();
+    }
+    if (a === 'pinok') {
+      if (DASH.pinHash(v('pin1'), store.pinSalt || '') !== store.pin) return viewGate('That PIN is not right.');
+      adultUntil = Date.now() + UNLOCK_MS; gateMode = ''; return viewGrown();
+    }
+    if (a === 'pinforgot') { gateMode = 'forgot'; gateQ = null; return viewGate(); }
+    if (a === 'pinback') { gateMode = ''; return viewGate(); }
+    if (a === 'pinreset') {
+      if (Number(v('pinq')) !== gateQ.a) { gateQ = null; return viewGate('Not quite. Here is a new one.'); }
+      delete store.pin; delete store.pinSalt; save(); gateMode = ''; gateQ = null; return viewGate();
+    }
+    if (a === 'lock') { adultUntil = 0; return go('/'); }
+    if (a === 'pinchange') { delete store.pin; delete store.pinSalt; save(); adultUntil = 0; return viewGate(); }
+  }
+
+  /* ---------- parent dashboard (MPA-16) ---------- */
+  const DAYS = 7;
+  const tName = t => `${gradeOf(t.g).short === 'K' ? 'K' : (gradeOf(t.g).contest ? gradeOf(t.g).name : 'Gr ' + gradeOf(t.g).short)} · ${t.name}`;
+  function dashHtml() {
+    const p = me(); if (!p || !DASH) return '';
+    const log = p.log || [], d = today(), wk = DASH.summarize(log, d, DAYS), prev = DASH.summarize(log, d - DAYS, DAYS), month = DASH.summarize(log, d, 28);
+    /* strengths and gaps use the last 4 weeks so one short week still has enough questions */
+    const st = DASH.strengths(month, topic), gp = DASH.gaps(month, topic, p.mis, MIS);
+    const recent = Object.entries(p.prog || {}).filter(([id]) => topic(id)).sort((a, b) => (b[1].date || 0) - (a[1].date || 0))[0];
+    const lastT = recent ? topic(recent[0]) : null, sib = lastT ? topicsOf(lastT.g) : [], nextT = lastT ? sib[sib.indexOf(lastT) + 1] : null;
+    /* MPA-11: with no practice yet, the placement check's first recommended topic is the starting point */
+    const nx = DASH.nextStep({ sum: wk, gaps: gp, strengths: st, reviewItems: revAll().length, reviewDue: revDue().length, lastTopic: lastT, nextTopic: nextT, firstTopic: (p.place && p.place.topics && topic(p.place.topics[0])) || T[0], T: topic });
+    const href = nx.href === 'mistakes' ? missLink(listMisses(), 4) : nx.href;
+    const delta = wk.min - prev.min, trend = prev.rounds ? ` <small class="muted">(${delta >= 0 ? '+' : '−'}${Math.abs(delta)} min vs the week before)</small>` : '';
+    const rows = Object.values(wk.topics).filter(t => topic(t.id)).sort((a, b) => b.q - a.q);
+    const cell = c => c ? `${c[0]}/${c[1]}` : '<span class="muted">–</span>';
+    const item = (x, kind) => { const t = topic(x.id); return `<li><a href="#/t/${t.id}">${t.icon} ${esc(tName(t))}</a><br><span class="muted">${x.text}${x.mix ? ` Common mix-up: ${esc(x.mix.charAt(0).toLowerCase() + x.mix.slice(1))}.` : ''}</span></li>`; };
+    return `<div class="card stack dash"><h2 style="margin:0">📊 ${esc(p.name)}’s week</h2>
+      <div class="stats"><div class="stat"><b>${wk.min} min</b>practised${trend}</div><div class="stat"><b>${wk.rounds}</b>round${wk.rounds === 1 ? '' : 's'} on ${wk.activeDays} day${wk.activeDays === 1 ? '' : 's'}</div><div class="stat"><b>${wk.q ? Math.round(100 * wk.acc) + '%' : '–'}</b>right on the first try (${wk.q} questions)</div><div class="stat"><b>${rows.length}</b>topic${rows.length === 1 ? '' : 's'} worked on</div></div>
+      <div class="nextstep"><b>👉 Suggested next step:</b> <a class="btn go sm" href="${href}">${esc(nx.text)}</a><p class="muted" style="margin:6px 0 0">${esc(nx.why)}</p></div>
+      <div class="sg"><div><h3>💪 Strengths</h3>${st.length ? `<ol>${st.map(x => item(x)).join('')}</ol>` : '<p class="muted">Topics with at least 80% right on the first try (5+ questions in the last 4 weeks) show here.</p>'}</div>
+        <div><h3>🌱 Still growing</h3>${gp.length ? `<ol>${gp.map(x => item(x)).join('')}</ol>` : '<p class="muted">No topic under 70% right on the first try in the last 4 weeks. 🎉</p>'}</div></div>
+      ${rows.length ? `<details><summary>Topics this week, by level (right on first try / asked)</summary><table class="prog"><tr><th>Topic</th><th>🟢</th><th>🟡</th><th>🔴</th></tr>${rows.map(t => `<tr><td>${topic(t.id).icon} ${esc(tName(topic(t.id)))}</td>${[1, 2, 3].map(l => `<td>${cell(t.lv[l])}</td>`).join('')}</tr>`).join('')}</table></details>` : '<p class="muted" style="margin:0">No practice in the last 7 days yet.</p>'}
+      <p class="muted" style="margin:0;font-size:.85rem">Time counts finished rounds (practice, review and mocks), up to 20 minutes per round. Rounds played before this update are not included.</p></div>`;
+  }
+
   /* ---------- grown-ups ---------- */
   let installEv = null;
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; if (location.hash === '#/grownups') viewGrown(); });
   function viewGrown() {
     const rows = GRADES.map(g => `<h3>${g.name}</h3>${g.contest ? mockBest(g) : ''}<table class="prog"><tr><th>Topic</th><th>🟢</th><th>🟡</th><th>🔴</th><th>Rounds</th></tr>${topicsOf(g.id).map(t => `<tr><td>${t.icon} ${esc(t.name)}</td>${[1, 2, 3].map(l => `<td>${starsHtml(lvStars(t.id, l))}</td>`).join('')}<td>${prog(t.id).att}</td></tr>`).join('')}</table>`).join('');
-    app.innerHTML = `<a class="crumb" href="#/">← Home</a><div class="stack"><h1>Grown-ups</h1>
+    app.innerHTML = `<a class="crumb" href="#/">← Home</a><div class="stack"><div class="row"><h1 style="margin:0">Grown-ups</h1><div class="spacer"></div><button class="btn alt sm" data-act="lock">🔒 Lock</button><button class="btn alt sm" data-act="pinchange">Change PIN</button></div>
+      ${dashHtml()}
+      ${goalSettings()}
+      ${planSettings()}
       <div class="card stack"><h3>Settings for ${me() ? esc(me().name) : 'this learner'}</h3>
-        <label class="row"><input type="checkbox" id="readToggle" ${store.read ? 'checked' : ''} style="width:22px;height:22px"> Read questions aloud automatically</label>
+        <div class="row readset"><label>🔊 Read questions aloud <select id="readMode">${[['auto', 'Kindergarten and Grade 1 (default)'], ['on', 'Every grade'], ['off', 'Off (🔊 button only)']].map(o => `<option value="${o[0]}" ${o[0] === readMode() ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label>
+          <label>Speed <select id="readRate">${[['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']].map(o => `<option value="${o[0]}" ${o[0] === (store.rate || 'normal') ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label>
+          <button class="btn alt sm" data-act="testvoice">▶ Test the voice</button></div>
+        <p class="muted" style="margin:-4px 0 0;font-size:.9rem">When reading is on, each question and its answer choices are read out, and every choice has its own 🔊 button. Uses the best voice on this device; voices stored on the device also work offline.${'speechSynthesis' in window ? '' : ' <b>This browser has no speech voices.</b>'}</p>
         <label class="row"><input type="checkbox" id="notesToggle" ${store.notes ? 'checked' : ''} style="width:22px;height:22px"> Show teacher/parent notes on lesson pages</label>
         <p class="muted" style="margin:-4px 0 0;font-size:.9rem">Background, common misconceptions and discussion questions, folded away at the bottom of the lesson. Available so far for: ${Object.keys(NOTES).filter(topic).map(id => { const t = topic(id); return `<a href="#/t/${id}">${gradeOf(t.g).short === 'K' ? 'K' : 'Gr ' + gradeOf(t.g).short} · ${esc(t.name)}</a>`; }).join(', ')}.</p>
         <p class="muted" style="margin:0;font-size:.9rem">🏠 “Try it at home” activities (everyday objects, about 15 minutes) are on the lesson page and print with worksheets for: ${Object.keys(ACTS).filter(topic).map(id => { const t = topic(id); return `<a href="#/t/${id}">${gradeOf(t.g).short === 'K' ? 'K' : 'Gr ' + gradeOf(t.g).short} · ${esc(t.name)}</a>`; }).join(', ')}.</p>
@@ -758,6 +1103,11 @@
       <div class="card">${rows}<button class="btn alt sm" data-act="reset" style="margin-top:14px">Reset progress for this learner</button></div>
       <p class="muted" style="font-size:.85rem">Progress is stored only on this device. Grade 1, 2, 3 and 5 topic titles and order follow enVisionMath Common Core (Pearson, 2012–2015). Kindergarten and Grade 4 use the 14- and 16-topic Common Core lists from secondary sources and may differ slightly from your edition. Questions are original practice items, not copied from the books. MathPath is an independent project and is not affiliated with or endorsed by Pearson or Savvas Learning Company.</p></div>`;
   }
+
+  /* read-only hooks for the browser test (scripts/ui_test.js, MPA-31): the question on screen and the running mock */
+  window.MP._cur = () => (Z && Z.qs ? Z.qs[Z.i] : null);
+  window.MP._mock = () => (M ? { i: M.i, q: M.qs[M.i], n: M.qs.length } : null);
+  window.MP._iaSolve = wrong => (IA ? IA.solve(wrong) : false);
 
   /* ---------- router ---------- */
   function route() {
@@ -775,7 +1125,7 @@
     if (p[0] === 'place') return qp.get('go') ? startPlace() : viewPlace();
     if (p[0] === 'm') return startMock(p[1], qp.get('k'));
     if (p[0] === 'w') return viewWS(qp);
-    if (p[0] === 'grownups') return viewGrown();
+    if (p[0] === 'grownups') return adultOk() ? viewGrown() : viewGate();
     if (p[0] === 'garden') return viewGarden();
     viewHome();
   }
@@ -803,6 +1153,12 @@
     }
     if (a === 'pick') { store.current = el.dataset.n; save(); return go('/'); }
     if (a === 'ch') return submit(el.dataset.v);
+    if (a === 'iacheck') {
+      if (!Z || Z.locked || !IA) return;
+      const v = IA.value();
+      if (v == null) { const fb = document.getElementById('fb'); if (fb) fb.innerHTML = `<div class="fb hint">${esc(IA.needMsg())}</div>`; return; }
+      return submit(v);
+    }
     if (a === 'k') {
       if (!Z || Z.locked) return;
       const v = el.dataset.v;
@@ -834,17 +1190,27 @@
     if (a === 'mkeep') { M.confirm = false; return drawMock(); }
     if (a === 'msubmit') return gradeMock();
     if (a === 'next') return nextQ();
-    if (a === 'speak') return speak(Z.qs[Z.i].say || Z.qs[Z.i].t);
+    if (a === 'speak') return sayQ(Z.qs[Z.i]);
+    if (a === 'saych') { const q = Z && Z.qs[Z.i]; return q && speak(SAY.choices({ c: [el.dataset.v], cv: q.cv })); }
+    if (a === 'testvoice') return speak(['Hi! 3/4 + 1/4 = 1. 12 − 5 = {_}']);
     if (a === 'wsall') { W.ids = topicsOf(W.g).map(t => t.id); return drawWS(); }
     if (a === 'wsnone') { W.ids = []; return drawWS(); }
     if (a === 'wsnew') { W.seed = seedNow(); return refreshSheets(); }
     if (a === 'wsplain') { W.mix = null; W.ids = []; return drawWS(); }
     if (a === 'wscode') { const v = (document.getElementById('codeIn') || {}).value; if (applyCode(v)) history.replaceState(null, '', '#/w?c=' + encodeURIComponent(wsCode())); return drawWS(); }
     if (a === 'print') { if (!W.mix && !W.ids.length) return; return window.print(); }
+    if (a === 'remindics') return remindIcs();
+    /* MPA-28: contest plan */
+    if (a === 'planmake') return planMake();
+    if (a === 'planics') return planIcs();
+    if (a === 'planrebuild') { const c = cplan(); if (c) { me().cplan = PLAN.rebuild(c, today(), contestIds(c.g), planWeak(c.g)); save(); } return viewGrown(); }
+    if (a === 'plancancel') { if (confirm('Remove the contest plan for ' + me().name + '? Stars and mock results stay.')) { delete me().cplan; planDr = null; save(); viewGrown(); } return; }
     if (a === 'install' && installEv) { installEv.prompt(); installEv = null; return; }
-    if (a === 'reset') { if (confirm('Reset all stars, stickers, review questions, mix-up counts and the garden for ' + me().name + '?')) { me().prog = {}; me().rev = {}; me().mis = {}; me().seen = {}; me().garden = { pts: 0, day: 0 }; save(); viewGrown(); } return; }
+    if (/^(pin|lock$)/.test(a)) return gateAct(a);
+    if (a === 'reset') { if (confirm('Reset all stars, stickers, review questions, mix-up counts, mock history, the streak and the garden for ' + me().name + '?')) { me().prog = {}; me().rev = {}; me().mis = {}; me().seen = {}; me().garden = { pts: 0, day: 0 }; me().log = []; me().mocks = []; me().goal = { n: HABIT ? HABIT.goalN(me()) : 1, met: [] }; save(); viewGrown(); } return; }
   });
   document.addEventListener('input', e => {
+    if (e.target.id === 'planOther') { const d = planDraft(), was = !!d.other.trim(); d.other = e.target.value; if (was !== !!d.other.trim()) { const b = document.querySelector('[data-act="planmake"]'); if (b) b.disabled = !(d.ok && d.date && d.other.trim() && !PLAN.dateProblem(PLAN.dayOf(d.date), today())); } return; }
     if (e.target.id === 'mAns' && M) {
       const v = e.target.value.replace(/\D/g, '').slice(0, 8); if (v !== e.target.value) e.target.value = v;
       M.ans[M.i] = v;
@@ -853,8 +1219,35 @@
   });
   document.addEventListener('change', e => {
     const el = e.target;
-    if (el.id === 'readToggle') { store.read = el.checked; save(); return; }
+    if (el.id === 'readMode') { store.readMode = el.value; delete store.read; save(); return; }
+    if (el.id === 'readRate') { store.rate = el.value; save(); speak(['This is how fast I will read.']); return; }
     if (el.id === 'notesToggle') { store.notes = el.checked; save(); return; }
+    /* MPA-14: daily goal (per learner) and reminders (per device) */
+    if (el.id === 'goalN') { const p = me(); p.goal = p.goal || { met: [] }; p.goal.n = Math.max(1, Math.min(3, +el.value || 1)); HABIT.mark(p, today()); save(); return viewGrown(); }
+    if (el.id === 'remindOn') { remind().on = el.checked; save(); return viewGrown(); }
+    if (/^remind(At|Qs|Qe)$/.test(el.id)) { if (/^\d{2}:\d{2}$/.test(el.value)) { remind()[{ remindAt: 'at', remindQs: 'qs', remindQe: 'qe' }[el.id]] = el.value; save(); } return viewGrown(); }
+    if (el.id === 'remindNotify') {
+      const r = remind();
+      if (!el.checked) { r.notify = false; save(); return viewGrown(); }
+      const set = perm => { r.notify = perm === 'granted'; save(); viewGrown(); };
+      if (Notification.permission === 'granted') return set('granted');
+      const pr = Notification.requestPermission(set); if (pr && pr.then) pr.then(set);
+      return;
+    }
+    /* MPA-28: contest plan form (a draft until "Make the plan") */
+    if (/^plan(C|G|Date|Wd|At|Ok)$/.test(el.id)) {
+      const d = planDraft(), f = el.id.slice(4);
+      if (f === 'C') { d.c = el.value; d.ok = false; } else if (f === 'G') d.g = el.value; else if (f === 'Date') { d.date = el.value; d.ok = false; } else if (f === 'Wd') d.wd = +el.value; else if (f === 'At') { if (/^\d{2}:\d{2}$/.test(el.value)) d.at = el.value; } else d.ok = el.checked;
+      d.err = ''; return viewGrown();
+    }
+    if (el.id === 'planNotify') {
+      const c = cplan(); if (!c) return;
+      if (!el.checked) { c.notify = false; save(); return viewGrown(); }
+      const set = perm => { c.notify = perm === 'granted'; save(); viewGrown(); };
+      if (Notification.permission === 'granted') return set('granted');
+      const pr = Notification.requestPermission(set); if (pr && pr.then) pr.then(set);
+      return;
+    }
     const k = el.dataset && el.dataset.ws; if (!k) return;
     if (k === 'g') { W.g = el.value; W.ids = []; W.mix = null; return drawWS(); }
     if (k === 'paper') { store.paper = el.value; save(); return drawWS(); }
@@ -867,12 +1260,13 @@
     refreshSheets();
   });
   document.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && /^(pin1|pin2|pinq)$/.test(e.target.id)) { e.preventDefault(); const b = document.querySelector('.gate .btn.go'); if (b) b.click(); return; }
     if (e.target.id === 'codeIn' && e.key === 'Enter') { e.preventDefault(); const b = document.querySelector('[data-act="wscode"]'); if (b) b.click(); return; }
     if (!Z || !/^#\/(q\/|r\b|place\b)/.test(location.hash) || Z.locked && e.key !== 'Enter') return;
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
     const q = Z.qs[Z.i];
     if (Z.locked && e.key === 'Enter') { const nb = document.getElementById('nextBtn'); if (nb) { e.preventDefault(); nextQ(); } return; }
-    if (q.c) return;
+    if (q.c || q.ia) return;
     if (/^\d$/.test(e.key) && Z.input.length < 8) { Z.input += e.key; showBlank(); }
     else if (e.key === '.' && q.k === 'dec') { if (!Z.input.includes('.') && Z.input.length < 8) { Z.input = (Z.input || '0') + '.'; showBlank(); } }
     else if (e.key === 'Backspace') { Z.input = Z.input.slice(0, -1); showBlank(); }
