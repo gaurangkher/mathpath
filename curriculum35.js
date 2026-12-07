@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const MP = root.MP, H = MP._h, G = MP._g, T = MP.T;
-  const { hint, hp } = H;
+  const { hint, hp } = H, plural = H.plural;
   const { L, riU, ri, pick, shuf, rnd, nChoices, wChoices, Q, S, MINUS, EM, NAMES, THINGS, objs, bars2, fraction, shape, clock, array, mis, misAdd, misSub, symWhy } = H;
   const X = '×', DIV = '÷';
   const add = (g, id, name, icon, std, learn, demo, gens) => T.push({ g, id, name, icon, std, learn, demo, gens });
@@ -45,18 +45,19 @@
     if (o.left !== false) s += tx(x0 - 8, y0 + Hh / 2 + 5, o.leftLabel !== undefined ? o.leftLabel : w, { a: 'end' });
     if (o.bottom !== undefined) s += tx(x0 + W / 2, y0 + Hh + 18, o.bottom);
     if (o.right !== undefined) s += tx(x0 + W + 8, y0 + Hh / 2 + 5, o.right, { a: 'start' });
-    return S(x0 + W + 44, y0 + Hh + 26, s, 'rect');
+    const sides = [o.top !== false && `top side ${o.topLabel !== undefined ? o.topLabel : l}`, o.left !== false && `left side ${o.leftLabel !== undefined ? o.leftLabel : w}`, o.bottom !== undefined && `bottom side ${o.bottom}`, o.right !== undefined && `right side ${o.right}`].filter(Boolean).map(x => String(x).replace(/<[^>]+>/g, '').replace(/\?/g, 'question mark'));
+    return S(x0 + W + 44, y0 + Hh + 26, s, 'rect', `A rectangle${sides.length ? ' labelled: ' + sides.join(', ') : ''}`);
   }
   function gridRect(l, w) {
     const c = 24; let s = '';
     for (let i = 0; i < w; i++) for (let j = 0; j < l; j++) s += `<rect x="${4 + j * c}" y="${4 + i * c}" width="${c}" height="${c}" fill="#d0ebff" stroke="#1971c2" stroke-width="1.5"/>`;
-    return S(l * c + 8, w * c + 8, s, 'grid');
+    return S(l * c + 8, w * c + 8, s, 'grid', `A rectangle made of unit squares: ${plural(w, 'row')} of ${l}`);
   }
   function fnl(parts, k) {
     const x0 = 20, x1 = 280; let s = `<line x1="${x0}" y1="40" x2="${x1}" y2="40" stroke="#333" stroke-width="3"/>`;
     for (let i = 0; i <= parts; i++) { const x = x0 + (x1 - x0) * i / parts; s += `<line x1="${x}" y1="30" x2="${x}" y2="50" stroke="#333" stroke-width="2.5"/>`; }
     s += tx(x0, 70, '0') + tx(x1, 70, '1') + `<circle cx="${x0 + (x1 - x0) * k / parts}" cy="40" r="9" fill="#e5484d" stroke="#fff" stroke-width="2"/>`;
-    return S(300, 80, s, 'nl');
+    return S(300, 80, s, 'nl', `Number line from 0 to 1 split into ${parts} equal parts. A red dot is ${k === 0 ? 'at 0' : k === parts ? 'at 1' : `at the end of part ${k} from 0`}.`);
   }
   function angleSvg(deg, o) {
     o = o || {}; const cx = 100, cy = 120, L = 82, a = deg * Math.PI / 180, f = n => n.toFixed(1);
@@ -66,7 +67,8 @@
     else s += `<path d="M${cx + r} ${cy} A${r} ${r} 0 ${deg > 180 ? 1 : 0} 0 ${f(cx + r * Math.cos(a))} ${f(cy - r * Math.sin(a))}" fill="none" stroke="#e5484d" stroke-width="3"/>`;
     s += `<circle cx="${cx}" cy="${cy}" r="4" fill="#1f2544"/>`;
     if (o.label) s += tx(cx + 40 * Math.cos(a / 2) + 6, cy - 40 * Math.sin(a / 2) + 4, o.label, { f: '#e5484d' });
-    return S(200, 140, s, 'angle');
+    const size = deg < 90 ? 'narrower than a square corner' : deg === 90 ? 'a square corner, marked with a small square' : deg < 180 ? 'wider than a square corner but less than a straight line' : deg === 180 ? 'a straight line' : 'more than a straight line';
+    return S(200, 140, s, 'angle', `An angle that is ${size}${o.label ? `, labelled ${String(o.label).replace('?', 'question mark')}` : ''}`);
   }
   function angleSplit(a1, a2) {
     const cx = 100, cy = 120, L = 82, f = n => n.toFixed(1), A = a1 * Math.PI / 180, B = (a1 + a2) * Math.PI / 180;
@@ -74,7 +76,7 @@
     s += `<line x1="${cx}" y1="${cy}" x2="${f(cx + L * Math.cos(A))}" y2="${f(cy - L * Math.sin(A))}" stroke="#1f2544" stroke-width="4" stroke-linecap="round"/><line x1="${cx}" y1="${cy}" x2="${f(cx + L * Math.cos(B))}" y2="${f(cy - L * Math.sin(B))}" stroke="#1f2544" stroke-width="4" stroke-linecap="round"/>`;
     s += `<path d="M${cx + 22} ${cy} A22 22 0 0 0 ${f(cx + 22 * Math.cos(A))} ${f(cy - 22 * Math.sin(A))}" fill="none" stroke="#1c7ed6" stroke-width="3"/><path d="M${f(cx + 40 * Math.cos(A))} ${f(cy - 40 * Math.sin(A))} A40 40 0 0 0 ${f(cx + 40 * Math.cos(B))} ${f(cy - 40 * Math.sin(B))}" fill="none" stroke="#e5484d" stroke-width="3"/>`;
     s += tx(cx + 52 * Math.cos(A / 2) + 6, cy - 52 * Math.sin(A / 2) + 6, a1 + '°', { f: '#1c7ed6', s: 13 }) + tx(cx + 58 * Math.cos((A + B) / 2), cy - 58 * Math.sin((A + B) / 2) + 4, a2 + '°', { f: '#e5484d', s: 13 });
-    return S(200, 140, s + '<circle cx="100" cy="120" r="4" fill="#1f2544"/>', 'angle');
+    return S(200, 140, s + '<circle cx="100" cy="120" r="4" fill="#1f2544"/>', 'angle', `An angle split into two smaller angles, labelled ${a1}° and ${a2}°`);
   }
   function protractor(deg) {
     const cx = 120, cy = 110, R = 98, f = n => n.toFixed(1); let s = `<path d="M${cx - R} ${cy} A${R} ${R} 0 0 1 ${cx + R} ${cy} Z" fill="#e7f5ff" stroke="#1971c2" stroke-width="2.5"/><line x1="${cx - R - 6}" y1="${cy}" x2="${cx + R + 6}" y2="${cy}" stroke="#1971c2" stroke-width="2"/>`;
@@ -85,16 +87,16 @@
     }
     const a = deg * Math.PI / 180;
     s += `<line x1="${cx}" y1="${cy}" x2="${f(cx + (R + 6) * Math.cos(a))}" y2="${f(cy - (R + 6) * Math.sin(a))}" stroke="#e5484d" stroke-width="4" stroke-linecap="round"/><circle cx="${cx}" cy="${cy}" r="4" fill="#1f2544"/>`;
-    return S(240, 124, s, 'protr');
+    return S(240, 124, s, 'protr', `A protractor marked 0 to 180 degrees, with big marks every 30. One side of the angle is on 0 and a red ray points to the ${deg} mark.`);
   }
   function linesSvg(kind) {
     const m = { parallel: '<line x1="20" y1="35" x2="180" y2="35"/><line x1="20" y1="85" x2="180" y2="85"/>', perpendicular: '<line x1="30" y1="80" x2="170" y2="80"/><line x1="100" y1="15" x2="100" y2="115"/><path d="M100 80 h12 v-12 h-12" fill="none" stroke="#e5484d" stroke-width="2.5"/>', intersecting: '<line x1="25" y1="100" x2="175" y2="30"/><line x1="40" y1="25" x2="165" y2="105"/>' };
-    return S(200, 130, `<g stroke="#1f2544" stroke-width="4" stroke-linecap="round">${m[kind]}</g>`, 'lines');
+    return S(200, 130, `<g stroke="#1f2544" stroke-width="4" stroke-linecap="round">${m[kind]}</g>`, 'lines', { parallel: 'Two straight lines side by side that stay the same distance apart and never meet', perpendicular: 'Two straight lines that cross at a square corner, marked with a small square', intersecting: 'Two straight lines that cross at a slant, not at a square corner' }[kind] || 'Two lines');
   }
   function segSvg(kind) {
     const dot = x => `<circle cx="${x}" cy="40" r="6" fill="#1f2544"/>`, ar = (x, d) => `<path d="M${x + d * 14} 28 L${x} 40 L${x + d * 14} 52" fill="none" stroke="#1f2544" stroke-width="3.5" stroke-linecap="round"/>`;
     const m = { 'line segment': dot(30) + dot(170), ray: dot(30) + ar(180, -1), line: ar(20, 1) + ar(180, -1), point: '' };
-    return S(200, 80, '<line x1="30" y1="40" x2="170" y2="40" stroke="#1f2544" stroke-width="4"/>' + (kind === 'ray' ? '<line x1="170" y1="40" x2="180" y2="40" stroke="#1f2544" stroke-width="4"/>' : '') + (kind === 'line' ? '<line x1="20" y1="40" x2="30" y2="40" stroke="#1f2544" stroke-width="4"/><line x1="170" y1="40" x2="180" y2="40" stroke="#1f2544" stroke-width="4"/>' : '') + m[kind], 'seg');
+    return S(200, 80, '<line x1="30" y1="40" x2="170" y2="40" stroke="#1f2544" stroke-width="4"/>' + (kind === 'ray' ? '<line x1="170" y1="40" x2="180" y2="40" stroke="#1f2544" stroke-width="4"/>' : '') + (kind === 'line' ? '<line x1="20" y1="40" x2="30" y2="40" stroke="#1f2544" stroke-width="4"/><line x1="170" y1="40" x2="180" y2="40" stroke="#1f2544" stroke-width="4"/>' : '') + m[kind], 'seg', { 'line segment': 'A straight path with a dot at each end', ray: 'A straight path with a dot at one end and an arrow at the other end', line: 'A straight path with an arrow at each end', point: 'A straight path' }[kind]);
   }
   function prism(l, w, h) {
     const sc = Math.min(20, 150 / l, 90 / h), dx = w * sc * .6, dy = w * sc * .45, x0 = 24, y1 = 24 + dy, fW = l * sc, fH = h * sc;
@@ -102,7 +104,7 @@
     s += `<polygon points="${x0 + fW},${y1} ${x0 + fW + dx},${y1 - dy} ${x0 + fW + dx},${y1 - dy + fH} ${x0 + fW},${y1 + fH}" fill="#a5d8ff" stroke="#1971c2" stroke-width="2.5"/>`;
     s += `<rect x="${x0}" y="${y1}" width="${fW}" height="${fH}" fill="#e7f5ff" stroke="#1971c2" stroke-width="2.5"/>`;
     s += tx(x0 + fW / 2, y1 + fH + 18, l + ' units') + tx(x0 - 6, y1 + fH / 2 + 5, h, { a: 'end' }) + tx(x0 + fW + dx / 2 + 14, y1 + fH + 4 - dy / 2 + 14, w, { a: 'start', f: '#c92a2a' });
-    return S(x0 + fW + dx + 40, y1 + fH + 30, s, 'prism');
+    return S(x0 + fW + dx + 40, y1 + fH + 30, s, 'prism', `A box shape (rectangular prism) labelled ${l} units long, ${w} deep and ${h} high`);
   }
   function coordSvg(pts, max) {
     const c = 34, o = 34, W = o + max * c + 24, Hh = o + max * c + 24; let s = '';
@@ -111,7 +113,7 @@
       s += tx(o + i * c, o + max * c + 18, i, { s: 12 }) + tx(o - 8, o + (max - i) * c + 4, i, { a: 'end', s: 12 });
     }
     pts.forEach(p => { s += `<circle cx="${o + p.x * c}" cy="${o + (max - p.y) * c}" r="7" fill="#e5484d" stroke="#fff" stroke-width="2"/>` + tx(o + p.x * c + 11, o + (max - p.y) * c - 9, p.n, { a: 'start', f: '#c92a2a' }); });
-    return S(W, Hh, s, 'coord');
+    return S(W, Hh, s, 'coord', `Coordinate grid with both axes numbered 0 to ${max}. ` + pts.map(p => `Point ${p.n} is ${p.x} across and ${p.y} up`).join('. '));
   }
   function linePlot(labels, counts) {
     const gap = Math.min(52, 280 / labels.length), W = gap * labels.length + 30, ymax = Math.max(...counts); let s = `<line x1="10" y1="${20 + ymax * 18}" x2="${W - 10}" y2="${20 + ymax * 18}" stroke="#1f2544" stroke-width="3"/>`;
@@ -119,7 +121,7 @@
       const x = 22 + gap * i + gap / 2 - 10; s += `<line x1="${x}" y1="${14 + ymax * 18}" x2="${x}" y2="${26 + ymax * 18}" stroke="#1f2544" stroke-width="2.5"/>` + tx(x, 46 + ymax * 18, lb, { s: 13 });
       for (let j = 0; j < counts[i]; j++) s += tx(x, 16 + ymax * 18 - j * 18, '✕', { f: '#e5484d', s: 17 });
     });
-    return S(W, 56 + ymax * 18, s, 'lplot');
+    return S(W, 56 + ymax * 18, s, 'lplot', 'Line plot: ' + labels.map((lb, i) => `${String(lb).replace(/<[^>]+>/g, '')}: ${plural(counts[i], 'X', 'Xs')}`).join(', '));
   }
   function barScaled(cats, scale) {
     const W = 290, Hh = 176, x0 = 40, y0 = 146, uh = 12, bw = 38, gap = (W - x0 - 10 - cats.length * bw) / cats.length; let s = '';
@@ -128,7 +130,7 @@
       if (i % 2 === 0) s += tx(x0 - 6, y + 4, i * scale, { a: 'end', s: 11 });
     }
     cats.forEach((c, i) => { const x = x0 + gap / 2 + i * (bw + gap); s += `<rect x="${x}" y="${y0 - c.k * uh}" width="${bw}" height="${c.k * uh}" fill="${['#74c0fc', '#ffa94d', '#8ce99a', '#f783ac'][i % 4]}" stroke="#333" stroke-width="2"/>` + tx(x + bw / 2, y0 + 15, c.label, { s: 11 }); });
-    return S(W, Hh, s, 'bar');
+    return S(W, Hh, s, 'bar', `Bar graph; each grid line is ${scale}: ` + cats.map(c => `${String(c.label).replace(/<[^>]+>/g, '')} ${c.k * scale}`).join(', '));
   }
   const groupsPic = (g, n, em) => '<div class="two">' + Array.from({ length: g }, () => `<div class="grp">${objs(em, n, n)}</div>`).join('') + '</div>';
 
@@ -546,7 +548,7 @@
   const gLinePlot5 = gLinePlot(LPL5);
 
   /* ---------- topic map ---------- */
-  MP.GRADES.push({ id: '3', name: 'Grade 3', short: '3', color: '#f08c00', emoji: '🎯' }, { id: '4', name: 'Grade 4', short: '4', color: '#1c7ed6', emoji: '🧭' }, { id: '5', name: 'Grade 5', short: '5', color: '#d6336c', emoji: '🏆' });
+  MP.GRADES.push({ id: '3', name: 'Grade 3', short: '3', color: '#a35f00', emoji: '🎯' }, { id: '4', name: 'Grade 4', short: '4', color: '#1972c1', emoji: '🧭' }, { id: '5', name: 'Grade 5', short: '5', color: '#c93066', emoji: '🏆' });
 
   /* Grade 3 — enVisionMath Common Core */
   /* ---------- MPA-50: standards gaps (3.NBT.A.3, 3.G.A.2, 3.OA.D.8, 4.MD.A.3) ---------- */

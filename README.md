@@ -182,13 +182,33 @@ Their generators are appended to the topic and listed in `topic.i`; question 6 o
 is a hands-on one. The audit fails (`no-hands-on`) if a pilot round has none or a hands-on answer key does not score as right; the unit
 tests generate every type at every level, and the browser test plays each kind once with real keyboard and pointer input.
 
+Contest hints and new problem families (MPA-27): every Contest Prep practice question has a three-step hint ladder on the 💡
+button at every level: a **nudge**, then the **strategy** to use, then (after a warning) the **full solution**. Opening the full solution
+before answering means the question does not count toward stars. A wrong try opens the next hint, never the solution. Mocks have no
+hints. Each solution starts with the strategy it uses (`STRAT` in `contest.js`: look for a pattern, draw a picture, make a list, make
+a table, work backwards, guess and check, write a number sentence, solve a simpler problem, try each case, act it out), and lesson pages
+list the strategies of their topic (`topic.cs`). Generators set `q.cl` (the ladder) and `q.sn` (strategy key); defaults per generator
+are in `META`, and one problem can override them with `r.s` / `r.n`. New families, appended to the existing topics so saved question
+types do not move: “who did it?” puzzles where exactly one child tells the truth or lies (`gCulprit`) and knights and knaves
+(`gKnights`) in the logic topics; cryptarithms / letter sums (`gCrypt`) in the number-puzzle topics; paper folding (punched holes,
+creases, cutting a folded strip, `gFold`) and counting triangles in a figure (`gTriCount`) in the shape topics; two-step word problems
+(`gTwoStep`) in the algebra topics. All are original and re-solved a second way when `MP.debug` is on (brute force over every case or
+every digit assignment, unfolding the paper point by point, column addition with carries, counting one at a time).
+
+Accessibility (MPA-24): see `docs/accessibility-audit.md`. Every picture in a question has a text alternative (`S(w, h, inner, cls,
+label)` in `curriculum.js` renders `role="img"` + `aria-label`; only unlabelled, decorative pictures stay `aria-hidden`), colours meet
+4.5 : 1, focus is always visible, and the **Aa** button opens Display options (text size, easy-read font, reduced motion, high
+contrast; `store.a11y`, applied as `a11y-*` classes on `<html>`).
+
 ## Tests
 
 ```sh
-node scripts/unit_test.js               # pure helpers: daily goal/streak, quiet hours, contest skills map, contest plan, hands-on questions (no browser)
+node scripts/unit_test.js               # pure helpers: daily goal/streak, quiet hours, contest skills map, contest plan, hands-on questions, contest hint ladder and new families (no browser)
 npm i --no-save playwright && npx playwright install chromium
 node scripts/ui_test.js                 # every topic × Easy/Medium/Hard through the real UI (about 10 minutes)
 node scripts/ui_test.js --grade 2       # one grade; also --topics g2_8,g3_9, --levels 1,3, --quiet
+npm i --no-save axe-core
+node scripts/a11y_audit.js              # WCAG 2.2 AA audit: axe-core rules, picture text alternatives, keyboard, target size, display options
 ```
 
 The browser test (MPA-31) plays a full practice round per topic and level in headless Chromium: it checks each question renders

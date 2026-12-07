@@ -49,13 +49,14 @@
       s += `<rect x="${gx + 2}" y="${gy + 2}" width="${w}" height="${h}" rx="${Math.min(w, h) / 2}" fill="#fff4d6" stroke="#b7791f" stroke-width="2"/>`;
       for (let k = 0; k < n; k++) s += `<circle cx="${gx + 15 + (k % per) * 13}" cy="${gy + 15 + Math.floor(k / per) * 13}" r="5" fill="#d6336c"/>`;
     }
-    return S(cols * (w + gap), Math.ceil(g / cols) * (h + gap), s, 'eqg');
+    return S(cols * (w + gap), Math.ceil(g / cols) * (h + gap), s, 'eqg', `${g} circle${g === 1 ? '' : 's'} with ${n} dot${n === 1 ? '' : 's'} in each`);
   }
   /* a bar cut into parts of the given relative widths, the first `shaded` parts shaded (for unequal-parts distractors) */
   function bar(widths, shaded) {
     const tot = widths.reduce((a, b) => a + b, 0); let x = 5, s = '';
     widths.forEach((w, i) => { const pw = 90 * w / tot; s += `<rect x="${x.toFixed(1)}" y="22" width="${pw.toFixed(1)}" height="56" fill="${i < shaded ? '#ff8fa3' : '#fff'}" stroke="#333" stroke-width="3"/>`; x += pw; });
-    return S(100, 100, s, 'frac');
+    const eq = widths.every(w => w === widths[0]);
+    return S(100, 100, s, 'frac', `A rectangle cut into ${widths.length} ${eq ? 'equal parts' : 'parts that are not the same size'}, ${shaded} shaded`);
   }
   const steps = (list, who) => `<div class="wsteps"><b>${who}’s work</b><ol>${list.map((s, i) => `<li><span class="sn">Step ${i + 1}:</span> ${s}</li>`).join('')}</ol></div>`;
 

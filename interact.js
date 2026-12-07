@@ -318,7 +318,7 @@
   function bodyNline() {
     const ia = C.q.ia, n = ia.ticks.length, v = C.st.v;
     const pin = (i, cls) => `<g class="nlm${cls ? ' ' + cls : ''}" transform="translate(${nx(i, n).toFixed(1)} 0)"><path d="M0 ${NY - 4} L-10 ${NY - 26} A12 12 0 1 1 10 ${NY - 26} Z"/></g>`;
-    const attrs = ` role="slider" tabindex="${C.locked ? -1 : 0}" data-f="nl" aria-label="Number line marker" aria-valuemin="0" aria-valuemax="${n - 1}" aria-valuenow="${v == null ? 0 : v}" aria-valuetext="${v == null ? 'not placed yet' : `tick ${v} of ${n - 1}, counting from ${esc(ia.ticks[0])}`}"${C.locked ? ' aria-disabled="true"' : ''}`;
+    const attrs = ` role="slider" tabindex="${C.locked ? -1 : 0}" data-f="nl" aria-label="${esc(`Number line marker. The line has ${n} ticks from ${ia.ticks[0]} to ${ia.ticks[n - 1]}; the numbers printed under it are ${ia.show.map(i => ia.ticks[i]).join(', ')}`)}" aria-valuemin="0" aria-valuemax="${n - 1}" aria-valuenow="${v == null ? 0 : v}" aria-valuetext="${v == null ? 'not placed yet' : `tick ${v} of ${n - 1}, counting from ${esc(ia.ticks[0])}`}"${C.locked ? ' aria-disabled="true"' : ''}`;
     return `<div class="ianl">${nlSvg(ia, (C.reveal ? pin(ia.ans, 'ok') : '') + (v == null ? '' : pin(v, C.reveal ? 'no' : '')), attrs)}</div>${C.locked ? '' : tip('Tap the line or drag the marker. With a keyboard, use the arrow keys.')}`;
   }
   function cardBtn(i, label, extra, aria) {

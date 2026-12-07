@@ -229,8 +229,35 @@
   const lvTag = l => `${LV[l].ic} ${LV[l].name}`;
 
   /* ---------- helpers ---------- */
+  /* ---------- display and accessibility options (MPA-24) ----------
+     store.a11y (this device): size 'lg' | 'xl', font 'easy' (dyslexia-friendly spacing and a plain sans-serif), motion 'calm'
+     (no confetti, no animations) and contrast 'high'. Applied as classes on <html>; the device's reduce-motion setting is
+     always respected as well. Reached from the "Aa" button in the top bar, without the grown-up PIN. */
+  const A11Y = {
+    size: { label: 'Text size', opts: [['', 'Normal'], ['lg', 'Large'], ['xl', 'Extra large']] },
+    font: { label: 'Font', opts: [['', 'Standard'], ['easy', 'Easy-read (dyslexia-friendly spacing)']] },
+    motion: { label: 'Motion', opts: [['', 'Normal'], ['calm', 'Reduced: no confetti or moving effects']] },
+    contrast: { label: 'Colors', opts: [['', 'Standard'], ['high', 'High contrast']] }
+  };
+  const a11y = () => store.a11y || {};
+  function applyA11y() {
+    const o = a11y(), c = document.documentElement.classList;
+    c.toggle('a11y-lg', o.size === 'lg'); c.toggle('a11y-xl', o.size === 'xl'); c.toggle('a11y-easy', o.font === 'easy');
+    c.toggle('a11y-calm', o.motion === 'calm'); c.toggle('a11y-hc', o.contrast === 'high');
+    const tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute('content', o.contrast === 'high' ? '#000000' : '#4f5bd5');
+  }
+  const calm = () => a11y().motion === 'calm' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function viewDisplay() {
+    const o = a11y();
+    app.innerHTML = `<a class="crumb" href="#/">← Home</a><div class="card stack"><h1 style="margin:0">Display options</h1>
+      <p class="muted" style="margin:0">Make MathPath easier to see and read on this device. Changes apply straight away.</p>
+      ${Object.keys(A11Y).map(k => `<fieldset class="a11yset"><legend>${A11Y[k].label}</legend>${A11Y[k].opts.map(([v, l]) => `<label class="opt"><input type="radio" name="a11y-${k}" value="${v}" ${(o[k] || '') === v ? 'checked' : ''}> ${l}</label>`).join('')}</fieldset>`).join('')}
+      <div class="card a11yprev" aria-label="Preview"><b>Preview:</b> Mia has 8 apples. She gives 3 away. How many apples are left? <span class="blank">?</span></div>
+      <p class="muted" style="margin:0;font-size:.9rem">Reduced motion is also turned on automatically when this device asks for less motion. Read-aloud settings are on the Grown-ups page.</p>
+      <div class="row"><a class="btn go" href="#/">✔ Done</a></div></div>`;
+  }
   function burst() {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (calm()) return;
     const fx = document.getElementById('fx'), em = ['🎉', '⭐', '✨', '🌟', '🎈'];
     for (let i = 0; i < 22; i++) {
       const s = document.createElement('span'); s.className = 'conf'; s.textContent = em[i % em.length];
@@ -412,6 +439,10 @@
   /* MPA-46: one Learn card per named strategy the topic practises (name, how it works, a worked example) */
   function stratHtml(t) {
     const S = window.MP.STRATS || {}, ids = (t.st || []).filter(id => S[id]);
+    /* MPA-27: contest topics list the problem-solving strategies their solutions use, and explain the hint ladder */
+    const C = window.MP.CSTRAT || {}, cs = (t.cs || []).filter(k => C[k]);
+    if (cs.length) return `<h3 style="margin-top:14px">Problem-solving strategies</h3><div class="strats">${cs.map(k => `<div class="strat"><b>${C[k].ic} ${C[k].n}</b><p>${C[k].how}</p></div>`).join('')}</div>
+      <p class="muted" style="margin-bottom:0">💡 Stuck in practice? The hint button gives a nudge first, then the strategy to use, then the full solution. Every solution names its strategy.</p>`;
     if (!ids.length) return '';
     return `<h3 style="margin-top:14px">Strategies</h3><div class="strats">${ids.map(id => `<div class="strat"><b>${S[id].name}</b><p>${S[id].how}</p><p class="ex">${S[id].ex}</p></div>`).join('')}</div>`;
   }
@@ -651,9 +682,9 @@
          <div class="pad${q.k === 'dec' ? ' dec' : ''}">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-act="k" data-v="${n}">${n}</button>`).join('')}${q.k === 'dec' ? '<button data-act="k" data-v="." aria-label="Decimal point">.</button>' : '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>'}<button data-act="k" data-v="0">0</button>${q.k === 'dec' ? '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>' : ''}<button class="enter${q.k === 'dec' ? ' wide' : ''}" data-act="k" data-v="enter" aria-label="Check">✔</button></div>`;
     const bar = Z.place ? Math.round(Z.i * 100 / PLACE_MAX) : Math.round(Z.i * 100 / Z.n);
     app.innerHTML = `<a class="crumb" href="${Z.review || Z.place ? '#/' : '#/t/' + Z.t.id}">✕ Quit</a>
-      <div class="qtop"><div class="bar"><i style="width:${bar}%;background:${g.color}"></i></div><b>${Z.place ? `Question ${Z.i + 1}` : `${Z.i + 1}/${Z.n}`}</b>${Z.place ? '<span class="lvb l2">🧭 Placement</span>' : `<span class="lvb l${ql}">${Z.review ? '🔁 ' : ''}${LV[ql].ic} ${LV[ql].name}</span>`}${ql === 1 && !Z.place ? `<button class="speak" data-act="hint" id="hintBtn" aria-label="Hint${q.h ? `, step 1 of ${q.h.length}` : ''}">💡</button>` : ''}<button class="speak" data-act="speak" aria-label="Read aloud">🔊</button><button class="speak rep" data-act="report" aria-label="Report this question" title="Report a confusing question">🚩</button></div>
+      <div class="qtop"><div class="bar"><i style="width:${bar}%;background:${g.color}"></i></div><b>${Z.place ? `Question ${Z.i + 1}` : `${Z.i + 1}/${Z.n}`}</b>${Z.place ? '<span class="lvb l2">🧭 Placement</span>' : `<span class="lvb l${ql}">${Z.review ? '🔁 ' : ''}${LV[ql].ic} ${LV[ql].name}</span>`}${(ql === 1 || q.cl) && !Z.place ? `<button class="speak" data-act="hint" id="hintBtn" aria-label="Hint${q.cl ? ', step 1 of 3' : q.h ? `, step 1 of ${q.h.length}` : ''}">💡</button>` : ''}<button class="speak" data-act="speak" aria-label="Read aloud">🔊</button><button class="speak rep" data-act="report" aria-label="Report this question" title="Report a confusing question">🚩</button></div>
       ${Z.review ? `<div class="muted" style="margin:-4px 0 8px">Review · ${Z.t.icon} ${esc(Z.t.name)}</div>` : ''}${Z.place ? `<div class="muted" style="margin:-4px 0 8px">${Z.t.icon} ${esc(Z.t.name)}</div>` : ''}<div class="card qcard"><div class="qprompt">${q.t.replace('{_}', blank)}</div><div class="qvis">${q.ia && IA ? IA.html(q) : q.v}</div>${ans}<div id="hintbox"></div><div id="fb"></div><div id="repbox"></div></div>`;
-    Z.tries = 0; Z.locked = false; Z.input = ''; Z.max = Z.place ? 1 : LV[ql].tries; Z.hit = null; Z.hs = 0;
+    Z.tries = 0; Z.locked = false; Z.input = ''; Z.max = Z.place ? 1 : LV[ql].tries; Z.hit = null; Z.hs = 0; Z.sol = false;
     if (q.ia && IA) IA.mount(app.querySelector('.qvis'), q);
     if (readOn(Z.t)) sayQ(q);
     window.scrollTo(0, 0);
@@ -661,14 +692,27 @@
   /* MPA-39 staged hints: each 💡 press shows the next stage, from objects to a drawn model to the number sentence.
      Questions without q.h keep the topic's Learn card as the hint. */
   const HSTAGE = ['🧸 Use objects', '✏️ Draw it', '🔢 Write it'];
+  /* MPA-27 contest hint ladder (q.cl): a nudge, then the strategy to use, then the full solution. Practice only (never in a
+     mock), at every level. Opening the full solution before answering means the question no longer counts toward stars. */
+  const CSTAGE = ['👉 Nudge', '🧭 Strategy', '📝 Full solution'];
+  function showLadder(q, hb, btn) {
+    const nextIsSol = (Z.hs || 0) === 2 && !Z.locked;
+    if (nextIsSol && btn && !btn.dataset.sure) { btn.dataset.sure = '1'; btn.setAttribute('aria-label', 'Show the full solution (this question will not count toward stars)'); hb.insertAdjacentHTML('beforeend', '<div class="fb hint solwarn">📝 Press 💡 again to see the full solution. If you look before answering, this question will not count toward your stars.</div>'); return; }
+    Z.hs = Math.min(3, (Z.hs || 0) + 1);
+    if (Z.hs === 3 && !Z.locked) Z.sol = true;
+    hb.innerHTML = `<div class="fb hint hints ladder">${q.cl.slice(0, Z.hs).map((h, i) => `<div class="hstage${i === Z.hs - 1 ? ' new' : ''}"><b>${i + 1}. ${CSTAGE[i]}</b>${h}</div>`).join('')}</div>`;
+    if (btn) { const done = Z.hs >= 3; btn.disabled = done; btn.setAttribute('aria-label', done ? 'All hints shown' : `Hint, step ${Z.hs + 1} of 3`); }
+    const nw = hb.querySelector('.hstage.new'); if (nw && nw.scrollIntoView) nw.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
+  }
   function showHint() {
     const q = Z && Z.qs[Z.i], hb = document.getElementById('hintbox'), btn = document.getElementById('hintBtn');
     if (!q || !hb) return;
+    if (q.cl) return showLadder(q, hb, btn);
     if (!q.h) { hb.innerHTML = `<div class="fb hint">💡 ${Z.t.learn.join(' ')}</div>`; return; }
     Z.hs = Math.min(q.h.length, (Z.hs || 0) + 1);
     hb.innerHTML = `<div class="fb hint hints">${q.h.slice(0, Z.hs).map((h, i) => `<div class="hstage${i === Z.hs - 1 ? ' new' : ''}"><b>${q.h.length > 1 ? `${i + 1}. ` : ''}${HSTAGE[q.h.length === 3 ? i : Math.min(2, i + 3 - q.h.length)]}</b>${h}</div>`).join('')}</div>`;
     if (btn) { const done = Z.hs >= q.h.length; btn.disabled = done; btn.setAttribute('aria-label', done ? 'All hints shown' : `Hint, step ${Z.hs + 1} of ${q.h.length}`); }
-    const nw = hb.querySelector('.hstage.new'); if (nw && nw.scrollIntoView) nw.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    const nw = hb.querySelector('.hstage.new'); if (nw && nw.scrollIntoView) nw.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
   }
   function showBlank() { const b = document.getElementById('blank'); if (b) b.innerHTML = Z.input || '&nbsp;&nbsp;'; }
   function submit(val) {
@@ -677,11 +721,12 @@
     /* built after settle(): in a placement check, settle decides whether another question follows */
     const next = () => { const last = Z.i === Z.n - 1; return `<div style="margin-top:12px;text-align:center"><button class="btn go" data-act="next" id="nextBtn">${last ? (Z.review ? 'Finish review ✅' : Z.place ? 'See my starting point 🧭' : 'See my stars ⭐') : 'Next →'}</button></div>`; };
     if (ok) {
-      Z.locked = true; settle(Z.tries === 0); if (Z.tries === 0) burst(); else Z.fix++;
+      const first = Z.tries === 0 && !Z.sol;
+      Z.locked = true; settle(first); if (first) burst(); else if (Z.tries) Z.fix++;
       if (q.ia && IA) { IA.lock(true); const cb = document.getElementById('iaCheck'); if (cb) cb.remove(); }
       document.querySelectorAll('.choice').forEach(b => { if (b.dataset.v === String(val)) b.classList.add('right'); });
       if (readOn(Z.t)) speak([Z.tries === 0 ? 'Great job!' : 'You got it!']);
-      fb.innerHTML = `<div class="fb ok">${Z.tries === 0 ? '🎉 Great job!' : '✅ You got it!'}${q.e ? `<p>${q.e}</p>` : ''}</div>` + next();
+      fb.innerHTML = `<div class="fb ok">${first ? '🎉 Great job!' : '✅ You got it!'}${Z.sol && !Z.tries ? ' <span class="muted">You used the full solution, so this one does not count toward stars. Next time, try stopping at the strategy hint.</span>' : ''}${q.e ? `<p>${q.e}</p>` : ''}</div>` + next();
     } else {
       Z.tries++;
       const hit = misOf(q, val);
@@ -698,9 +743,11 @@
         Z.input = ''; showBlank();
         /* MPA-39: at Easy a wrong try reveals the next staged hint (objects → picture → number sentence) when the question has one */
         const staged = q.lv === 1 && q.h && Z.hs < q.h.length;
+        /* MPA-27: a wrong try on a contest question opens the next hint step (nudge, then strategy), never the full solution */
+        const ladderNext = q.cl && (Z.hs || 0) < 2;
         if (readOn(Z.t)) speak([hit ? hit.msg + ' Try again.' : 'Almost! Try one more time.']);
-        fb.innerHTML = `<div class="fb hint">${hit ? `🤔 ${hit.msg} Try again. 💪` : `Almost! ${q.lv === 1 ? (staged ? '💡 Here is a hint. 👇' : '💡 Hint: ' + Z.t.learn[0]) : 'Look again and try one more time. 💪'}`}</div>`;
-        if (staged) showHint();
+        fb.innerHTML = `<div class="fb hint">${hit ? `🤔 ${hit.msg} Try again. 💪` : `Almost! ${ladderNext ? '💡 Here is a hint. 👇' : q.lv === 1 ? (staged ? '💡 Here is a hint. 👇' : '💡 Hint: ' + Z.t.learn[0]) : 'Look again and try one more time. 💪'}`}</div>`;
+        if (staged || ladderNext) showHint();
       }
     }
     const nb = document.getElementById('nextBtn'); if (nb) nb.focus({ preventScroll: true });
@@ -996,7 +1043,7 @@
       <div class="wscode"><div>Worksheet code: <b id="wsCode">${W.mix || W.ids.length ? esc(wsCode()) : '–'}</b></div>
         <p class="muted" style="font-size:.85rem;margin:2px 0 6px">Enter a code to print exactly the same sheet and answer key again.</p>
         <div class="row"><input class="txt sm" id="codeIn" placeholder="e.g. 2-c-1a2b3c-g1_5" autocomplete="off" spellcheck="false" aria-label="Worksheet code"><button class="btn alt sm" data-act="wscode">Open</button></div></div></div>
-      <div class="preview" id="sheets">${sheetsHtml()}</div></div>`;
+      <div class="preview" id="sheets" tabindex="0" role="region" aria-label="Worksheet preview">${sheetsHtml()}</div></div>`;
   }
   const refreshSheets = () => {
     const el = document.getElementById('sheets'); if (el) el.innerHTML = sheetsHtml();
@@ -1085,6 +1132,7 @@
       ${goalSettings()}
       ${planSettings()}
       <div class="card stack"><h3>Settings for ${me() ? esc(me().name) : 'this learner'}</h3>
+        <p style="margin:0"><a href="#/display">Aa Display options</a>: larger text, an easy-read font, reduced motion and high contrast (for this device).</p>
         <div class="row readset"><label>🔊 Read questions aloud <select id="readMode">${[['auto', 'Kindergarten and Grade 1 (default)'], ['on', 'Every grade'], ['off', 'Off (🔊 button only)']].map(o => `<option value="${o[0]}" ${o[0] === readMode() ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label>
           <label>Speed <select id="readRate">${[['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']].map(o => `<option value="${o[0]}" ${o[0] === (store.rate || 'normal') ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label>
           <button class="btn alt sm" data-act="testvoice">▶ Test the voice</button></div>
@@ -1116,6 +1164,7 @@
     setChip();
     const h = location.hash.slice(1) || '/', [path, qs] = h.split('?'), p = path.split('/').filter(Boolean), qp = new URLSearchParams(qs || '');
     if (p[0] === 'who') return viewWho();
+    if (p[0] === 'display') return viewDisplay();
     if (!me()) return viewWho();
     if (!p.length) return viewHome();
     if (p[0] === 'g') return viewGrade(p[1]);
@@ -1219,6 +1268,7 @@
   });
   document.addEventListener('change', e => {
     const el = e.target;
+    if (el.name && el.name.startsWith('a11y-')) { const o = Object.assign({}, a11y()); o[el.name.slice(5)] = el.value; Object.keys(o).forEach(k => { if (!o[k]) delete o[k]; }); store.a11y = o; save(); applyA11y(); return; }
     if (el.id === 'readMode') { store.readMode = el.value; delete store.read; save(); return; }
     if (el.id === 'readRate') { store.rate = el.value; save(); speak(['This is how fast I will read.']); return; }
     if (el.id === 'notesToggle') { store.notes = el.checked; save(); return; }
@@ -1274,6 +1324,7 @@
     else if (e.key === 'Enter' && Z.input) { e.preventDefault(); submit(Z.input.replace(/\.$/, '')); }
   });
 
+  applyA11y();
   route();
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));

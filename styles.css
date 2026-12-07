@@ -1,12 +1,12 @@
 :root{
   --bg:#f4f6ff;--card:#fff;--ink:#1f2544;--mute:#5d6590;--line:#e3e7fb;
-  --pri:#4f5bd5;--pri-d:#3b46b5;--acc:#ff8a3d;--ok:#1f9d63;--okbg:#e5f8ee;--bad:#e5484d;--badbg:#fdeaea;
+  --pri:#4f5bd5;--pri-d:#3b46b5;--acc:#a75a28;--ok:#197e4f;--okbg:#e5f8ee;--bad:#e5484d;--badbg:#fdeaea;
   --k:#ff6b6b;--g1:#12b5a6;--g2:#7c5cff;
   --r:20px;--sh:0 4px 0 rgba(31,37,68,.08),0 10px 24px rgba(31,37,68,.08);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font-family:ui-rounded,"SF Pro Rounded","Nunito","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;font-size:18px;line-height:1.4;min-height:100vh;padding-bottom:env(safe-area-inset-bottom)}
+body{background:var(--bg);color:var(--ink);font-family:ui-rounded,"SF Pro Rounded","Nunito","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;font-size:1.125rem;line-height:1.4;min-height:100vh;padding-bottom:env(safe-area-inset-bottom)}
 button{font:inherit;color:inherit;cursor:pointer}
 h1,h2,h3{line-height:1.15;margin:0 0 .4em}
 h1{font-size:1.9rem}h2{font-size:1.4rem}h3{font-size:1.1rem}
@@ -21,13 +21,13 @@ a{color:var(--pri)}
 .stack>*+*{margin-top:16px}
 .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 .muted{color:var(--mute)}
-.crumb{display:inline-flex;align-items:center;gap:6px;color:var(--mute);text-decoration:none;font-weight:700;margin-bottom:10px}
+.crumb{display:inline-flex;align-items:center;gap:6px;color:var(--mute);text-decoration:none;font-weight:700;margin-bottom:10px;min-height:32px;padding:4px 2px}
 
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:16px;padding:14px 22px;font-weight:800;background:var(--pri);color:#fff;box-shadow:0 4px 0 var(--pri-d);text-decoration:none;min-height:52px}
 .btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--pri-d)}
 .btn.alt{background:#fff;color:var(--pri);box-shadow:0 4px 0 var(--line);border:2px solid var(--line)}
-.btn.go{background:var(--ok);box-shadow:0 4px 0 #157a4b}
-.btn.warn{background:var(--acc);box-shadow:0 4px 0 #cc6a22}
+.btn.go{background:var(--ok);box-shadow:0 4px 0 #11603c}
+.btn.warn{background:var(--acc);box-shadow:0 4px 0 #7d431e}
 .btn.sm{min-height:40px;padding:8px 14px;font-size:.95rem;border-radius:12px}
 .btn[disabled]{opacity:.45;pointer-events:none}
 
@@ -40,7 +40,7 @@ a{color:var(--pri)}
 .gcard .big{font-size:3.4rem;position:absolute;right:14px;top:6px;opacity:.9}
 .gcard .meter{margin-top:34px;height:10px;border-radius:99px;background:rgba(255,255,255,.35)}
 .gcard .meter i{display:block;height:100%;border-radius:99px;background:#fff}
-.gcard small{display:block;margin-top:6px;font-weight:700;opacity:.95}
+.gcard small{display:block;margin-top:6px;font-weight:700}
 .shelf{display:flex;flex-wrap:wrap;gap:8px;font-size:2rem}
 .shelf span{background:#fff;border-radius:14px;padding:4px 8px;box-shadow:var(--sh)}
 
@@ -182,7 +182,7 @@ input.txt{font:inherit;padding:12px;border:3px solid var(--line);border-radius:1
 .conf{position:absolute;top:-30px;font-size:1.8rem;animation:fall 1.8s ease-in forwards}
 @keyframes fall{to{transform:translateY(110vh) rotate(540deg);opacity:.9}}
 
-@media(max-width:520px){body{font-size:17px}h1{font-size:1.6rem}.qprompt{font-size:1.3rem}.sgrid{grid-template-columns:1fr}}
+@media(max-width:520px){body{font-size:1.0625rem}h1{font-size:1.6rem}.qprompt{font-size:1.3rem}.sgrid{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.conf{display:none}.choice.wrong{animation:none}}
 
 /* ---------- print ---------- */
@@ -227,7 +227,7 @@ input.txt{font:inherit;padding:12px;border:3px solid var(--line);border-radius:1
 .pip{width:10px;height:10px;border-radius:50%;border:2px solid #cfd4ee;display:inline-block}
 .pip.l1.on{background:#2f9e44;border-color:#2f9e44}.pip.l2.on{background:#f08c00;border-color:#f08c00}.pip.l3.on{background:#e03131;border-color:#e03131}
 .lvb{font-size:.8rem;font-weight:800;border-radius:99px;padding:3px 10px;background:#fff;border:2px solid var(--line);white-space:nowrap}
-.lvb.l1{color:#2b8a3e;border-color:#b2e5bd}.lvb.l2{color:#d9730d;border-color:#ffd8a8}.lvb.l3{color:#c92a2a;border-color:#ffc9c9}
+.lvb.l1{color:#287f39;border-color:#b2e5bd}.lvb.l2{color:#aa5a0a;border-color:#ffd8a8}.lvb.l3{color:#c92a2a;border-color:#ffc9c9}
 .prog td .stars{font-size:.85rem;letter-spacing:0}
 
 /* contest prep and mock contests */
@@ -458,3 +458,53 @@ ol.sugg li{margin:.45em 0}
 .pvchart td{height:60px}
 .sq svg.nl{max-width:100%;height:auto}
 .ptable .psteps li{flex-wrap:nowrap;align-items:flex-start}
+
+/* MPA-27: contest problem families and the hint ladder */
+.says{text-align:left;margin:10px auto;max-width:520px;display:grid;gap:4px;font-weight:600}
+.says>div{background:#f4f6ff;border-radius:12px;padding:6px 12px}
+table.crypt{margin:6px auto;border-collapse:collapse;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:1.6rem;font-weight:800}
+table.crypt td{padding:0 6px;text-align:right}
+table.crypt td:first-child{color:var(--mute);min-width:1em}
+table.crypt tr.sum td{border-top:3px solid var(--ink)}
+.sq table.crypt{font-size:16px}
+.ladder .hstage b{display:block}
+.solwarn{margin-top:8px}
+
+/* ---------- MPA-24: accessibility (WCAG 2.2 AA) ---------- */
+/* visible keyboard focus on everything (2.4.7, 2.4.11) */
+:focus-visible{outline:3px solid var(--pri);outline-offset:3px}
+.btn:focus-visible,.choice:focus-visible,.pad button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.a11ychip{text-decoration:none;color:var(--ink);font-weight:800;min-width:44px;text-align:center}
+.a11yset{border:2px solid var(--line);border-radius:14px;padding:10px 14px;margin:0}
+.a11yset legend{font-weight:800;padding:0 6px}
+.a11yset .opt{display:flex;align-items:center;gap:10px;min-height:40px;cursor:pointer}
+.a11yset input{width:22px;height:22px;flex:none;accent-color:var(--pri)}
+.top .chip{white-space:nowrap}
+.a11yprev{background:var(--bg)}
+/* text size: everything in rem grows with the root size */
+html.a11y-lg{font-size:118.75%}
+html.a11y-xl{font-size:137.5%}
+html.a11y-lg .qvis svg,html.a11y-xl .qvis svg{max-width:100%;height:auto}
+html.a11y-xl .qvis svg.vis{zoom:1.15}
+/* easy-read font: a plain sans-serif with wider letter, word and line spacing (British Dyslexia Association style guide) */
+html.a11y-easy body,html.a11y-easy button,html.a11y-easy input,html.a11y-easy select{font-family:Verdana,"Atkinson Hyperlegible",Tahoma,"Trebuchet MS",Arial,sans-serif;letter-spacing:.04em;word-spacing:.14em}
+html.a11y-easy body{line-height:1.6}
+html.a11y-easy .qprompt,html.a11y-easy p,html.a11y-easy li{line-height:1.7}
+/* reduced motion: no confetti, no shake, no pop, no smooth progress bars */
+html.a11y-calm .conf{display:none}
+html.a11y-calm *,html.a11y-calm *::before,html.a11y-calm *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+/* high contrast: black on white, solid borders, no pale tints carrying meaning */
+html.a11y-hc{--bg:#fff;--card:#fff;--ink:#000;--mute:#1f2544;--line:#000;--pri:#1a237e;--pri-d:#000;--ok:#0b5d2a;--okbg:#e3f4e8;--bad:#a4161a;--badbg:#fde8e8;--acc:#7a3500;--sh:none}
+html.a11y-hc .card,html.a11y-hc .choice,html.a11y-hc .speak,html.a11y-hc .pad button,html.a11y-hc .btn.alt,html.a11y-hc .lvb,html.a11y-hc .chip,html.a11y-hc .says>div{border:2px solid #000}
+html.a11y-hc .top{background:#fff;border-bottom:3px solid #000}
+html.a11y-hc .gcard{background:#000!important;color:#fff;border:3px solid #000}
+html.a11y-hc .gcard .meter{background:#666}
+html.a11y-hc .fb.hint{background:#fff;color:#000;border:2px solid #000}
+html.a11y-hc .fb.ok{background:#fff;color:#0b5d2a;border:2px solid #0b5d2a}
+html.a11y-hc .fb.no{background:#fff;color:#a4161a;border:2px solid #a4161a}
+html.a11y-hc .lvb.l1,html.a11y-hc .lvb.l2,html.a11y-hc .lvb.l3{color:#000}
+html.a11y-hc .muted{color:#1f2544}
+html.a11y-hc .speak{background:#fff}
+html.a11y-hc svg.vis text{fill:#000}
+html.a11y-hc :focus-visible{outline:4px solid #000;outline-offset:3px;box-shadow:0 0 0 7px #ffd400}
+@media print{html.a11y-lg,html.a11y-xl{font-size:100%}}
