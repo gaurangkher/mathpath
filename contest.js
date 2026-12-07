@@ -1,7 +1,10 @@
 /* MathPath Contest Prep: original practice problems in the style of Math Kangaroo (multiple choice, 3/4/5-point tiers)
    and MOEMS-style Olympiad contests (5 numeric-answer problems). Nothing here is copied from any contest.
    Every generator builds the problem from a known solution, then re-solves it a second way (brute force) and
-   checks that the two agree when MP.debug is on (the test suite turns it on). */
+   checks that the two agree when MP.debug is on (the test suite turns it on).
+   MPA-27: every question has a three-step hint ladder (nudge, strategy, full solution) and its solution names the strategy
+   it uses (draw a picture, work backwards, make a list, …). New families: truth-tellers and liars, knights and knaves,
+   cryptarithms (letter sums), paper folding, counting triangles in a figure, and two-step word problems. */
 (function (root) {
   'use strict';
   const MP = root.MP, H = MP._h, T = MP.T;
@@ -28,15 +31,41 @@
     }
     const a = Number(r.a);
     if (FMT === 'num') return Q(r.t, r.v, a, null, e);
-    const set = [a];
-    (r.w || []).forEach(x => { x = Math.round(x); if (x >= 0 && !set.includes(x)) set.push(x); });
+    /* r.max (optional): no choice above it, e.g. 9 for "What digit is A?" (fewer than 5 choices if the range is small) */
+    const ok = x => x >= 0 && (r.max === undefined || x <= r.max), set = [a];
+    (r.w || []).forEach(x => { x = Math.round(x); if (ok(x) && !set.includes(x)) set.push(x); });
     let g = 0;
-    while (set.length < 5 && g++ < 200) { const c = a + (rnd() < .5 ? -1 : 1) * riU(1, Math.max(3, Math.min(12, Math.round(a / 4)))); if (c >= 0 && !set.includes(c)) set.push(c); }
-    for (let k = 1; set.length < 5; k++) if (!set.includes(a + k)) set.push(a + k);
+    while (set.length < 5 && g++ < 200) { const c = a + (rnd() < .5 ? -1 : 1) * riU(1, Math.max(3, Math.min(12, Math.round(a / 4)))); if (ok(c) && !set.includes(c)) set.push(c); }
+    for (let k = 1; set.length < 5 && k < 60; k++) if (ok(a + k) && !set.includes(a + k)) set.push(a + k);
+    for (let k = 1; set.length < 5 && k < 60; k++) if (ok(a - k) && !set.includes(a - k)) set.push(a - k);
     const keep = [a, ...shuf(set.filter(x => x !== a)).slice(0, 4)].sort((x, y) => x - y);
     return Q(r.t, r.v, a, keep, e);
   }
-  const mk = (fmt, core) => () => { FMT = fmt; return finish(core()); };
+  /* ---------- MPA-27: named problem-solving strategies and the three-step hint ladder ----------
+     Every practice question carries q.cl = [nudge, strategy, full solution] and q.sn (the key of the strategy its solution
+     uses). Each generator has a default strategy and nudge in META (set after the generators); one problem can override them
+     with r.s / r.n. The solution text (q.e) starts with the strategy name, so feedback, mock review and printed keys show it. */
+  const STRAT = {
+    pattern: { n: 'Look for a pattern', ic: '🔁', how: 'Write the first few numbers or figures in a row and look at what changes each time.' },
+    picture: { n: 'Draw a picture', ic: '✏️', how: 'Make a quick sketch with every fact on it, then read the answer from your drawing.' },
+    list: { n: 'Make a list', ic: '📋', how: 'List or count the possibilities in a fixed order, so you miss none and count none twice.' },
+    table: { n: 'Make a table', ic: '🔲', how: 'Put the names down the side and the choices across the top, then cross out every box a clue rules out.' },
+    back: { n: 'Work backwards', ic: '↩️', how: 'Start from the end and undo each step in the opposite order.' },
+    guess: { n: 'Guess and check', ic: '🎯', how: 'Try a value, check it against every fact, then change your guess in the right direction.' },
+    sentence: { n: 'Write a number sentence', ic: '🔢', how: 'Turn the words into a number sentence, one step at a time, then work it out.' },
+    simpler: { n: 'Solve a simpler problem', ic: '🔍', how: 'Try the same problem with small numbers first, find the rule, then use it for the big numbers.' },
+    cases: { n: 'Try each case', ic: '🧪', how: 'Suppose one possibility is true, follow what it means, and throw it out if something does not fit.' },
+    act: { n: 'Act it out', ic: '✋', how: 'Do it for real (fold the paper, move the pieces), or picture each move one at a time.' }
+  };
+  const META = new Map();
+  function ladder(q, r, m) {
+    const k = STRAT[r.s] ? r.s : STRAT[m.s] ? m.s : 'sentence', s = STRAT[k];
+    q.sn = k;
+    q.e = `<b>${s.ic} Strategy: ${s.n}.</b> ${q.e}`;
+    q.cl = [r.n || m.n || s.how, `<b>${s.ic} ${s.n}.</b> ${s.how}`, q.e];
+    return q;
+  }
+  const mk = (fmt, core, m) => () => { FMT = fmt; const r = core(); return ladder(finish(r), r, m || {}); };
 
   /* ---------- visuals ---------- */
   const COL = '#4f5bd5';
@@ -67,7 +96,7 @@
       inner += tx(x0 + w / 2, 12, 'Figure ' + (counts.length), 12, '#5d6590');
       x0 += w + 26;
     });
-    return { svg: S(Math.max(x0, 120), 70, inner), counts };
+    return { svg: S(Math.max(x0, 120), 70, inner, '', 'Matchstick figures: ' + figs.map((n, i) => `Figure ${i + 1} is a row of ${n} ${kind === 'sq' ? 'square' : 'triangle'}${n > 1 ? 's' : ''} made of ${counts[i]} sticks`).join('; ')), counts };
   }
 
   /* ---------- generators ---------- */
@@ -219,7 +248,7 @@
     for (let y = 0; y <= r; y++) for (let x = 0; x <= c; x++) inner += `<circle cx="${20 + x * sp}" cy="${20 + (r - y) * sp}" r="4" fill="#5d6590"/>`;
     inner += tx(10, 20 + r * sp + 18, 'A', 15, '#d9480f') + tx(20 + c * sp + 12, 16, 'B', 15, '#d9480f');
     if (blocked) inner += tx(20 + blocked[0] * sp, 20 + (r - blocked[1]) * sp + 6, '✖', 18, '#e03131');
-    return { t: `Start at A and walk to B. You may only move right or up along the lines${blocked ? ', and you must not step on the ✖' : ''}. How many different shortest routes are there?`, v: S(W + 14, Hh + 14, inner), a, w: [r + c, r * c, a + 1, a - 1, (r + 1) * (c + 1)], e: blocked ? `Count the routes to each point, adding the routes from the left and from below. The ✖ has 0 routes. B gets ${a}.` : `Count the routes to each point by adding the routes from the left and from below. B gets ${a}.` };
+    return { t: `Start at A and walk to B. You may only move right or up along the lines${blocked ? ', and you must not step on the ✖' : ''}. How many different shortest routes are there?`, v: S(W + 14, Hh + 14, inner, '', `A grid of lines ${c} squares wide and ${r} squares tall. A is the bottom-left corner and B is the top-right corner.${blocked ? ` The crossing ${blocked[0]} across and ${blocked[1]} up from A is blocked with an ✖.` : ''}`), a, w: [r + c, r * c, a + 1, a - 1, (r + 1) * (c + 1)], e: blocked ? `Count the routes to each point, adding the routes from the left and from below. The ✖ has 0 routes. B gets ${a}.` : `Count the routes to each point by adding the routes from the left and from below. B gets ${a}.` };
   };
 
   /* counting numbers with a property */
@@ -251,7 +280,7 @@
     const cols = rect ? cc : n, rows = rect ? rr : n;
     for (let y = 0; y <= rows; y++) inner += ln(8, 8 + y * cell, 8 + cols * cell, 8 + y * cell, COL, 3);
     for (let x = 0; x <= cols; x++) inner += ln(8 + x * cell, 8, 8 + x * cell, 8 + rows * cell, COL, 3);
-    const vis = S(cols * cell + 16, rows * cell + 16, inner);
+    const vis = S(cols * cell + 16, rows * cell + 16, inner, '', `A grid of ${cols} by ${rows} small squares`);
     if (rect) {
       let c = 0; for (let x1 = 0; x1 < cc; x1++) for (let x2 = x1 + 1; x2 <= cc; x2++) for (let y1 = 0; y1 < rr; y1++) for (let y2 = y1 + 1; y2 <= rr; y2++) c++;
       chk(c, (cc * (cc + 1) / 2) * (rr * (rr + 1) / 2), 'rect count');
@@ -394,8 +423,9 @@
     chk(per, 4 * cells.length - 2 * adj, 'poly perimeter');
     let inner = ''; cells.forEach(c => inner += `<rect x="${6 + c[0] * u}" y="${6 + c[1] * u}" width="${u}" height="${u}" fill="#ffd8a8" stroke="#d9480f" stroke-width="2"/>`);
     const asksPer = p === 1 ? rnd() < .5 : true;
-    if (asksPer) return { t: `Each small square has sides 1 unit long. What is the perimeter (the distance around the outside) of this shape in units?`, v: S(W * u + 12, Hh * u + 12, inner), a: per, w: [cells.length * 4, cells.length, per + 2, per - 2, 2 * (W + Hh)], e: `Count every outside edge of the squares. ${cells.length} squares have ${cells.length * 4} edges, but ${adj} shared pair${adj === 1 ? '' : 's'} hide ${2 * adj} edges: ${cells.length * 4} − ${2 * adj} = ${per}.` };
-    return { t: `How many small squares make up this shape?`, v: S(W * u + 12, Hh * u + 12, inner), a: cells.length, w: [cells.length + 1, cells.length - 1, per], e: `Count the squares one by one: ${cells.length}.` };
+    const pAlt = `A shape made of small squares joined along their sides. ` + Array.from({ length: Hh }, (_, y) => `Row ${y + 1}: squares in column${cells.filter(c => c[1] === y).length > 1 ? 's' : ''} ${cells.filter(c => c[1] === y).map(c => c[0] + 1).sort((a, b) => a - b).join(', ')}`).join('. ');
+    if (asksPer) return { t: `Each small square has sides 1 unit long. What is the perimeter (the distance around the outside) of this shape in units?`, v: S(W * u + 12, Hh * u + 12, inner, '', pAlt), a: per, w: [cells.length * 4, cells.length, per + 2, per - 2, 2 * (W + Hh)], e: `Count every outside edge of the squares. ${cells.length} squares have ${cells.length * 4} edges, but ${adj} shared pair${adj === 1 ? '' : 's'} hide ${2 * adj} edges: ${cells.length * 4} − ${2 * adj} = ${per}.` };
+    return { t: `How many small squares make up this shape?`, v: S(W * u + 12, Hh * u + 12, inner, '', pAlt), a: cells.length, w: [cells.length + 1, cells.length - 1, per], e: `Count the squares one by one: ${cells.length}.` };
   };
 
   /* posts, cuts and stairs */
@@ -417,7 +447,7 @@
     const sc = Math.min(12, 150 / Math.max(Wd, Ht)), pad = 26, W2 = Wd * sc + pad * 2, H2 = Ht * sc + pad * 2, P = V.map(v => [pad + v[0] * sc, pad + (Ht - v[1]) * sc]);
     let inner = `<polygon points="${P.map(q => q.join(',')).join(' ')}" fill="#d0ebff" stroke="${COL}" stroke-width="3"/>`;
     inner += tx((P[0][0] + P[1][0]) / 2, P[0][1] + 18, Wd) + tx(P[1][0] + 14, (P[1][1] + P[2][1]) / 2 + 5, Ht - h) + tx((P[2][0] + P[3][0]) / 2, P[2][1] + 17, w) + tx(P[3][0] - 14, (P[3][1] + P[4][1]) / 2 + 5, h) + tx((P[4][0] + P[5][0]) / 2, P[4][1] - 7, Wd - w) + tx(P[5][0] - 14, (P[5][1] + P[0][1]) / 2 + 5, Ht);
-    return { t: `All the corners of this shape are right angles and the sides are in centimeters. What is the perimeter of the shape?`, v: S(W2 + 10, H2 + 10, inner), a: per, w: [Wd + Ht, per - 2 * w, per + w + h, Wd * Ht, per - h], e: `Slide the notched sides over: the outline is as long as the big rectangle around it. The perimeter is 2 × (${Wd} + ${Ht}) = ${per} cm. (Adding all six sides gives the same: ${Wd} + ${Ht - h} + ${w} + ${h} + ${Wd - w} + ${Ht} = ${per}.)` };
+    return { t: `All the corners of this shape are right angles and the sides are in centimeters. What is the perimeter of the shape?`, v: S(W2 + 10, H2 + 10, inner, '', `An L-shaped figure. Going around from the bottom-left corner: bottom side ${Wd}, right side ${Ht - h}, a step in of ${w}, up ${h}, top side ${Wd - w}, left side ${Ht}.`), a: per, w: [Wd + Ht, per - 2 * w, per + w + h, Wd * Ht, per - h], e: `Slide the notched sides over: the outline is as long as the big rectangle around it. The perimeter is 2 × (${Wd} + ${Ht}) = ${per} cm. (Adding all six sides gives the same: ${Wd} + ${Ht - h} + ${w} + ${h} + ${Wd - w} + ${Ht} = ${per}.)` };
   };
 
   /* angle puzzles */
@@ -520,10 +550,259 @@
     const y = ri(5, 15), d = ri(20, 35), n = ri(2, 8); return { t: `A parent is ${d} years older than a child. The child is ${y} now. How old will the parent be when the child is ${y + n}?`, a: y + d + n, w: [y + n, d + n, y + d, y + d + n + 1], e: `The parent is always ${d} years older: ${y + n} + ${d} = ${y + d + n}.` };
   };
 
+  /* ---------- MPA-27: new problem families (truth-tellers, cryptarithms, folding and figures, two-step stories) ---------- */
+  const says = lines => `<div class="says">${lines.join('')}</div>`;
+  const quote = (nm, s) => `<div><b>${nm}:</b> “${s}”</div>`;
+
+  /* "Who did it?": each child says one thing, and exactly one tells the truth (or exactly one lies). Try each suspect. */
+  const gCulprit = p => () => {
+    const n = by(p, 3, 3, 4, 4), P = NM(n), deed = pick(['ate the last cookie', 'broke the vase', 'hid the TV remote', 'let the dog out', 'spilled the paint']);
+    const mode = p === 1 ? 'lie1' : pick(['truth1', 'lie1']), want = mode === 'truth1' ? 1 : n - 1;
+    const say = st => st.k === 'me' ? 'I did not do it.' : st.k === 'is' ? `${P[st.j]} did it.` : st.k === 'not' ? `${P[st.j]} did not do it.` : `It was ${P[st.j]} or ${P[st.j2]}.`;
+    const val = (st, i, c) => st.k === 'me' ? c !== i : st.k === 'is' ? c === st.j : st.k === 'not' ? c !== st.j : (c === st.j || c === st.j2);
+    for (let tries = 0; tries < 400; tries++) {
+      const sts = P.map((_, i) => { const o = P.map((_, j) => j).filter(j => j !== i), j = pick(o), k = pick(p >= 3 ? ['me', 'is', 'not', 'or'] : ['me', 'is', 'not']); return k === 'or' ? { k, j, j2: pick(o.filter(x => x !== j)) } : { k, j }; });
+      /* method 1: suppose each child did it and count the true statements */
+      const fits = P.map((_, c) => sts.filter((st, i) => val(st, i, c)).length === want);
+      if (fits.filter(Boolean).length !== 1) continue;
+      const c = fits.indexOf(true);
+      /* method 2: for each statement, mark every suspect that makes it true, then tally per suspect */
+      const tally = P.map(() => 0); sts.forEach((st, i) => P.forEach((_, s) => { if (val(st, i, s)) tally[s]++; }));
+      chk(tally.filter(x => x === want).length === 1 && tally.indexOf(want) === c, true, 'culprit');
+      const rule = mode === 'truth1' ? 'Only one of them is telling the truth.' : 'Only one of them is lying. The others tell the truth.';
+      const cases = P.map((nm, s) => { const tr = sts.filter((st, i) => val(st, i, s)).length; return `if ${nm} did it, ${tr} statement${tr === 1 ? ' is' : 's are'} true${s === c ? ' ✔' : ''}`; }).join('; ');
+      const ask = isNum() ? `The children are numbered 1 to ${n} in the order they speak. What is the number of the child who ${deed}?` : `Who ${deed}?`;
+      return { t: `One of ${list(P)} ${deed}. ${rule}${says(P.map((nm, i) => quote(nm, say(sts[i]))))}${ask}`, a: isNum() ? c + 1 : P[c], ch: P, s: 'cases',
+        e: `Suppose each child did it and count the true statements: ${cases}. We need exactly ${want} true statement${want > 1 ? 's' : ''}, and that only happens when ${P[c]} did it.` };
+    }
+    return gCulprit(p)();
+  };
+
+  /* knights (always tell the truth) and knaves (always lie) */
+  const gKnights = p => () => {
+    const n = p === 2 && L() < 3 ? 2 : 3, P = NM(n), kind = x => x ? 'knight' : 'knave';
+    const TY = [
+      { f: (a, i, j) => !a[j], s: j => `${P[j]} is a knave.`, o: 1 },
+      { f: (a, i, j) => a[j], s: j => `${P[j]} is a knight.`, o: 1 },
+      { f: (a, i, j) => a[i] === a[j], s: j => `${P[j]} and I are the same kind.`, o: 1 },
+      { f: (a, i, j) => a[i] !== a[j], s: j => `${P[j]} and I are different kinds.`, o: 1 },
+      { f: a => a.every(x => !x), s: () => n === 2 ? 'We are both knaves.' : 'We are all knaves.' },
+      { f: a => a.filter(Boolean).length === 1, s: () => 'Exactly one of us is a knight.' },
+      { f: a => a.some(x => !x), s: () => 'At least one of us is a knave.' }
+    ];
+    const all = []; for (let m = 0; m < 1 << n; m++) all.push(P.map((_, i) => !!(m >> i & 1)));
+    for (let tries = 0; tries < 400; tries++) {
+      const truth = pick(all);
+      const sts = P.map((_, i) => { const opts = []; TY.forEach((tp, ti) => { if (tp.o) P.forEach((_, j) => { if (j !== i && tp.f(truth, i, j) === truth[i]) opts.push({ ti, j }); }); else if (tp.f(truth, i) === truth[i]) opts.push({ ti, j: -1 }); }); return pick(opts); });
+      const holds = a => sts.every((st, i) => TY[st.ti].f(a, i, st.j) === a[i]);
+      const sols = all.filter(holds);           /* method 1: try all 2^n ways */
+      if (sols.length !== 1) continue;
+      chk(sols[0].join(), truth.join(), 'knights');  /* method 2: the one way left is the one the puzzle was built from */
+      const text = st => TY[st.ti].s(st.j), kn = truth.filter(Boolean).length;
+      const alt = truth.slice(); alt[0] = !alt[0];
+      const bad = sts.findIndex((st, i) => TY[st.ti].f(alt, i, st.j) !== alt[i]);
+      const why = bad < 0 ? '' : ` Any other way breaks a rule. For example, if ${P[0]} were a ${kind(alt[0])}, ${P[bad]}'s words “${text(sts[bad])}” would be ${TY[sts[bad].ti].f(alt, bad, sts[bad].j) ? 'true' : 'false'}, but ${P[bad]} would be a ${kind(alt[bad])}.`;
+      const check = P.map((nm, i) => `${nm} is a ${kind(truth[i])}, and “${text(sts[i])}” is ${truth[i] ? 'true' : 'false'} ✔`).join('; ');
+      const intro = `On an island, knights always tell the truth and knaves always lie. You meet ${list(P)}.${says(P.map((nm, i) => quote(nm, text(sts[i]))))}`;
+      const e = `Suppose each person is a knight or a knave and check every statement. Only one way works: ${check}.${why}`;
+      const one = !isNum() && (kn === 1 || n - kn === 1) && rnd() < .6;
+      if (one) { const k1 = kn === 1, idx = truth.indexOf(k1); return { t: `${intro}Which one of them is the only ${k1 ? 'knight' : 'knave'}?`, a: P[idx], ch: P, s: 'cases', e }; }
+      return { t: `${intro}How many of them are knights?`, a: kn, w: P.map((_, i) => i).concat([n]).filter(x => x !== kn), max: n, s: 'cases', e };
+    }
+    return gKnights(p)();
+  };
+
+  /* cryptarithms: letters stand for digits in an addition; built from digits, then solved again by trying every digit */
+  const gCrypt = p => () => {
+    const TPL = by(p, [['A', 'A', 'A'], ['AB', 'B'], ['AB', 'A'], ['A', 'B', 'B'], ['AA', 'A']],
+      [['AB', 'B'], ['AB', 'BA'], ['AB', 'AB'], ['AA', 'B'], ['AB', 'AB', 'AB'], ['AB', 'CB']],
+      [['AB', 'BA'], ['ABC', 'BC'], ['AB', 'AB', 'AB'], ['ABC', 'CBA'], ['AB', 'CD'], ['ABB', 'AB']],
+      [['AB', 'BA'], ['ABC', 'ABC'], ['ABC', 'CBA'], ['AB', 'BA', 'AB'], ['ABB', 'AB'], ['ABC', 'BC']]);
+    const newP = by(p, .3, .5, .7, .8), maxL = p === 4 ? 5 : 4;
+    const num = (w, vv) => w.split('').reduce((s, ch) => s * 10 + (/\d/.test(ch) ? +ch : vv[ch]), 0);
+    for (let tries = 0; tries < 300; tries++) {
+      const add = pick(TPL), letters = [...new Set(add.join(''))], v = {};
+      shuf([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, letters.length).forEach((d, i) => v[letters[i]] = d);
+      if (add.some(w => w.length > 1 && v[w[0]] === 0)) continue;
+      const sum = add.reduce((s, w) => s + num(w, v), 0), back = {}, lets = letters.slice(), extra = ['C', 'D', 'E', 'F', 'G'].filter(x => !letters.includes(x));
+      letters.forEach(x => back[v[x]] = x);
+      let pat = '';
+      String(sum).split('').map(Number).forEach(d => { if (back[d] !== undefined) pat += back[d]; else if (rnd() < newP && extra.length) { const x = extra.shift(); back[d] = x; v[x] = d; lets.push(x); pat += x; } else pat += d; });
+      if (!/[A-Z]/.test(pat) || lets.length > maxL) continue;
+      /* method 1: try every assignment of different digits to the letters */
+      const lead = new Set(add.concat([pat]).filter(w => w.length > 1).map(w => w[0]).filter(x => /[A-Z]/.test(x)));
+      const sols = [], cur = {}, used = new Set();
+      const rec = k => {
+        if (sols.length > 1) return;
+        if (k === lets.length) { if (add.reduce((s, w) => s + num(w, cur), 0) === num(pat, cur)) sols.push(Object.assign({}, cur)); return; }
+        for (let d = lead.has(lets[k]) ? 1 : 0; d <= 9; d++) if (!used.has(d)) { used.add(d); cur[lets[k]] = d; rec(k + 1); used.delete(d); }
+      };
+      rec(0);
+      if (sols.length !== 1) continue;
+      /* method 2: column addition with carries, right to left, must rebuild the answer digit by digit */
+      const width = Math.max(pat.length, ...add.map(w => w.length)); let carry = 0, col = '';
+      for (let i = 1; i <= width; i++) { let s = carry; add.forEach(w => { const ch = w[w.length - i]; if (ch) s += /\d/.test(ch) ? +ch : v[ch]; }); col = (s % 10) + col; carry = Math.floor(s / 10); }
+      if (carry) col = carry + col;
+      chk(String(Number(col)), String(num(pat, v)), 'crypt columns');
+      chk(lets.map(x => sols[0][x]).join(), lets.map(x => v[x]).join(), 'crypt unique');
+      const sp = w => w.split('').join(' ');
+      const rows = add.map((w, i) => `<tr><td>${i === add.length - 1 ? '+' : ''}</td><td>${sp(w)}</td></tr>`).join('') + `<tr class="sum"><td></td><td>${sp(pat)}</td></tr>`;
+      const vis = `<table class="crypt" role="img" aria-label="${add.join(' plus ')} equals ${pat}">${rows}</table>`;
+      const askNum = rnd() < .35 && add[0].length > 1, target = askNum ? add[0] : pick(lets), a = askNum ? num(add[0], v) : v[target];
+      const digits = /\d/.test(pat) ? ' The digits already shown are ordinary digits.' : '';
+      return { t: `In this addition, each letter stands for a digit. The same letter is always the same digit, and different letters are different digits. A number never starts with 0.${digits} ${askNum ? `What number is ${target}?` : `What digit is ${target}?`}`, v: vis, a, s: 'guess',
+        w: askNum ? [a + 1, a - 1, Number(String(a).split('').reverse().join('')), a + 10] : [a + 1, a - 1, (a + 5) % 10, 9 - a], max: askNum ? undefined : 9,
+        n: `Start with the column that tells you the most. When ${add.length} numbers are added, the carry into the next column is at most ${add.length - 1}.`,
+        e: `Try digits column by column and check each guess. Only one way works: ${lets.map(x => `${x} = ${v[x]}`).join(', ')}. Check: ${add.map(w => num(w, v)).join(' + ')} = ${sum}.` };
+    }
+    return { t: 'In this addition, each letter stands for a digit. What digit is A?', v: '<table class="crypt" role="img" aria-label="A plus A plus A equals 1 A"><tr><td></td><td>A</td></tr><tr><td></td><td>A</td></tr><tr><td>+</td><td>A</td></tr><tr class="sum"><td></td><td>1 A</td></tr></table>', a: 5, w: [4, 6, 1, 3], s: 'guess', e: 'A + A + A = 10 + A, so A + A = 10 and A = 5. Check: 5 + 5 + 5 = 15.' };
+  };
+
+  /* paper folding: punch holes through folded paper, count creases, cut a folded strip; checked by unfolding step by step */
+  const gFold = p => () => {
+    const kind = pick(by(p, ['holes', 'holes', 'strip'], ['holes', 'strip', 'cut'], ['holes', 'cut', 'strip'], ['cut', 'holes', 'strip']));
+    const ord = ['', 'once', 'twice', '3 times', '4 times', '5 times', '6 times'];
+    if (kind === 'holes') {
+      const k = ri(by(p, 1, 2, 2, 3), by(p, 2, 3, 3, 4)), h = p >= 3 && rnd() < .5 ? 2 : 1, a = h * Math.pow(2, k);
+      /* act it out: fold the unit square (left onto right, then bottom onto top, …), punch, then unfold by reflecting */
+      let x0 = 0, x1 = 1, y0 = 0, y1 = 1; const folds = [];
+      for (let i = 0; i < k; i++) { if (i % 2 === 0) { const m = (x0 + x1) / 2; folds.push(['x', m]); x0 = m; } else { const m = (y0 + y1) / 2; folds.push(['y', m]); y0 = m; } }
+      const hole = i => [x0 + (x1 - x0) * (i ? .7 : .3), y0 + (y1 - y0) * (i ? .65 : .35)];
+      let pts = []; for (let i = 0; i < h; i++) pts.push(hole(i));
+      for (let i = folds.length - 1; i >= 0; i--) { const [ax, m] = folds[i]; pts = pts.concat(pts.map(([x, y]) => ax === 'x' ? [2 * m - x, y] : [x, 2 * m - y])); }
+      chk(new Set(pts.map(q => q.map(z => z.toFixed(4)).join())).size, a, 'fold holes');
+      const S0 = 96, X = x => 6 + x * S0, Y = y => 6 + (1 - y) * S0;
+      let inner = `<rect x="6" y="6" width="${S0}" height="${S0}" fill="#fff" stroke="${COL}" stroke-width="3"/>`, fx0 = 0, fy0 = 0;
+      folds.forEach(([ax, m]) => { inner += ax === 'x' ? `<line x1="${X(m)}" y1="${Y(1)}" x2="${X(m)}" y2="${Y(fy0)}" stroke="#9aa3d6" stroke-width="2" stroke-dasharray="5 4"/>` : `<line x1="${X(fx0)}" y1="${Y(m)}" x2="${X(1)}" y2="${Y(m)}" stroke="#9aa3d6" stroke-width="2" stroke-dasharray="5 4"/>`; if (ax === 'x') fx0 = m; else fy0 = m; });
+      const fw = (x1 - x0) * S0, fh = (y1 - y0) * S0, ox = S0 + 44;
+      inner += tx(54, S0 + 26, 'fold lines', 12, '#5d6590') + tx(ox + fw / 2, S0 + 26, 'folded, then punched', 12, '#5d6590') + `<rect x="${ox}" y="${6 + S0 - fh}" width="${fw}" height="${fh}" fill="#eef0ff" stroke="${COL}" stroke-width="3"/>`;
+      for (let i = 0; i < h; i++) inner += `<circle cx="${ox + fw * (i ? .7 : .3)}" cy="${6 + S0 - fh * (i ? .65 : .35)}" r="4" fill="#1f2544"/>`;
+      const how = k === 1 ? 'in half once, left side onto right side' : `in half ${ord[k]}: left onto right, then bottom onto top${k > 2 ? ', and so on, taking turns' : ''}`;
+      return { t: `A square sheet of paper is folded ${how}. Then ${h === 1 ? 'one hole is' : 'two holes are'} punched through all the layers. How many holes are there when the paper is unfolded?`, v: S(ox + Math.max(fw, 70) + 50, S0 + 34, inner, '', `Left: the square sheet with dashed fold lines. Right: the folded paper with ${h === 1 ? 'one hole' : 'two holes'} punched in it.`), a, s: 'act',
+        n: 'How many layers of paper are there after each fold? The punch goes through every layer.',
+        w: [a / 2, h * k, a + h, a * 2, h * 2 * k], e: `Each fold doubles the layers: ${Array.from({ length: k }, (_, i) => Math.pow(2, i + 1)).join(', ')} layer${k > 1 ? 's' : ''}. ${h === 1 ? 'The punch goes' : 'Each punch goes'} through all ${Math.pow(2, k)} layers, so there are ${h > 1 ? `2 × ${Math.pow(2, k)} = ` : ''}${a} holes.` };
+    }
+    const n = ri(by(p, 2, 2, 3, 3), by(p, 2, 3, 4, 5)), parts = Math.pow(2, n);
+    const strip = cut => { const fw = 24; let inner = `<rect x="6" y="14" width="200" height="22" fill="#fff" stroke="${COL}" stroke-width="3"/><line x1="106" y1="8" x2="106" y2="42" stroke="#9aa3d6" stroke-width="2" stroke-dasharray="5 4"/>` + tx(106, 58, 'fold in half, again and again', 12, '#5d6590');
+      if (cut) inner += `<rect x="240" y="14" width="${fw}" height="22" fill="#eef0ff" stroke="${COL}" stroke-width="3"/><line x1="${240 + fw * .4}" y1="6" x2="${240 + fw * .4}" y2="44" stroke="#e03131" stroke-width="2"/>` + tx(252, 58, 'cut', 12, '#e03131');
+      return S(cut ? 290 : 214, 64, inner, '', cut ? 'A long paper strip with a dashed fold line in the middle, and the small folded strip with a red cut line across it' : 'A long paper strip with a dashed fold line in the middle'); };
+    if (kind === 'strip') {
+      let c = 0; for (let i = 0; i < n; i++) c = 2 * c + 1;   /* each fold doubles the creases already there and adds one new crease */
+      chk(c, parts - 1, 'creases');
+      const askParts = rnd() < .5, a = askParts ? parts : c;
+      return { t: `A long strip of paper is folded in half ${ord[n]}, always bringing the ends together. Then it is unfolded. ${askParts ? 'The fold lines split the strip into equal parts. How many parts are there?' : 'How many fold lines (creases) are on the strip?'}`, v: strip(false), a, s: 'act',
+        n: 'Fold a strip of paper and count after each fold. How does the number of layers change?',
+        w: askParts ? [2 * n, parts - 1, parts + 1, n + 1] : [n, parts, 2 * n, c - 1], e: `After ${n} folds the strip has ${parts} layers, so the creases split it into ${parts} equal parts. There are ${parts} − 1 = ${parts - 1} creases between them.` };
+    }
+    /* one cut across a folded strip: unfold by following where every point of the strip lands after the folds */
+    const fold = x => { for (let i = 0; i < n; i++) x = 2 * Math.min(x, 1 - x); return x; };
+    const N0 = parts * 64; let cuts = 0, prev = fold(0) - .3;
+    for (let i = 1; i <= N0; i++) { const y = fold(i / N0) - .3; if ((y > 0) !== (prev > 0)) cuts++; prev = y; }
+    chk(cuts + 1, parts + 1, 'strip cut');
+    return { t: `A long strip of paper is folded in half ${ord[n]}, always bringing the ends together. Then one straight cut is made across the folded strip (not on a fold). How many pieces of paper are there?`, v: strip(true), a: parts + 1, s: 'act',
+      n: 'How many layers does the scissors go through? Try it with a strip folded just once first.',
+      w: [parts, 2 * n + 1, n + 1, parts + 2, 2 * parts], e: `After ${n} folds there are ${parts} layers, so the scissors cuts the long strip in ${parts} places. ${parts} cuts in a strip make ${parts} + 1 = ${parts + 1} pieces. (Folded once: 2 cuts, 3 pieces.)` };
+  };
+
+  /* count the triangles in a figure: lines from the top corner, plus sometimes one line across */
+  const gTriCount = p => () => {
+    const s = ri(by(p, 2, 2, 3, 4), by(p, 3, 4, 5, 6)), b = p >= 2 && (p >= 3 || L() === 3) && rnd() < .5 ? 2 : 1;
+    /* method 1: brute force over every 3 corner points; each pair must share a drawn line and the 3 must not be on one line */
+    const pts = [{ r: -1, h: -1 }]; for (let h = 0; h < b; h++) for (let r = 0; r <= s; r++) pts.push({ r, h });
+    const on = (A, B) => A.r === -1 || B.r === -1 || A.r === B.r || A.h === B.h;   /* the top corner is on every line from it */
+    const line3 = (A, B, C) => (A.h !== -1 && A.h === B.h && B.h === C.h) || new Set([A, B, C].filter(X => X.r !== -1).map(X => X.r)).size === 1;
+    let c = 0; for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) for (let k = j + 1; k < pts.length; k++) { const A = pts[i], B = pts[j], C = pts[k]; if (on(A, B) && on(B, C) && on(A, C) && !line3(A, B, C)) c++; }
+    const pairs = s * (s + 1) / 2; chk(c, b * pairs, 'triangles');  /* method 2: pairs of lines from the top, times the lines across */
+    const W = 180, H = 130, ax = W / 2, ay = 8, by0 = H - 8, bx = i => 10 + i * (W - 20) / s;
+    let inner = ''; for (let i = 0; i <= s; i++) inner += ln(ax, ay, bx(i), by0, COL, 3);
+    inner += ln(bx(0), by0, bx(s), by0, COL, 3);
+    if (b === 2) { const t = .55, my = ay + (by0 - ay) * t; inner += ln(ax + (bx(0) - ax) * t, my, ax + (bx(s) - ax) * t, my, COL, 3); }
+    const sizes = Array.from({ length: s }, (_, i) => s - i);
+    return { t: 'How many triangles of any size are in this figure?', v: S(W, H, inner, '', `A big triangle with ${s + 1} straight lines going down from its top corner to its bottom side${b === 2 ? ', and one line across the middle from side to side' : ''}`), a: c, s: 'list',
+      w: [s, s + 1, c - 1, c + 1, b * s + 1], e: `Count by size along ${b === 2 ? 'each line across' : 'the bottom'}: ${sizes.join(' + ')} = ${pairs}${b === 2 ? `. The line across makes another ${pairs}, so 2 × ${pairs} = ${c}` : ''}. Another way: every triangle uses the top corner and 2 of the ${s + 1} lines from it, and ${s + 1} × ${s} ÷ 2 = ${pairs}.` };
+  };
+
+  /* two-step word problems; each answer is checked a second way (counting one at a time or repeated adding) */
+  const gTwoStep = p => () => {
+    const nm = NM(2), kind = pick(by(p, ['gotate', 'fewer', 'compare'], ['packs', 'compare', 'share', 'gotate'], ['packs', 'share', 'price', 'rows'], ['price', 'share', 'rows', 'packs']));
+    const times = (f, a) => { let x = 0; for (let i = 0; i < a; i++) x += f; return x; };
+    if (kind === 'gotate') {
+      const a = ri(by(p, 5, 12, 20, 30), by(p, 12, 40, 80, 120)), b = ri(3, by(p, 9, 25, 40, 60)), c = ri(2, a + b - 2), ans = a + b - c;
+      let x = a; for (let i = 0; i < b; i++) x++; for (let i = 0; i < c; i++) x--; chk(x, ans, 'gotate');
+      return { t: `${nm[0]} has ${a} shells. ${nm[0]} finds ${b} more at the beach, then gives ${c} to ${nm[1]}. How many shells does ${nm[0]} have now?`, a: ans, w: [a + b, a - c, a + b + c, ans + 1], e: `Step 1: ${a} + ${b} = ${a + b}. Step 2: ${a + b} − ${c} = ${ans}.` };
+    }
+    if (kind === 'fewer') {
+      const a = ri(6, 15), d = ri(2, a - 2), ans = 2 * a - d; chk(a + (a - d), ans, 'fewer');
+      return { t: `${nm[0]} has ${a} stickers. ${nm[1]} has ${d} fewer stickers than ${nm[0]}. How many stickers do they have together?`, a: ans, w: [a - d, a + d, 2 * a + d, a], s: 'picture', n: `Draw a bar for ${nm[0]} and a shorter bar for ${nm[1]}. How many does ${nm[1]} have?`, e: `Step 1: ${nm[1]} has ${a} − ${d} = ${a - d}. Step 2: together ${a} + ${a - d} = ${ans}.` };
+    }
+    if (kind === 'compare') {
+      const a = ri(by(p, 5, 15, 30, 40), by(p, 12, 40, 90, 150)), d = ri(2, by(p, 8, 20, 40, 60)), ans = 2 * a + d; chk(a + (a + d), ans, 'compare');
+      return { t: `${nm[0]} read ${a} pages on Monday. On Tuesday ${nm[0]} read ${d} more pages than on Monday. How many pages did ${nm[0]} read on the two days?`, a: ans, w: [a + d, 2 * a, a + 2 * d, ans + 1], s: 'picture', n: 'Draw a bar for Monday and a longer bar for Tuesday. How many pages is Tuesday?', e: `Step 1: Tuesday is ${a} + ${d} = ${a + d} pages. Step 2: ${a} + ${a + d} = ${ans} pages.` };
+    }
+    if (kind === 'packs') {
+      const a = ri(3, by(p, 4, 6, 9, 12)), b = ri(by(p, 2, 4, 6, 8), by(p, 5, 8, 12, 15)), c = ri(2, a * b - 2), ans = a * b - c;
+      chk(times(b, a) - c, ans, 'packs');
+      return { t: `${nm[0]} buys ${a} packs of stickers. Each pack has ${b} stickers. ${nm[0]} gives ${c} stickers to ${nm[1]}. How many stickers does ${nm[0]} have left?`, a: ans, w: [a * b, a + b, a * b + c, ans + 1], e: `Step 1: ${a} × ${b} = ${a * b} stickers. Step 2: ${a * b} − ${c} = ${ans}.` };
+    }
+    if (kind === 'share') {
+      const k = ri(2, by(p, 3, 5, 8, 9)), q = ri(by(p, 2, 3, 5, 8), by(p, 5, 9, 12, 25)), g = ri(2, by(p, 6, 9, 15, 25)), t = k * q + g;
+      let left = t - g, each = 0; while (left >= k) { left -= k; each++; } chk(each, q, 'share');
+      return { t: `${nm[0]} has ${t} marbles. ${nm[0]} gives ${g} to ${nm[1]} and puts the rest into ${k} bags, with the same number in each bag. How many marbles go in each bag?`, a: q, w: [Math.round(t / k), q + g, t - g, q + 1], e: `Step 1: ${t} − ${g} = ${t - g} marbles are left. Step 2: ${t - g} ÷ ${k} = ${q} in each bag.` };
+    }
+    if (kind === 'price') {
+      const x = ri(by(p, 2, 3, 4, 5), by(p, 8, 12, 15, 25)), y = ri(2, by(p, 6, 9, 12, 20)), m = ri(2, by(p, 3, 3, 4, 5)), ans = (x + y) + m * x;
+      chk(x + y + times(x, m), ans, 'price');
+      return { t: `A ball costs $${x}. A bat costs $${y} more than the ball. ${nm[0]} buys one bat and ${m} balls. How many dollars does ${nm[0]} pay?`, a: ans, w: [y + m * x, 2 * x + y, (m + 1) * x, ans + y], n: 'What does the bat cost? Find that first.', e: `Step 1: the bat costs ${x} + ${y} = $${x + y}. Step 2: ${m} balls cost ${m} × ${x} = $${m * x}, so ${x + y} + ${m * x} = $${ans}.` };
+    }
+    const r = ri(3, by(p, 5, 6, 9, 12)), c = ri(4, by(p, 6, 8, 12, 15)), e0 = ri(2, Math.min(r * c - 2, by(p, 6, 9, 15, 25))), ans = r * c - e0;
+    chk(times(c, r) - e0, ans, 'rows');
+    return { t: `A hall has ${r} rows of chairs with ${c} chairs in each row. ${e0} chairs are empty, and one person sits on each of the other chairs. How many people are sitting?`, a: ans, w: [r * c, r + c, r * c + e0, ans - 1], s: 'picture', n: 'Picture the rows of chairs. How many chairs are there in all?', e: `Step 1: ${r} × ${c} = ${r * c} chairs. Step 2: ${r * c} − ${e0} = ${ans} people.` };
+  };
+
+  /* default strategy and nudge (first hint) for every generator */
+  [[gSeq, 'pattern', 'How does each number change from the one before it? Write the changes between the numbers.'],
+   [gRepeat, 'pattern', 'Circle one full repeating group. How many shapes are in it?'],
+   [gGrow, 'pattern', 'Count the sticks in Figures 1, 2 and 3. How many sticks does each new figure add?'],
+   [gOrder, 'picture', 'Draw a line and put the names on it, one clue at a time.'],
+   [gLogic, 'table', 'Make a small grid of names and choices. Every “not” clue crosses out one box.'],
+   [gOutfit, 'list', 'Pick one choice from the first group. How many ways can you finish from there?'],
+   [gShake, 'simpler', 'Try it with just 3 first. Is each pair counted once, or twice?'],
+   [gPaths, 'picture', 'Write at each dot how many ways there are to reach it. Start with the dots next to A.'],
+   [gDigits, 'list', 'List the numbers in order, for example by their first digit, so none are missed.'],
+   [gSquares, 'list', 'Count the smallest ones first, then the next size up, and so on.'],
+   [gBack, 'back', 'What was the number just before the last step?'],
+   [gSumDiff, 'picture', 'Draw the amounts as bars. Take away the extra part first, then share the rest equally.'],
+   [gLegs, 'guess', 'Pretend they are all the same kind. How far off is the total, and what does one swap change?'],
+   [gBalance, 'picture', 'Compare the two sides. What can you take off both sides and keep them balanced?'],
+   [gMagic, 'guess', 'What must every line add up to? Find a line with only one empty box.'],
+   [gSymbols, 'guess', 'Look for two lines that are almost the same. What is different between them?'],
+   [gCalendar, 'pattern', 'The days of the week repeat every 7 days. How many whole weeks fit?'],
+   [gUnits, 'pattern', 'Write the last digits of the first few answers. When do they start to repeat?'],
+   [gPoly, 'picture', 'Trace around the outside of the shape and count each edge as you go.'],
+   [gFence, 'picture', 'Draw a small version and count the posts, cuts or steps one by one.'],
+   [gLshape, 'picture', 'Fill in the missing side lengths: opposite sides add up to the same total.'],
+   [gTriAngle, 'sentence', 'Which angles add up to 180° (a triangle or a straight line) or 360° (a full turn)?'],
+   [gVenn, 'picture', 'Draw two overlapping circles. Fill in the middle part first.'],
+   [gAvg, 'sentence', 'The average times how many numbers there are gives the total. What is the total?'],
+   [gTime, 'picture', 'Draw a time line and jump to the next whole hour first.'],
+   [gLargest, 'guess', 'Work out each choice, or compare them without working all of them out.'],
+   [gArrange, 'guess', 'Where should the biggest digit go? Try a few arrangements and compare.'],
+   [gGauss, 'pattern', 'Pair the first number with the last one. What does each pair add up to?'],
+   [gFrac, 'picture', 'Draw a bar split into equal parts. What is one part worth?'],
+   [gAges, 'sentence', 'The difference between two ages never changes. What is the difference?'],
+   [gCulprit, 'cases', 'Suppose the first child did it. How many statements would be true? Then try the next child.'],
+   [gKnights, 'cases', 'Suppose the first speaker is a knight. Do all the statements still fit? Then try them as a knave.'],
+   [gCrypt, 'guess', 'Start with the column that tells you the most. A carry into the next column is always small.'],
+   [gFold, 'act', 'Fold a real sheet of paper, or picture each fold. How many layers are there?'],
+   [gTriCount, 'list', 'Count the smallest triangles first, then the ones made of 2 pieces, then 3, and so on.'],
+   [gTwoStep, 'sentence', 'What do you need to find first, before you can answer the question?']
+  ].forEach(([f, s, n]) => META.set(f, { s, n }));
+
+
   /* ---------- topic map ---------- */
   const TRACKS = [
-    { id: 'KA12', contest: true, fmt: 'mc', name: 'Kangaroo Prep · Grades 1–2', short: 'KA12', color: '#e8590c', emoji: '🦘', p: 1, sheetNote: 'Math Kangaroo style', about: 'Multiple-choice puzzles in the style of Math Kangaroo for Grades 1–2 (Kindergarten students can take Grade 1 questions). The real contest has 24 questions in 75 minutes for grades 1–4, worth 3, 4 or 5 points each, with no penalty for wrong answers.', mock: { full: { n: 24, min: 75, label: 'Full mock · 24 questions · 75 min' }, mini: { n: 12, min: 35, label: 'Mini mock · 12 questions · 35 min' }, pts: [3, 4, 5] } },
-    { id: 'KA34', contest: true, fmt: 'mc', name: 'Kangaroo Prep · Grades 3–4', short: 'KA34', color: '#d9480f', emoji: '🦘', p: 2, sheetNote: 'Math Kangaroo style', about: 'Multiple-choice puzzles in the style of Math Kangaroo for Grades 3–4. The real contest has 24 questions in 75 minutes, worth 3, 4 or 5 points each (easy, medium, hard thirds), with no penalty for wrong answers.', mock: { full: { n: 24, min: 75, label: 'Full mock · 24 questions · 75 min' }, mini: { n: 12, min: 35, label: 'Mini mock · 12 questions · 35 min' }, pts: [3, 4, 5] } },
+    { id: 'KA12', contest: true, fmt: 'mc', name: 'Kangaroo Prep · Grades 1–2', short: 'KA12', color: '#be490a', emoji: '🦘', p: 1, sheetNote: 'Math Kangaroo style', about: 'Multiple-choice puzzles in the style of Math Kangaroo for Grades 1–2 (Kindergarten students can take Grade 1 questions). The real contest has 24 questions in 75 minutes for grades 1–4, worth 3, 4 or 5 points each, with no penalty for wrong answers.', mock: { full: { n: 24, min: 75, label: 'Full mock · 24 questions · 75 min' }, mini: { n: 12, min: 35, label: 'Mini mock · 12 questions · 35 min' }, pts: [3, 4, 5] } },
+    { id: 'KA34', contest: true, fmt: 'mc', name: 'Kangaroo Prep · Grades 3–4', short: 'KA34', color: '#c4410e', emoji: '🦘', p: 2, sheetNote: 'Math Kangaroo style', about: 'Multiple-choice puzzles in the style of Math Kangaroo for Grades 3–4. The real contest has 24 questions in 75 minutes, worth 3, 4 or 5 points each (easy, medium, hard thirds), with no penalty for wrong answers.', mock: { full: { n: 24, min: 75, label: 'Full mock · 24 questions · 75 min' }, mini: { n: 12, min: 35, label: 'Mini mock · 12 questions · 35 min' }, pts: [3, 4, 5] } },
     { id: 'KA56', contest: true, fmt: 'mc', name: 'Kangaroo Prep · Grades 5–6', short: 'KA56', color: '#c2255c', emoji: '🦘', p: 3, sheetNote: 'Math Kangaroo style', about: 'Multiple-choice puzzles in the style of Math Kangaroo for Grades 5–6. The real contest for grades 5–12 has 30 questions in 75 minutes, worth 3, 4 or 5 points each, with no penalty for wrong answers.', mock: { full: { n: 30, min: 75, label: 'Full mock · 30 questions · 75 min' }, mini: { n: 12, min: 35, label: 'Mini mock · 12 questions · 35 min' }, pts: [3, 4, 5] } },
     { id: 'MO', contest: true, fmt: 'num', name: 'Olympiad Prep · MOEMS style (Grades 4–6)', short: 'MOEMS', color: '#364fc7', emoji: '🏅', p: 4, sheetNote: 'MOEMS style', about: 'Typed-answer problems in the style of the MOEMS Division E contests (Grades 4–6). Each real monthly contest has 5 problems in 30 minutes. The questions here are original; answers are whole numbers.', mock: { full: { n: 5, min: 30, label: 'Contest mock · 5 problems · 30 min' }, mini: { n: 10, min: 60, label: 'Double mock · 10 problems · 60 min' }, pts: [1] } }
   ];
@@ -551,40 +830,43 @@
     seq: ['Find how the numbers change: add, subtract, multiply, or a growing gap.', 'Write the next few terms down; do not try to skip ahead in your head.'],
     rep: ['Find the length of the repeating group.', 'Divide: the remainder tells you where you are in the group (remainder 0 means the last one).'],
     grow: ['Draw or list Figures 1, 2, 3 and see what each new figure adds.', 'Then: first figure + (what is added) × (how many steps).'],
-    logic: ['Write the clues as short notes. Cross out what cannot be true.', 'Put people in order along a line, or fill in a small table.'],
+    logic: ['Write the clues as short notes. Cross out what cannot be true.', 'Put people in order along a line, or fill in a small table.', 'Truth-tellers and liars: suppose one person tells the truth, follow what that means, and drop the idea if something does not fit.'],
     count: ['Multiply the choices when you pick one from each group.', 'For pairs, count each pair once: n × (n − 1) ÷ 2.'],
     back: ['Start at the end and undo each step in reverse order.', 'Undo + with −, × with ÷.'],
-    puzzle: ['Compare two equations and see what is different.', 'Try a number, check it, adjust (guess and check).'],
-    shape: ['Count edges on the outside. Shared edges do not count for perimeter.', 'Fence problems: the number of posts is one more than the number of gaps (for a straight fence).'],
+    puzzle: ['Compare two equations and see what is different.', 'Try a number, check it, adjust (guess and check).', 'Letter sums: each letter is one digit. Start with the column that tells you the most; a carry is only 0 or 1 when two numbers are added.'],
+    shape: ['Count edges on the outside. Shared edges do not count for perimeter.', 'Fence problems: the number of posts is one more than the number of gaps (for a straight fence).', 'Folding: every fold doubles the layers of paper. Counting shapes in a figure: start with the smallest ones.'],
     money: ['Pretend all the items are one kind, then fix the total.', 'Each swap changes the total by the same amount.'],
-    theory: ['Look for a repeating cycle in the last digits.', 'Use remainders to jump far ahead in a cycle.'],
+    theory: ['Look for a repeating cycle in the last digits.', 'Use remainders to jump far ahead in a cycle.', 'Letter sums: each letter is one digit. Start with the column that tells you the most.'],
     sums: ['Pair the first and last numbers to make equal sums.', 'The sum of the first n odd numbers is n × n.'],
     frac: ['Find one equal part first, then use it.', 'Percent means out of 100: 25% is a quarter, 50% is a half, 10% is a tenth.'],
-    angles: ['A triangle has 180° and a straight line has 180°; a full turn is 360°.', 'Equal sides mean equal angles opposite them.'],
-    sets: ['People in both groups get counted twice, so subtract them once.', 'Draw two overlapping circles and write the counts in.']
+    angles: ['A triangle has 180° and a straight line has 180°; a full turn is 360°.', 'Equal sides mean equal angles opposite them.', 'Folding: every fold doubles the layers. Counting shapes: start with the smallest ones.'],
+    sets: ['People in both groups get counted twice, so subtract them once.', 'Draw two overlapping circles and write the counts in.', 'Truth-tellers and liars: try each case and keep the one where every statement fits.']
   };
-  const tid = (k, i, name, icon, key, gens) => add(k, `${k.toLowerCase()}_${i}`, name, icon, 'Problem-solving skill', LEARN[key], () => D[key], gens);
-  const K = (p, f) => mk('mc', f(p)), N = (p, f) => mk('num', f(p));
+  MP.CSTRAT = STRAT;
+  /* t.cs: the problem-solving strategies (STRAT keys) this topic's questions use, listed on the lesson page (MPA-27) */
+  const tid = (k, i, name, icon, key, gens) => { add(k, `${k.toLowerCase()}_${i}`, name, icon, 'Problem-solving skill', LEARN[key], () => D[key], gens); T[T.length - 1].cs = [...new Set(gens.map(g => g.cs).filter(Boolean))]; };
+  const wrap = (fmt, p, f) => { const m = META.get(f) || {}, g = mk(fmt, f(p), m); g.cs = m.s; return g; };
+  const K = (p, f) => wrap('mc', p, f), N = (p, f) => wrap('num', p, f);
 
   [['KA12', 1], ['KA34', 2], ['KA56', 3]].forEach(([k, p]) => {
     const m = f => K(p, f);
     tid(k, 1, 'Patterns and Sequences', '🔁', 'seq', [m(gSeq), m(gRepeat), m(gSeq)]);
     tid(k, 2, 'Growing Patterns', '🌱', 'grow', p === 3 ? [m(gGrow), m(gGauss), m(gGrow)] : [m(gGrow), m(gSeq)]);
-    tid(k, 3, 'Logic: Who Is Who?', '🕵️', 'logic', [m(gOrder), m(gLogic), m(gLogic)]);
+    tid(k, 3, 'Logic: Who Is Who?', '🕵️', 'logic', p === 1 ? [m(gOrder), m(gLogic), m(gLogic), m(gCulprit)] : [m(gOrder), m(gLogic), m(gLogic), m(gCulprit), m(gKnights)]);
     tid(k, 4, 'Counting Ways', '🧮', 'count', p === 1 ? [m(gOutfit), m(gShake), m(gDigits), m(gPaths)] : [m(gOutfit), m(gShake), m(gDigits), m(gSquares), m(gPaths)]);
-    tid(k, 5, p === 3 ? 'Algebraic Thinking' : 'Think Backwards', '↩️', 'back', p === 1 ? [m(gBack), m(gSumDiff), m(gLegs)] : p === 2 ? [m(gBack), m(gSumDiff), m(gLegs), m(gBalance), m(gAges)] : [m(gBack), m(gSumDiff), m(gLegs), m(gBalance), m(gAges), m(gSymbols)]);
-    tid(k, 6, p === 3 ? 'Number Theory and Digits' : 'Number Puzzles', '🧩', 'puzzle', p === 1 ? [m(gSymbols), m(gArrange), m(gMagic), m(gLargest)] : p === 2 ? [m(gSymbols), m(gMagic), m(gArrange), m(gLargest)] : [m(gArrange), m(gUnits), m(gDigits), m(gMagic), m(gLargest)]);
-    tid(k, 7, 'Shapes, Grids and Measure', '📐', 'shape', p === 1 ? [m(gPoly), m(gFence), m(gPaths)] : p === 2 ? [m(gPoly), m(gLshape), m(gFence)] : [m(gPoly), m(gLshape), m(gTriAngle), m(gFence)]);
+    tid(k, 5, p === 3 ? 'Algebraic Thinking' : 'Think Backwards', '↩️', 'back', p === 1 ? [m(gBack), m(gSumDiff), m(gLegs), m(gTwoStep)] : p === 2 ? [m(gBack), m(gSumDiff), m(gLegs), m(gBalance), m(gAges), m(gTwoStep)] : [m(gBack), m(gSumDiff), m(gLegs), m(gBalance), m(gAges), m(gSymbols), m(gTwoStep)]);
+    tid(k, 6, p === 3 ? 'Number Theory and Digits' : 'Number Puzzles', '🧩', 'puzzle', p === 1 ? [m(gSymbols), m(gArrange), m(gMagic), m(gLargest), m(gCrypt)] : p === 2 ? [m(gSymbols), m(gMagic), m(gArrange), m(gLargest), m(gCrypt)] : [m(gArrange), m(gUnits), m(gDigits), m(gMagic), m(gLargest), m(gCrypt)]);
+    tid(k, 7, 'Shapes, Grids and Measure', '📐', 'shape', p === 1 ? [m(gPoly), m(gFence), m(gPaths), m(gFold), m(gTriCount)] : p === 2 ? [m(gPoly), m(gLshape), m(gFence), m(gFold), m(gTriCount)] : [m(gPoly), m(gLshape), m(gTriAngle), m(gFence), m(gFold), m(gTriCount)]);
     tid(k, 8, p === 3 ? 'Fractions, Percent and Data' : 'Time, Data and Calendars', '🗓️', p === 3 ? 'frac' : 'sets', p === 1 ? [m(gTime), m(gCalendar), m(gVenn)] : p === 2 ? [m(gAvg), m(gVenn), m(gTime), m(gCalendar)] : [m(gFrac), m(gAvg), m(gVenn), m(gTime), m(gCalendar)]);
   });
   (() => {
     const p = 4, m = f => N(p, f);
-    tid('MO', 1, 'Number Theory and Digits', '🔢', 'theory', [m(gArrange), m(gUnits), m(gDigits), m(gArrange)]);
+    tid('MO', 1, 'Number Theory and Digits', '🔢', 'theory', [m(gArrange), m(gUnits), m(gDigits), m(gArrange), m(gCrypt)]);
     tid('MO', 2, 'Counting and Combinations', '🧮', 'count', [m(gOutfit), m(gShake), m(gPaths), m(gSquares), m(gDigits)]);
     tid('MO', 3, 'Patterns and Sums', '➕', 'sums', [m(gSeq), m(gGrow), m(gGauss)]);
-    tid('MO', 4, 'Algebraic Reasoning', '↩️', 'back', [m(gBack), m(gSumDiff), m(gLegs), m(gBalance), m(gAges), m(gSymbols)]);
+    tid('MO', 4, 'Algebraic Reasoning', '↩️', 'back', [m(gBack), m(gSumDiff), m(gLegs), m(gBalance), m(gAges), m(gSymbols), m(gTwoStep)]);
     tid('MO', 5, 'Fractions, Ratio and Percent', '🥧', 'frac', [m(gFrac), m(gAvg), m(gFrac)]);
-    tid('MO', 6, 'Geometry and Measurement', '📐', 'angles', [m(gPoly), m(gLshape), m(gTriAngle), m(gFence)]);
-    tid('MO', 7, 'Logic, Sets and Time', '🕒', 'sets', [m(gVenn), m(gOrder), m(gCalendar), m(gTime), m(gLargest)]);
+    tid('MO', 6, 'Geometry and Measurement', '📐', 'angles', [m(gPoly), m(gLshape), m(gTriAngle), m(gFence), m(gFold), m(gTriCount)]);
+    tid('MO', 7, 'Logic, Sets and Time', '🕒', 'sets', [m(gVenn), m(gOrder), m(gCalendar), m(gTime), m(gLargest), m(gKnights), m(gCulprit)]);
   })();
 })(typeof window !== 'undefined' ? window : globalThis);

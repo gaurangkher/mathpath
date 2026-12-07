@@ -13,6 +13,7 @@
    Hands-on questions (MPA-21) are answered through the widget's test hook in the topic rounds, and each kind is also played once
    with real input: keyboard for all four, mouse/pointer taps and drags for the number line, the cards and the blocks.
    The contest plan (MPA-28) is made on the Grown-ups page and must show its countdown and this week's steps on Home.
+   Contest questions (MPA-27) show the hint ladder (nudge, strategy, full solution) and the lesson page lists strategies.
    Any JavaScript error or console error fails the run.
 
    Usage:  node scripts/ui_test.js [--grade 2] [--levels 1,3] [--topics g2_8,g3_9] [--quiet]
@@ -104,6 +105,32 @@ const plain = s => String(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(
     if (!n || n !== keys) fail(ctx, `worksheet has ${n} questions but ${keys} answers in the key`);
     const ws = await page.$eval('#sheets', e => e.innerText); if (/undefined|NaN|\[object/.test(ws)) fail(ctx, 'broken text on the worksheet');
     if (!QUIET) process.stdout.write(`${t.id} `);
+  }
+
+  /* MPA-27: contest hint ladder (nudge, strategy, then the full solution after a warning) at Hard, the full solution stops the
+     question counting toward stars, and the lesson page lists the topic's problem-solving strategies */
+  if (!ONLY_T && (!ONLY_G || ONLY_G === 'KA34')) {
+    ctx = 'contest hint ladder';
+    await page.goto(`${base}#/t/ka34_3`); await page.waitForSelector('.lesson', { timeout: 3000 }).catch(() => fail(ctx, 'lesson page did not open'));
+    const lt = await page.$eval('.lesson', e => e.innerText).catch(() => '');
+    if (!/Problem-solving strategies/.test(lt) || !/Try each case/.test(lt)) fail(ctx, 'lesson page does not list the problem-solving strategies');
+    await page.goto(`${base}#/q/ka34_3?l=3`); await page.waitForSelector('.qcard', { timeout: 5000 }).catch(() => fail(ctx, 'round did not start'));
+    if (!(await page.$('#hintBtn'))) fail(ctx, 'no hint button on a Hard contest question');
+    else {
+      for (let i = 0; i < 2; i++) { await page.click('#hintBtn'); await page.waitForTimeout(20); }
+      let st = await page.$$eval('#hintbox .hstage', x => x.map(e => e.innerText));
+      if (st.length !== 2 || !/Nudge/.test(st[0]) || !/Strategy/.test(st[1])) fail(ctx, 'first two hints are not nudge and strategy: ' + st.join(' | '));
+      await page.click('#hintBtn'); await page.waitForTimeout(20);
+      if (!(await page.$('#hintbox .solwarn'))) fail(ctx, 'no warning before the full solution');
+      await page.click('#hintBtn'); await page.waitForTimeout(20);
+      st = await page.$$eval('#hintbox .hstage', x => x.map(e => e.innerText));
+      if (st.length !== 3 || !/Full solution/.test(st[2]) || !/Strategy:/.test(st[2])) fail(ctx, 'full solution step missing or does not name its strategy');
+      const q = await page.evaluate(() => { const q = MP._cur(); return { a: q.a, c: q.c, k: q.k }; });
+      if (!(await answer(q, q.a))) fail(ctx, 'could not enter the answer');
+      await page.waitForTimeout(20);
+      const fb = await page.$eval('#fb', e => e.innerText).catch(() => '');
+      if (!/does not count/.test(fb)) fail(ctx, 'answer after the full solution was counted: ' + plain(fb).slice(0, 100));
+    }
   }
 
   /* one mini mock per contest grade: all right must give full marks */

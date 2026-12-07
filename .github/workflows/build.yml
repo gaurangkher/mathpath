@@ -56,6 +56,26 @@ jobs:
           name: content-audit
           path: content-audit.json
 
+  a11y-audit:
+    # MPA-24: WCAG 2.2 AA audit (scripts/a11y_audit.js): axe-core rules on the main screens in the standard and high-contrast
+    # themes and on every topic's question screen, text alternatives for every picture, keyboard-only play, target size and
+    # the display options. Fails on any problem. The record of the audit is docs/accessibility-audit.md.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Playwright Chromium and axe-core
+        run: |
+          npm install --no-save --no-package-lock playwright@1.49.1 axe-core@4.10.2
+          npx playwright install --with-deps chromium
+      - name: Accessibility audit
+        run: node scripts/a11y_audit.js --md a11y-audit.md
+      - name: Report
+        if: always()
+        run: cat a11y-audit.md >> "$GITHUB_STEP_SUMMARY" || true
+
   ui-test:
     # MPA-31: plays every topic at Easy, Medium and Hard through the real app in headless Chromium (scripts/ui_test.js),
     # plus a mini mock per contest grade, a worksheet per topic, the grown-up PIN and the parent dashboard.
@@ -81,7 +101,7 @@ jobs:
   deploy:
     # Uploads the zip built above to Netlify. Runs only for pushes to main (not PRs or tags)
     # and only after the build job succeeded.
-    needs: [build, content-audit, ui-test]
+    needs: [build, content-audit, ui-test, a11y-audit]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency:

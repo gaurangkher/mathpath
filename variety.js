@@ -64,6 +64,14 @@
     return r.map(([x, y]) => [ox + (x - x0) * k, oy + (y - y0) * k]);
   }
   const ptsAttr = P => P.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ');
+  /* MPA-24 text alternative for a drawn polygon: what a child can see (sides, corners, equal sides, square corners, slant) */
+  const CIRCLE_ALT = 'A flat round shape with no straight sides and no corners';
+  function polyAlt(P, turned) {
+    const n = P.length, len = P.map((p, i) => Math.hypot(P[(i + 1) % n][0] - p[0], P[(i + 1) % n][1] - p[1]));
+    const eq = Math.max(...len) - Math.min(...len) < .02 * Math.max(...len);
+    const sq = P.every((p, i) => { const a = P[(i + n - 1) % n], b = P[(i + 1) % n], u = [a[0] - p[0], a[1] - p[1]], v = [b[0] - p[0], b[1] - p[1]]; return Math.abs(u[0] * v[0] + u[1] * v[1]) / (Math.hypot(...u) * Math.hypot(...v)) < .03; });
+    return `A flat shape with ${n} straight sides and ${n} corners${eq ? ', all sides the same length' : ''}${sq ? ', all corners square corners' : ''}${turned ? ', turned at a slant' : ''}`;
+  }
   function cornerMarks(P) {
     let s = '';
     P.forEach((p, i) => {
@@ -84,7 +92,7 @@
   }
   /* mode: 'p' prototype, 't' turned a little, 'o' a harder form. Returns { svg, odd } */
   function draw(name, mode, box) {
-    if (name === 'circle') return { svg: S(box || 90, box || 90, `<circle cx="${(box || 90) / 2}" cy="${(box || 90) / 2}" r="${(box || 90) / 2 - 8}" ${ST}/>`, 'shape'), odd: false };
+    if (name === 'circle') return { svg: S(box || 90, box || 90, `<circle cx="${(box || 90) / 2}" cy="${(box || 90) / 2}" r="${(box || 90) / 2 - 8}" ${ST}/>`, 'shape', CIRCLE_ALT), odd: false };
     const f = FORMS[name];
     let pts = f.p, deg = 0, odd = false;
     if (mode === 't') deg = pk([15, 20, 30]) * (rnd() < .5 ? 1 : -1);
@@ -94,7 +102,7 @@
       odd = true;
     }
     const P = fit(pts, deg, box);
-    return { svg: S(box || 90, box || 90, `<polygon points="${ptsAttr(P)}" ${ST}/>${f.ra && odd ? cornerMarks(P) : ''}${f.eq && odd ? sideTicks(P) : ''}`, 'shape'), odd };
+    return { svg: S(box || 90, box || 90, `<polygon points="${ptsAttr(P)}" ${ST}/>${f.ra && odd ? cornerMarks(P) : ''}${f.eq && odd ? sideTicks(P) : ''}`, 'shape', polyAlt(P, deg % 90 !== 0) + (f.ra && odd ? ' (marked with small squares)' : '') + (f.eq && odd ? ' (marked with ticks)' : '')), odd };
   }
   /* the usual mode for a level: Easy upright, Medium sometimes turned a little, Hard a harder form */
   const modeFor = name => lvl() === 1 ? 'p' : lvl() === 2 ? (rnd() < .5 ? 'p' : 't') : (name !== 'circle' && FORMS[name].o ? 'o' : 't');
@@ -180,7 +188,7 @@
     const all = c.o.concat(...c.l), P = fit(all, deg), o = P.slice(0, c.o.length);
     let s = `<polygon points="${ptsAttr(o)}" ${ST}/>`;
     for (let i = 0; i < c.l.length; i++) { const a = P[c.o.length + 2 * i], b = P[c.o.length + 2 * i + 1]; s += `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" stroke="#333" stroke-width="3" stroke-dasharray="6 4"/>`; }
-    return S(90, 90, s, 'shape');
+    return S(90, 90, s, 'shape', `${polyAlt(o, deg % 90 !== 0)}, split by lines into ${c.n} pieces that are ${c.piece}s`);
   }
   const gComposeV = (set, g1) => () => {
     const ks = Object.keys(COMP).filter(k => (g1 || !COMP[k].g1) && set.includes(COMP[k].made) && (hard() ? COMP[k].n >= 3 : COMP[k].lv <= lvl())), k = pk(ks), c = COMP[k];
@@ -228,13 +236,14 @@
       if (parts === 2) { s += `<polygon points="10,10 90,10 90,90" fill="${fill(0)}" ${st}/><polygon points="10,10 90,90 10,90" fill="${fill(1)}" ${st}/>`; }
       else for (let i = 0; i < 4; i++) s += `<polygon points="${ptsAttr([P[i], P[(i + 1) % 4], c])}" fill="${fill(i)}" ${st}/>`;
     }
-    return S(100, 100, s, 'frac');
+    const how = kind === 'rectH' ? `A rectangle cut into ${parts} equal strips, one above the other` : kind === 'grid' ? 'A square cut into 4 equal small squares' : `A square cut from corner to corner into ${parts} equal triangles`;
+    return S(100, 100, s, 'frac', `${how}, ${shaded} shaded`);
   }
   /* unequal parts: a bar cut into parts of the given relative widths */
   function unequalSvg(widths, shaded) {
     const tot = widths.reduce((a, b) => a + b, 0); let x = 5, s = '';
     widths.forEach((w, i) => { const pw = 90 * w / tot; s += `<rect x="${x.toFixed(1)}" y="22" width="${pw.toFixed(1)}" height="56" fill="${i < shaded ? '#ff8fa3' : '#fff'}" stroke="#333" stroke-width="3"/>`; x += pw; });
-    return S(100, 100, s, 'frac');
+    return S(100, 100, s, 'frac', `A rectangle cut into ${widths.length} parts that are not the same size, ${shaded} shaded`);
   }
   const KINDS = p => lvl() === 1 ? ['circle', 'rect'] : lvl() === 2 ? ['circle', 'rect', 'rectH'] : p === 4 ? ['grid', 'diag', 'rectH'] : p === 2 ? ['diag', 'rectH'] : ['rectH', 'circle'];
   const FRN = { 2: ['one half', 'two halves'], 3: ['one third', 'two thirds'], 4: ['one fourth', 'three fourths'] };
@@ -287,7 +296,7 @@
     let s = `<rect x="4" y="4" width="${w}" height="${h}" fill="#ffd166" stroke="#333" stroke-width="3"/>`;
     for (let i = 1; i < c; i++) s += `<line x1="${4 + i * u}" y1="4" x2="${4 + i * u}" y2="${partial ? 4 + u : 4 + h}" stroke="#333" stroke-width="2"/>`;
     for (let j = 1; j < r; j++) s += `<line x1="4" y1="${4 + j * u}" x2="${partial ? 4 + u : 4 + w}" y2="${4 + j * u}" stroke="#333" stroke-width="2"/>`;
-    return S(w + 8, h + 8, s, 'grid');
+    return S(w + 8, h + 8, s, 'grid', partial ? `A rectangle with only the squares along the top and the left side drawn: ${c} across the top and ${r} down the side` : `A rectangle covered by same-size squares: ${r} rows of ${c}`);
   }
   const gPartitionV = () => {
     const r = L(riU(1, 2), riU(2, 3), riU(3, 4)), c = L(riU(2, 3), riU(2, 4), riU(4, 5)), part = hard() && rnd() < .5;
@@ -405,7 +414,7 @@
   const PAR = { rectangle: 2, square: 2, rhombus: 2, parallelogram: 2, trapezoid: 1, triangle: 0, hexagon: 3, kite: 0 };
   const gParallelV = () => {
     const s = pk(L(['rectangle', 'triangle', 'square'], ['rectangle', 'square', 'rhombus', 'trapezoid', 'triangle', 'hexagon'], ['trapezoid', 'parallelogram', 'rhombus', 'rectangle', 'kite', 'hexagon']));
-    const d = s === 'hexagon' ? { svg: S(90, 90, `<polygon points="${ptsAttr(fit(reg(6, 0), hard() ? pk([15, 30]) : 0))}" ${ST}/>`, 'shape'), odd: hard() } : draw(s, s === 'kite' ? 'p' : modeFor(s));
+    const d = s === 'hexagon' ? (P6 => ({ svg: S(90, 90, `<polygon points="${ptsAttr(P6)}" ${ST}/>`, 'shape', polyAlt(P6, hard())), odd: hard() }))(fit(reg(6, 0), hard() ? pk([15, 30]) : 0)) : draw(s, s === 'kite' ? 'p' : modeFor(s));
     return X(Q('How many pairs of parallel sides does this shape have? {_}', d.svg, PAR[s], lvl() === 1 ? nChoices(PAR[s], { min: 0, max: 3, spread: 2, n: 3 }) : null,
       `Parallel sides stay the same distance apart and never meet. A ${s} has ${PAR[s]} pair${PAR[s] === 1 ? '' : 's'}.`), d.odd || s === 'kite' ? 'odd' : '');
   };

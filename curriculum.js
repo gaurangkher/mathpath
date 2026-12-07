@@ -158,7 +158,12 @@
   const symWhy = (bigger, sym) => `The open side of ${sym === '<' ? '&lt;' : '&gt;'} faces the bigger number, and ${bigger} is bigger.`;
 
   /* ---------- visual helpers (inline SVG / emoji, print-friendly) ---------- */
-  const S = (w, h, inner, cls) => `<svg class="vis ${cls || ''}" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true">${inner}</svg>`;
+  /* MPA-24: a picture that carries information gets a text alternative (label → role="img" + aria-label) that describes what
+     it shows the way a sighted child would read it (hands, marks, parts), so screen-reader users get the same question.
+     Only purely decorative pictures (no label) stay hidden from assistive technology. */
+  const alt = l => String(l).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const S = (w, h, inner, cls, label) => `<svg class="vis ${cls || ''}" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" ${label ? `role="img" aria-label="${alt(label)}"` : 'aria-hidden="true"'}>${inner}</svg>`;
+  const plural = (n, w, ws) => `${n} ${n === 1 ? w : (ws || w + 's')}`;
   const EM = ['🍎', '⭐', '🐶', '🚗', '🌸', '🐟', '⚽', '🍪', '🦋', '🎈', '🍓', '🐥'];
   const NAMES = ['Mia', 'Leo', 'Ava', 'Sam', 'Zoe', 'Ben', 'Ivy', 'Max', 'Nora', 'Eli'];
   const THINGS = [['stickers', 'sticker'], ['shells', 'shell'], ['blocks', 'block'], ['cookies', 'cookie'], ['marbles', 'marble'], ['books', 'book'], ['crayons', 'crayon'], ['apples', 'apple']];
@@ -166,7 +171,7 @@
   function objs(em, n, per, cut) {
     per = per || 5; cut = cut || 0;
     if (n === 0) return '<div class="objs"><span class="none">(none)</span></div>';
-    let h = '<div class="objs">';
+    let h = `<div class="objs" role="img" aria-label="${alt(`${n} ${em}${cut ? `, the last ${cut} crossed out` : ''}`)}">`;
     for (let i = 0; i < n; i++) {
       h += `<span class="o${i >= n - cut ? ' cut' : ''}">${em}</span>`;
       if ((i + 1) % per === 0 && i < n - 1) h += '<br>';
@@ -180,7 +185,7 @@
       s += `<rect x="${x}" y="${y}" width="32" height="32" fill="#fff" stroke="#334" stroke-width="2"/>`;
       if (i < n) s += `<circle cx="${x + 16}" cy="${y + 16}" r="11" fill="#ef5350"/>`;
     }
-    return S(178, 74, s, 'tf');
+    return S(178, 74, s, 'tf', `Ten frame: ${plural(Math.min(n, 10), 'box')} with a dot, ${Math.max(0, 10 - n)} empty`);
   }
   function baseTen(h, t, o) {
     let x = 4, s = '';
@@ -193,7 +198,7 @@
       s += `<rect x="${x + col * 16}" y="${4 + row * 12}" width="11" height="11" fill="#ffd9a0" stroke="#c05621" stroke-width="1.5"/>`;
     }
     x += (Math.ceil(o / 5) || 0) * 16 + 4;
-    return S(Math.max(x, 40), 64, s, 'bt');
+    return S(Math.max(x, 40), 64, s, 'bt', 'Base-ten blocks: ' + ([h && plural(h, 'hundred flat'), t && plural(t, 'ten rod'), o && plural(o, 'one cube')].filter(Boolean).join(', ') || 'none'));
   }
   function clock(h, m) {
     let s = '<circle cx="60" cy="60" r="57" fill="#fff" stroke="#334" stroke-width="4"/>';
@@ -208,7 +213,8 @@
     const ha = ((h % 12) + m / 60) * Math.PI / 6, ma = m * Math.PI / 30;
     s += `<line x1="60" y1="60" x2="${(60 + 26 * Math.sin(ha)).toFixed(1)}" y2="${(60 - 26 * Math.cos(ha)).toFixed(1)}" stroke="#d6336c" stroke-width="5" stroke-linecap="round"/>`;
     s += `<line x1="60" y1="60" x2="${(60 + 40 * Math.sin(ma)).toFixed(1)}" y2="${(60 - 40 * Math.cos(ma)).toFixed(1)}" stroke="#1c7ed6" stroke-width="3" stroke-linecap="round"/><circle cx="60" cy="60" r="4" fill="#334"/>`;
-    return S(120, 120, s, 'clock');
+    const hh = ((h % 12) || 12), nx = hh % 12 + 1, mm = m % 5 ? `${plural(m % 5, 'small mark')} after the ${Math.floor(m / 5) || 12}` : `at the ${m / 5 || 12}`;
+    return S(120, 120, s, 'clock', `Clock face with the numbers 1 to 12. The short hour hand points ${m === 0 ? `at the ${hh}` : `between the ${hh} and the ${nx}`}. The long minute hand points ${mm}.`);
   }
   const COIN = { P: { r: 15, f: '#d9925b', l: '1¢' }, N: { r: 17, f: '#cfd3d8', l: '5¢' }, D: { r: 13, f: '#e6e9ee', l: '10¢' }, Q: { r: 21, f: '#bfc5cc', l: '25¢' } };
   function coins(list) {
@@ -218,8 +224,17 @@
       s += `<circle cx="${x}" cy="26" r="${c.r}" fill="${c.f}" stroke="#4a5568" stroke-width="2"/><text x="${x}" y="31" text-anchor="middle" font-size="${k === 'Q' ? 13 : 12}" font-weight="700" fill="#2d3748">${c.l}</text>`;
       x += c.r + 4;
     });
-    return S(Math.max(x, 60), 52, s, 'coins');
+    return S(Math.max(x, 60), 52, s, 'coins', 'Coins, left to right: ' + list.map(k => ({ P: 'penny (1¢)', N: 'nickel (5¢)', D: 'dime (10¢)', Q: 'quarter (25¢)' })[k]).join(', '));
   }
+  const SHAPE_ALT = {
+    circle: 'A flat round shape with no straight sides and no corners', square: 'A flat shape with 4 equal straight sides and 4 square corners',
+    rectangle: 'A flat shape with 4 straight sides and 4 square corners: 2 long sides and 2 short sides', triangle: 'A flat shape with 3 straight sides and 3 corners',
+    hexagon: 'A flat shape with 6 straight sides and 6 corners', pentagon: 'A flat shape with 5 straight sides and 5 corners',
+    trapezoid: 'A flat shape with 4 straight sides: a short top side and a long bottom side that are parallel, and 2 slanted sides',
+    rhombus: 'A flat shape with 4 equal straight sides, standing on one corner like a diamond', cube: 'A solid shape like a box, with 6 square faces',
+    sphere: 'A solid round shape like a ball, with no flat faces', cone: 'A solid shape with one round flat face at the bottom and a point at the top',
+    cylinder: 'A solid shape like a can, with 2 round flat faces and a curved side'
+  };
   function shape(name) {
     const st = 'fill="#ffd166" stroke="#333" stroke-width="3" stroke-linejoin="round"';
     const m = {
@@ -236,7 +251,7 @@
       cone: `<path d="M45 8 L80 66 A35 12 0 0 1 10 66 Z" fill="#c7a6f0" stroke="#333" stroke-width="3" stroke-linejoin="round"/>`,
       cylinder: `<path d="M14 24 V68 A31 11 0 0 0 76 68 V24" fill="#a8e0b0" stroke="#333" stroke-width="3"/><ellipse cx="45" cy="24" rx="31" ry="11" fill="#cdf0d2" stroke="#333" stroke-width="3"/>`
     };
-    return S(90, 90, m[name], 'shape');
+    return S(90, 90, m[name], 'shape', SHAPE_ALT[name]);
   }
   function wedge(cx, cy, r, a0, a1) {
     const f = n => n.toFixed(2);
@@ -253,12 +268,12 @@
       const w = 90 / parts;
       for (let i = 0; i < parts; i++) s += `<rect x="${5 + i * w}" y="22" width="${w}" height="56" fill="${i < shaded ? '#ff8fa3' : '#fff'}" stroke="#333" stroke-width="3"/>`;
     }
-    return S(100, 100, s, 'frac');
+    return S(100, 100, s, 'frac', `A ${kind === 'circle' ? 'circle' : 'rectangle'} cut into ${parts} equal parts, ${plural(shaded, 'part')} shaded`);
   }
   function array(r, c) {
     let s = '';
     for (let i = 0; i < r; i++) for (let j = 0; j < c; j++) s += `<circle cx="${18 + j * 30}" cy="${18 + i * 30}" r="11" fill="#4dabf7" stroke="#1864ab" stroke-width="2"/>`;
-    return S(c * 30 + 6, r * 30 + 6, s, 'arr');
+    return S(c * 30 + 6, r * 30 + 6, s, 'arr', `An array of dots: ${plural(r, 'row')} with ${c} in each row`);
   }
   function ruler(len, unit) {
     const u = 26, x0 = 14;
@@ -270,12 +285,12 @@
       s += `<line x1="${x}" y1="38" x2="${x}" y2="56" stroke="#4a3b00" stroke-width="2"/><text x="${x}" y="74" text-anchor="middle" font-size="13" font-weight="700" fill="#4a3b00">${i}</text>`;
     }
     s += `<text x="${x0 + 10 * u + 2}" y="14" text-anchor="end" font-size="12" fill="#666">${unit}</text>`;
-    return S(x0 * 2 + 10 * u, 90, s, 'ruler');
+    return S(x0 * 2 + 10 * u, 90, s, 'ruler', `An orange bar above a ruler marked 0 to 10 (${unit}). The bar starts at 0 and ends at the ${len} mark.`);
   }
   function bars2(a, b) {
     const u = 22;
     const row = (l, n, y, col) => `<text x="4" y="${y + 17}" font-size="16" font-weight="800" fill="#333">${l}</text><rect x="28" y="${y}" width="${n * u}" height="24" rx="5" fill="${col}" stroke="#333" stroke-width="2"/>`;
-    return S(28 + 13 * u, 90, row('A', a, 8, '#74c0fc') + row('B', b, 50, '#ffa94d'), 'bars2');
+    return S(28 + 13 * u, 90, row('A', a, 8, '#74c0fc') + row('B', b, 50, '#ffa94d'), 'bars2', `Two bars. Bar A is ${a} squares long and bar B is ${b} squares long.`);
   }
   function unitBar(n, em) {
     return `<div class="ubar"><div class="pencil" style="width:${n * 32}px">✏️ pencil</div><div class="units">${Array(n).fill(`<span>${em}</span>`).join('')}</div></div>`;
@@ -289,7 +304,7 @@
     }
     for (let i = 0; i < n % 5; i++) s += `<line x1="${x + i * 9}" y1="6" x2="${x + i * 9}" y2="40" stroke="#333" stroke-width="3" stroke-linecap="round"/>`;
     x += (n % 5) * 9 + 6;
-    return S(Math.max(x, 30), 46, s, 'tally');
+    return S(Math.max(x, 30), 46, s, 'tally', `Tally marks: ${plural(Math.floor(n / 5), 'bundle')} of 5 and ${n % 5} single mark${n % 5 === 1 ? '' : 's'}`);
   }
   function pictureGraph(cats) {
     return `<table class="pg">${cats.map(c => `<tr><th>${c.label}</th><td>${Array(c.n).fill(c.em).join('')}</td></tr>`).join('')}</table>`;
@@ -306,7 +321,7 @@
       const x = x0 + gap / 2 + i * (bw + gap);
       s += `<rect x="${x}" y="${y0 - c.n * uh}" width="${bw}" height="${c.n * uh}" fill="${['#74c0fc', '#ffa94d', '#8ce99a', '#f783ac'][i % 4]}" stroke="#333" stroke-width="2"/><text x="${x + bw / 2}" y="${y0 + 15}" text-anchor="middle" font-size="11" font-weight="700" fill="#333">${c.label}</text>`;
     });
-    return S(W, H, s, 'bar');
+    return S(W, H, s, 'bar', 'Bar graph with a scale from 0 to 10: ' + cats.map(c => `${String(c.label).replace(/<[^>]+>/g, '')} ${c.n}`).join(', '));
   }
 
   /* ---------- generators ---------- */
@@ -643,7 +658,15 @@
     });
     (o.marks || []).forEach(v => { s += `<circle cx="${X(v)}" cy="${y}" r="6" fill="#1c7ed6" stroke="#fff" stroke-width="2"/>`; });
     if (o.point !== undefined) s += `<circle cx="${X(o.point)}" cy="${y}" r="8" fill="#e5484d" stroke="#fff" stroke-width="2"/>`;
-    return S(340, 96, s, 'nl');
+    /* text alternative: positions are told the way they are read, as ticks after the nearest printed number */
+    const shown = v => (v - lo) % lab === 0 && !(o.hide || []).includes(v);
+    const where = v => { let b = v; while (b > lo && !shown(b)) b -= step; const k = Math.round((v - b) / step); return shown(b) ? (k ? `${plural(k, 'tick')} after ${b}` : `at ${b}`) : `${plural(Math.round((v - lo) / step), 'tick')} from the start`; };
+    const nums = []; for (let v = lo; v <= hi; v += lab) if (shown(v)) nums.push(v);
+    const al = [`Number line from ${lo} to ${hi} with a tick every ${step}${nums.length < (hi - lo) / lab + 1 ? `; printed numbers: ${nums.join(', ')}` : ''}`];
+    (o.jumps || []).forEach(j => al.push(`a jump${j.label ? ' of ' + String(j.label).replace(/<[^>]+>/g, '') : ''} from ${where(j.from)} to ${where(j.to)}`));
+    (o.marks || []).forEach(v => al.push(`a blue dot ${where(v)}`));
+    if (o.point !== undefined) al.push(`a red dot ${where(o.point)}`);
+    return S(340, 96, s, 'nl', al.join('; '));
   }
   /* 1.OA.C.5: relate counting on / counting back to adding and subtracting.
      Easy: within 10, jumps of 1–3 shown. Medium: within 20, jumps of 1–4. Hard: count on to subtract (13 − 9: count on from 9),
@@ -729,7 +752,7 @@
       for (let j = 0; j < c; j++) s += `<text x="${x}" y="${base - 6 - j * 18}" text-anchor="middle" font-size="16" font-weight="800" fill="#e5484d">✕</text>`;
     });
     s += `<text x="${W / 2}" y="${base + 40}" text-anchor="middle" font-size="11" fill="#666">length (${unit})</text>`;
-    return S(W, base + 46, s, 'lplot');
+    return S(W, base + 46, s, 'lplot', `Line plot of lengths in ${unit}: ` + counts.map((c, i) => `${lo + i}: ${plural(c, 'X', 'Xs')}`).join(', '));
   }
   /* 2.MD.D.9: measure several objects, show the lengths on a line plot, answer questions.
      Easy: read one column. Medium: how many in all, or most common length. Hard: how many longer/shorter than, or the
@@ -828,7 +851,7 @@
   const hp = (pic, txt) => `${pic ? `<div class="hvis">${pic}</div>` : ''}<p>${txt}</p>`;
   /* two-colour ten frames for a + b (within 20): the first part red, the second blue */
   function tenFrame2(a, b) {
-    const one = (start) => { let s = ''; for (let r = 0; r < 2; r++) for (let c = 0; c < 5; c++) { const x = 4 + c * 34, y = 4 + r * 34, i = start + r * 5 + c; s += `<rect x="${x}" y="${y}" width="32" height="32" fill="#fff" stroke="#334" stroke-width="2"/>`; if (i < a + b) s += `<circle cx="${x + 16}" cy="${y + 16}" r="11" fill="${i < a ? '#ef5350' : '#1c7ed6'}"/>`; } return S(178, 74, s, 'tf'); };
+    const one = (start) => { let s = ''; for (let r = 0; r < 2; r++) for (let c = 0; c < 5; c++) { const x = 4 + c * 34, y = 4 + r * 34, i = start + r * 5 + c; s += `<rect x="${x}" y="${y}" width="32" height="32" fill="#fff" stroke="#334" stroke-width="2"/>`; if (i < a + b) s += `<circle cx="${x + 16}" cy="${y + 16}" r="11" fill="${i < a ? '#ef5350' : '#1c7ed6'}"/>`; } return S(178, 74, s, 'tf', `Ten frame: ${plural(Math.max(0, Math.min(10, a - start)), 'red dot')} and ${plural(Math.max(0, Math.min(10, a + b - start) - Math.max(0, Math.min(10, a - start))), 'blue dot')}, ${10 - Math.max(0, Math.min(10, a + b - start))} empty`); };
     return a + b > 10 ? `<div class="two">${one(0)}${one(10)}</div>` : one(0);
   }
   /* bar model. Part-part-whole: barModel(whole, [p1, p2]) with any label '?'. Compare: barModel(null, null, {big, small, diff}) */
@@ -841,12 +864,12 @@
       const ws = Math.max(40, Math.round(W * small / big));
       let s = box(x0, 6, W, cmp.big, '#cfe8ff') + box(x0, 46, ws, cmp.small, '#ffe3b3');
       s += `<rect x="${x0 + ws}" y="46" width="${W - ws}" height="30" rx="4" fill="#fff" stroke="#d6336c" stroke-width="2" stroke-dasharray="5 4"/>` + txt(x0 + ws + (W - ws) / 2, 66, cmp.diff);
-      return S(W + 2 * x0, 82, s, 'bm');
+      return S(W + 2 * x0, 82, s, 'bm', `Bar model comparing two amounts: the long bar is ${cmp.big}, the short bar is ${cmp.small}, and the difference is ${cmp.diff}`);
     }
     const p = parts.map(num), tot = isNaN(num(whole)) ? p[0] + p[1] : num(whole), a = isNaN(p[0]) ? (isNaN(p[1]) ? tot / 2 : tot - p[1]) : p[0];
     const w1 = Math.min(W - 40, Math.max(40, Math.round(W * a / tot)));
     const s = box(x0, 6, W, whole, '#cfe8ff') + box(x0, 46, w1, parts[0], '#ffe3b3') + box(x0 + w1, 46, W - w1, parts[1], '#d3f9d8');
-    return S(W + 2 * x0, 82, s, 'bm');
+    return S(W + 2 * x0, 82, s, 'bm', `Bar model: the whole bar is ${whole}, split into parts ${parts[0]} and ${parts[1]}`);
   }
   /* open number line: start at a, jumps labelled +30, +7 (or −), the end marked “?” */
   function openLine(a, jumps, sub) {
@@ -861,7 +884,7 @@
       x = nx;
     });
     s += `<text x="${x.toFixed(1)}" y="${y + 24}" text-anchor="middle" font-size="14" font-weight="800" fill="#d6336c">?</text>`;
-    return S(W, 90, s, 'nl');
+    return S(W, 90, s, 'nl', `Open number line: start at ${a}, then jumps of ${jumps.map(j => (sub ? 'minus ' : 'plus ') + j).join(', then ')}, ending at a question mark`);
   }
   const tensOf = n => Math.floor(n / 10) * 10;
   /* a + b = ? hints. Within 20: counters / ten frames, bar model, count on or make ten. Two-digit: blocks, open number line, place value. */
@@ -1129,7 +1152,7 @@
       s += `<path d="M${a.toFixed(1)} ${y - 3} Q${m.toFixed(1)} ${(y - 3 - h * 2).toFixed(1)} ${b.toFixed(1)} ${y - 3}" fill="none" stroke="#d6336c" stroke-width="2"/>`;
       s += `<text x="${m.toFixed(1)}" y="${(y - 8 - h).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="800" fill="#d6336c">${jl[i]}</text>`;
     }
-    return S(W, 96, s, 'nl');
+    return S(W, 96, s, 'nl', 'Open number line: ' + pts.map((_, i) => (ptL[i] !== '' && ptL[i] !== undefined ? `point ${ptL[i] === '?' ? 'question mark' : ptL[i]}` : 'an unlabelled point') + (i < jl.length ? `, then a jump ${String(jl[i]).replace(/<[^>]+>/g, '').replace('?', 'question mark')}` : '')).join(', '));
   }
   /* 3 × 3 piece of a hundred chart around n (rows of ten: 1–10, 11–20 …). show: 'all' | 'cross' (n's row and column) | 'one' (only n) */
   function chartBit(n, target, show) {
@@ -1139,7 +1162,8 @@
       s += `<rect x="${x}" y="${y}" width="${c}" height="${c}" fill="${isT ? '#ffe3ec' : v === n ? '#e7f5ff' : '#fff'}" stroke="#334" stroke-width="2"/>`;
       if (vis) s += `<text x="${x + c / 2}" y="${y + c / 2 + 6}" text-anchor="middle" font-size="17" font-weight="800" fill="${isT ? '#d6336c' : '#223'}">${isT ? '?' : v}</text>`;
     }
-    return S(3 * c + 6, 3 * c + 6, s, 'hc');
+    const cell = (r, k) => { const v = n + 10 * r + k, isT = v === target, vis = isT || v === n || show === 'all' || (show === 'cross' && (r === 0 || k === 0)); return isT ? 'question mark' : vis ? String(v) : 'blank'; };
+    return S(3 * c + 6, 3 * c + 6, s, 'hc', 'Part of a hundred chart, 3 rows of 3 squares. ' + [-1, 0, 1].map((r, i) => `${['Top', 'Middle', 'Bottom'][i]} row: ${[-1, 0, 1].map(k => cell(r, k)).join(', ')}`).join('. '));
   }
 
   /* 1.OA.C.5 count on from the bigger number. Easy: + 1 to 3 within 10 with a number line. Medium: within 20.
@@ -1391,9 +1415,9 @@
   tagTopics();
 
   const GRADES = [
-    { id: 'K', name: 'Kindergarten', short: 'K', color: '#ff6b6b', emoji: '🌱' },
-    { id: '1', name: 'Grade 1', short: '1', color: '#12b5a6', emoji: '🚀' },
-    { id: '2', name: 'Grade 2', short: '2', color: '#7c5cff', emoji: '🌟' }
+    { id: 'K', name: 'Kindergarten', short: 'K', color: '#b94d4d', emoji: '🌱' },
+    { id: '1', name: 'Grade 1', short: '1', color: '#0c7b71', emoji: '🚀' },
+    { id: '2', name: 'Grade 2', short: '2', color: '#7255eb', emoji: '🌟' }
   ];
 
   /* ---------- question set builders ---------- */
@@ -1478,7 +1502,7 @@
   }
 
   /* helpers exported for curriculum35.js (Grades 3-5) */
-  const _h = { hint, hp, hMany, autoHint, barModel, openLine, hAdd, hSub, hMiss, L, pair, diff, riU, mis, misAdd, misSub, symWhy, mkey, ri, pick, shuf, rnd, nChoices, wChoices, Q, S, MINUS, EM, NAMES, THINGS, objs, bars2, fraction, shape, clock, array, tenFrame, baseTen, coins, tally, barGraph, pictureGraph, ruler };
+  const _h = { alt, plural, hint, hp, hMany, autoHint, barModel, openLine, hAdd, hSub, hMiss, L, pair, diff, riU, mis, misAdd, misSub, symWhy, mkey, ri, pick, shuf, rnd, nChoices, wChoices, Q, S, MINUS, EM, NAMES, THINGS, objs, bars2, fraction, shape, clock, array, tenFrame, baseTen, coins, tally, barGraph, pictureGraph, ruler };
   const _g = { gStory, W, SG, gSBreak, gSComp, gSCountUp, tagTopics, gPV3, gAdd3, gSub3, gArray, gCompareNum, gOrder3, gClock, gShapes2, gGraph, gSides, gWord, gSkip, gMoreLess, gName2D, gFracName, gAddEq, gSubEq };
   root.MP = { T, GRADES, MIS, STORY_TYPES, STRATS, mkey, factKeys, makeSet, makeOne, seed, rnd, ri, riU, pick, shuf, lv, MINUS, _h, _g };
   if (typeof module !== 'undefined') module.exports = root.MP;
