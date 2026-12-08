@@ -14,6 +14,8 @@
    with real input: keyboard for all four, mouse/pointer taps and drags for the number line, the cards and the blocks.
    The contest plan (MPA-28) is made on the Grown-ups page and must show its countdown and this week's steps on Home.
    Contest questions (MPA-27) show the hint ladder (nudge, strategy, full solution) and the lesson page lists strategies.
+   After a missed question "Show me how" opens a worked example that fades by level, in one topic per grade (MPA-12).
+   The play page, a story adventure with one miss and a 10-fact "beat your best" round are played (MPA-15, in the Grade 1 shard).
    Any JavaScript error or console error fails the run.
 
    Usage:  node scripts/ui_test.js [--grade 2] [--levels 1,3] [--topics g2_8,g3_9] [--quiet]
@@ -243,6 +245,81 @@ const plain = s => String(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(
     }
   }
 
+  /* MPA-12: "Show me how" after a missed question, at every level, in one topic per grade. Easy: objects picture and every step;
+     Medium: drawn model, the last step hidden until "Check my thinking"; Hard: no picture, one step at a time */
+  const cur = () => page.evaluate(() => { const q = MP._cur(); return q && { a: q.a, c: q.c, k: q.k, lv: q.lv, ia: q.ia ? q.ia.k : null }; });
+  async function missIt() {
+    for (let k = 0; k < 4; k++) {
+      if (await page.$('#nextBtn')) return true;
+      const q = await cur();
+      if (q.c && !q.ia) { const v = await page.$$eval('.choice:not([disabled])', (bs, a) => bs.map(b => b.dataset.v).filter(v => v !== a), q.a); if (!v.length) return false; await answer(q, v[0]); }
+      else await answer(q, wrongOf(q));
+      await page.waitForTimeout(20);
+    }
+    return !!(await page.$('#nextBtn'));
+  }
+  const WK_T = { K: 'k6', 1: 'g1_5', 2: 'g2_7', 3: 'g3_9', 4: 'g4_9', 5: 'g5_9' };
+  for (const g of Object.keys(WK_T).filter(g => !ONLY_T && (!ONLY_G || ONLY_G === g))) {
+    for (const l of [1, 2, 3]) {
+      ctx = `show me how ${WK_T[g]} L${l}`;
+      await page.goto(`${base}#/q/${WK_T[g]}?l=${l}`); await page.waitForSelector('.qcard', { timeout: 5000 }).catch(() => fail(ctx, 'round did not start'));
+      const before = await page.evaluate(() => ((JSON.parse(localStorage.getItem('mathpath:v1')).profiles.Test.wk || {}).n || 0));
+      if (!(await missIt())) { fail(ctx, 'could not miss the question'); continue; }
+      const btn = await page.$('#wkBtn'); if (!btn) { fail(ctx, 'no "Show me how" button after a missed question'); continue; }
+      await btn.click(); await page.waitForSelector('.wk', { timeout: 2000 }).catch(() => fail(ctx, 'worked example did not open'));
+      const txt = await page.$eval('.wk', e => e.innerText).catch(() => '');
+      if (/undefined|NaN|\[object/.test(txt)) fail(ctx, 'broken text in the worked example: ' + plain(txt).slice(0, 120));
+      const steps = () => page.$$eval('.wk-steps li:not(.wk-mine)', x => x.length), pic = !!(await page.$('.wk .wk-pic'));
+      const s0 = await steps(), more = await page.$('#wkMore');
+      if (l === 1 && (more || s0 < 2)) fail(ctx, `Easy should show every step at once (${s0} shown, more button: ${!!more})`);
+      if (l === 1 && !pic && g === 'K') fail(ctx, 'Easy example has no objects picture');
+      if (l === 2 && (!more || !(await page.$('.wk-mine')))) fail(ctx, 'Medium should leave the last step for the child');
+      if (l === 3 && (pic || s0 !== 1 || !more)) fail(ctx, `Hard should show numbers only, one step at a time (picture: ${pic}, steps: ${s0})`);
+      for (let k = 0; k < 8 && (await page.$('#wkMore')); k++) { await page.click('#wkMore'); await page.waitForTimeout(15); }
+      if (l > 1 && (await steps()) <= s0) fail(ctx, 'revealing steps did not add a step');
+      const after = await page.evaluate(() => ((JSON.parse(localStorage.getItem('mathpath:v1')).profiles.Test.wk || {}).n || 0));
+      if (after !== before + 1) fail(ctx, 'opening the example was not counted');
+      await page.click('#wkBtn'); if (await page.$('.wk')) fail(ctx, 'the example did not close');
+    }
+  }
+
+  /* MPA-15: play hub, a story adventure (one question missed on purpose: the story still moves on) and a fact game */
+  if (!ONLY_T && (!ONLY_G || ONLY_G === '1')) {
+    ctx = 'play hub';
+    await page.goto(`${base}#/play`); await page.waitForSelector('.fsets', { timeout: 3000 }).catch(() => fail(ctx, 'play page did not open'));
+    if ((await page.$$('.fset')).length < 7) fail(ctx, 'fact sets missing');
+    if (!(await page.$('a[href^="#/s/"]'))) fail(ctx, 'no story start button');
+    ctx = 'story adventure';
+    await page.goto(`${base}#/s/g1_5?l=1`); await page.waitForSelector('.scene', { timeout: 3000 }).catch(() => fail(ctx, 'story did not start'));
+    for (let i = 0; i < 5; i++) {
+      const q = await cur(); if (!q) { fail(ctx, 'no question'); break; }
+      const scene = await page.$eval('.scene', e => e.innerText).catch(() => '');
+      if (!new RegExp(`Part ${i + 1} of 5`).test(scene) || /undefined|NaN/.test(scene)) fail(ctx, `scene ${i + 1} looks wrong: ` + plain(scene).slice(0, 100));
+      if (i === 1) await missIt(); else await answer(q, q.a);
+      await page.waitForTimeout(20);
+      const line = await page.$eval('.fb.story', e => e.innerText).catch(() => '');
+      if (!line) fail(ctx, `no story line after question ${i + 1}`);
+      const nb = await page.$('#nextBtn'); if (!nb) { fail(ctx, 'no Next button'); break; }
+      await nb.click(); await page.waitForTimeout(15);
+    }
+    const end = await page.$eval('.result', e => e.innerText).catch(() => '');
+    if (!/The end/.test(end) || !/4\/5/.test(end)) fail(ctx, 'story ending looks wrong: ' + plain(end).slice(0, 120));
+    ctx = 'beat your best';
+    await page.goto(`${base}#/f/add20?l=2`); await page.waitForSelector('.fhead', { timeout: 3000 }).catch(() => fail(ctx, 'fact game did not start'));
+    for (let i = 0; i < 10; i++) {
+      const q = await cur(); if (!q) { fail(ctx, 'no question'); break; }
+      if (!/^\d+$/.test(q.a)) fail(ctx, 'not a fact: ' + q.a);
+      await answer(q, q.a); await page.waitForTimeout(15);
+      const nb = await page.$('#nextBtn'); if (!nb) { fail(ctx, 'no Next button'); break; }
+      await nb.click(); await page.waitForTimeout(15);
+    }
+    const fr = await page.$eval('.result', e => e.innerText).catch(() => '');
+    if (!/10 right on the first try/.test(fr)) fail(ctx, 'fact score looks wrong: ' + plain(fr).slice(0, 120));
+    const pr = await page.evaluate(() => JSON.parse(localStorage.getItem('mathpath:v1')).profiles.Test);
+    if (!pr.fbest || !pr.fbest['add20:2'] || pr.fbest['add20:2'].ok !== 10) fail(ctx, 'personal best not saved');
+    if (!pr.modes || pr.modes.s.start !== 1 || pr.modes.s.done !== 1 || pr.modes.f.done !== 1) fail(ctx, 'mode use not counted: ' + JSON.stringify(pr.modes));
+  }
+
   /* review, grown-up PIN gate and dashboard */
   if (!ONLY_T) {
     ctx = 'review';
@@ -254,6 +331,8 @@ const plain = s => String(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(
     await page.waitForSelector('.dash', { timeout: 3000 }).catch(() => fail(ctx, 'dashboard did not open after setting the PIN'));
     const dash = await page.$eval('.dash', e => e.innerText).catch(() => '');
     if (!/min/.test(dash) || /undefined|NaN/.test(dash)) fail(ctx, 'dashboard text looks wrong: ' + plain(dash).slice(0, 120));
+    const gtxt = await page.$eval('#app', e => e.innerText).catch(() => '');
+    if (!/Play modes/.test(gtxt) || !/Show me how/.test(gtxt)) fail(ctx, 'play modes and "Show me how" counts missing on the Grown-ups page (MPA-15, MPA-12)');
     /* MPA-14: daily goal setting, reminder fields, and the goal card on Home */
     ctx = 'daily goal';
     await page.selectOption('#goalN', '3').catch(() => fail(ctx, 'goal setting missing'));

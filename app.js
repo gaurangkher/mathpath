@@ -5,7 +5,7 @@
   const NOTES = window.MP.NOTES || {};
   const ACTS = window.MP.ACTS || {};
   const DASH = window.MP.DASH;
-  const MSTAT = window.MP.MSTAT, HABIT = window.MP.HABIT, PLAN = window.MP.PLAN, IA = window.MP.IA;
+  const MSTAT = window.MP.MSTAT, HABIT = window.MP.HABIT, PLAN = window.MP.PLAN, IA = window.MP.IA, WK = window.MP.WK, PLAY = window.MP.PLAY;
   const app = document.getElementById('app');
   const KEY = 'mathpath:v1';
   const AVS = ['🦊', '🐼', '🐯', '🐸', '🦄', '🐙', '🚀', '🦖'];
@@ -398,7 +398,7 @@
       <div class="grades">${GRADES.filter(g => !g.contest).map(card).join('')}</div>
       <h2 style="margin-top:26px">🏅 Contest Prep</h2><p class="muted" style="margin-top:0">Brain-teaser practice in the style of Math Kangaroo and MOEMS, with timed mock contests. Great once the grade topics feel comfortable.${PLAN && !cplan() ? ' Preparing for a real contest? A grown-up can make a weekly plan with a countdown on the <a href="#/grownups">Grown-ups</a> page.' : ''}</p>
       <div class="grades">${GRADES.filter(g => g.contest).map(card).join('')}</div>
-      <div class="row" style="margin:18px 0"><a class="btn warn" href="#/w">🖨️ Printable worksheets</a><a class="btn alt" href="#/grownups">👩‍🏫 Grown-ups</a></div>
+      <div class="row" style="margin:18px 0">${PLAY ? '<a class="btn go" href="#/play">🎮 Play: stories and fact challenges</a>' : ''}<a class="btn warn" href="#/w">🖨️ Printable worksheets</a><a class="btn alt" href="#/grownups">👩‍🏫 Grown-ups</a></div>
       <h2>My stickers</h2>${earned.length ? `<div class="shelf">${earned.map(t => `<span title="${esc(t.name)}">${t.icon}</span>`).join('')}</div>` : '<p class="muted">Finish a practice round to earn your first sticker!</p>'}`;
   }
   function reviewCard() {
@@ -455,7 +455,7 @@
       <div class="card stack"><h3 style="margin:0">Choose a level</h3>
         <div class="lvpick" role="group" aria-label="Difficulty level">${[1, 2, 3].map(n => `<button data-act="lvl" data-l="${n}" data-id="${t.id}" class="l${n}${n === l ? ' on' : ''}" aria-pressed="${n === l}"><span>${LV[n].ic} ${LV[n].name}</span>${starsHtml(lvStars(t.id, n))}</button>`).join('')}</div>
         <p class="muted lvnote">${LVNOTE[l]}</p></div>
-      <div class="row"><a class="btn go" href="#/q/${t.id}?l=${l}">▶ Practice · ${LV[l].name}</a><a class="btn alt" href="#/w?t=${t.id}&l=${l}">🖨️ Print worksheet</a></div>
+      <div class="row"><a class="btn go" href="#/q/${t.id}?l=${l}">▶ Practice · ${LV[l].name}</a>${PLAY && !g.contest ? `<a class="btn alt" href="#/s/${t.id}?l=${l}">📖 Story adventure</a>${PLAY.topicFacts(t.id).map(f => `<a class="btn alt" href="#/f/${f}?l=${l}">⚡ Beat your best: ${esc(PLAY.FACTS[f].name)}</a>`).join('')}` : ''}<a class="btn alt" href="#/w?t=${t.id}&l=${l}">🖨️ Print worksheet</a></div>
       <div class="row muted">Best: ${starsHtml(prog(t.id).best)} &nbsp; Rounds played: ${prog(t.id).att}</div>${homeHtml(t, l)}${notesHtml(t)}</div>`;
   }
 
@@ -663,6 +663,8 @@
     Z.res[Z.i] = first;
     if (Z.place) return placeSettle(first);
     if (Z.review) { if (logReview(q, first)) Z.retired++; save(); return; }
+    /* MPA-15 play modes: no stars and no level changes; misses still go to the review list */
+    if (Z.story || Z.facts) { if (first) Z.score++; else { logMiss(q); save(); } return; }
     if (first) Z.score += q.lv < Z.l ? .5 : 1; /* easier-than-chosen questions count half so adaptivity cannot inflate stars */
     else { logMiss(q); save(); }
     if (first) { Z.up++; Z.down = 0; if (Z.up >= 2 && Z.cur < 3) { Z.cur++; Z.up = 0; } }
@@ -670,7 +672,7 @@
   }
   function renderQ() {
     const q = Z.qs[Z.i], ql = LV[q.lv] ? q.lv : Z.l;
-    if (Z.review || Z.place) Z.t = topic(q.topic);
+    if (Z.review || Z.place || Z.facts) Z.t = topic(q.topic);
     const g = gradeOf(Z.t.g), hasTok = q.t.includes('{_}');
     const blank = q.c ? '<span class="blank">?</span>' : '<span class="blank" id="blank">&nbsp;&nbsp;</span>';
     /* MPA-21: hands-on questions (q.ia) draw their own widget in place of the picture and answer with a Check button */
@@ -681,12 +683,12 @@
       : `${hasTok ? '' : `<div class="ansbox" id="blank"></div>${q.u ? ' ' + q.u : ''}`}
          <div class="pad${q.k === 'dec' ? ' dec' : ''}">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-act="k" data-v="${n}">${n}</button>`).join('')}${q.k === 'dec' ? '<button data-act="k" data-v="." aria-label="Decimal point">.</button>' : '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>'}<button data-act="k" data-v="0">0</button>${q.k === 'dec' ? '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>' : ''}<button class="enter${q.k === 'dec' ? ' wide' : ''}" data-act="k" data-v="enter" aria-label="Check">✔</button></div>`;
     const bar = Z.place ? Math.round(Z.i * 100 / PLACE_MAX) : Math.round(Z.i * 100 / Z.n);
-    app.innerHTML = `<a class="crumb" href="${Z.review || Z.place ? '#/' : '#/t/' + Z.t.id}">✕ Quit</a>
+    app.innerHTML = `<a class="crumb" href="${Z.story || Z.facts ? '#/play' : Z.review || Z.place ? '#/' : '#/t/' + Z.t.id}">✕ Quit</a>
       <div class="qtop"><div class="bar"><i style="width:${bar}%;background:${g.color}"></i></div><b>${Z.place ? `Question ${Z.i + 1}` : `${Z.i + 1}/${Z.n}`}</b>${Z.place ? '<span class="lvb l2">🧭 Placement</span>' : `<span class="lvb l${ql}">${Z.review ? '🔁 ' : ''}${LV[ql].ic} ${LV[ql].name}</span>`}${(ql === 1 || q.cl) && !Z.place ? `<button class="speak" data-act="hint" id="hintBtn" aria-label="Hint${q.cl ? ', step 1 of 3' : q.h ? `, step 1 of ${q.h.length}` : ''}">💡</button>` : ''}<button class="speak" data-act="speak" aria-label="Read aloud">🔊</button><button class="speak rep" data-act="report" aria-label="Report this question" title="Report a confusing question">🚩</button></div>
-      ${Z.review ? `<div class="muted" style="margin:-4px 0 8px">Review · ${Z.t.icon} ${esc(Z.t.name)}</div>` : ''}${Z.place ? `<div class="muted" style="margin:-4px 0 8px">${Z.t.icon} ${esc(Z.t.name)}</div>` : ''}<div class="card qcard"><div class="qprompt">${q.t.replace('{_}', blank)}</div><div class="qvis">${q.ia && IA ? IA.html(q) : q.v}</div>${ans}<div id="hintbox"></div><div id="fb"></div><div id="repbox"></div></div>`;
-    Z.tries = 0; Z.locked = false; Z.input = ''; Z.max = Z.place ? 1 : LV[ql].tries; Z.hit = null; Z.hs = 0; Z.sol = false;
+      ${Z.review ? `<div class="muted" style="margin:-4px 0 8px">Review · ${Z.t.icon} ${esc(Z.t.name)}</div>` : ''}${Z.place ? `<div class="muted" style="margin:-4px 0 8px">${Z.t.icon} ${esc(Z.t.name)}</div>` : ''}${Z.story ? storyHead() : ''}${Z.facts ? factHead() : ''}<div class="card qcard"><div class="qprompt">${q.t.replace('{_}', blank)}</div><div class="qvis">${q.ia && IA ? IA.html(q) : q.v}</div>${ans}<div id="hintbox"></div><div id="fb"></div><div id="wkbox"></div><div id="repbox"></div></div>`;
+    Z.tries = 0; Z.locked = false; Z.input = ''; Z.max = Z.place ? 1 : LV[ql].tries; Z.hit = null; Z.hs = 0; Z.sol = false; Z.wk = null;
     if (q.ia && IA) IA.mount(app.querySelector('.qvis'), q);
-    if (readOn(Z.t)) sayQ(q);
+    if (readOn(Z.t)) { if (Z.story) speak([Z.i ? '' : Z.story.intro, Z.story.ch[Z.i].say, q.say || q.t, SAY ? SAY.choices(q) : '']); else sayQ(q); }
     window.scrollTo(0, 0);
   }
   /* MPA-39 staged hints: each 💡 press shows the next stage, from objects to a drawn model to the number sentence.
@@ -719,14 +721,14 @@
     if (!Z || Z.locked) return;
     const q = Z.qs[Z.i], fb = document.getElementById('fb'), ok = q.ia && IA ? IA.check(q, val) : q.c ? String(val) === q.a : (val !== '' && Number(val) === Number(q.a));
     /* built after settle(): in a placement check, settle decides whether another question follows */
-    const next = () => { const last = Z.i === Z.n - 1; return `<div style="margin-top:12px;text-align:center"><button class="btn go" data-act="next" id="nextBtn">${last ? (Z.review ? 'Finish review ✅' : Z.place ? 'See my starting point 🧭' : 'See my stars ⭐') : 'Next →'}</button></div>`; };
+    const next = () => { const last = Z.i === Z.n - 1; return `<div style="margin-top:12px;text-align:center"><button class="btn go" data-act="next" id="nextBtn">${last ? (Z.review ? 'Finish review ✅' : Z.place ? 'See my starting point 🧭' : Z.story ? 'See the ending 🎉' : Z.facts ? 'See my score ⚡' : 'See my stars ⭐') : Z.story ? 'On with the story →' : 'Next →'}</button></div>`; };
     if (ok) {
       const first = Z.tries === 0 && !Z.sol;
       Z.locked = true; settle(first); if (first) burst(); else if (Z.tries) Z.fix++;
       if (q.ia && IA) { IA.lock(true); const cb = document.getElementById('iaCheck'); if (cb) cb.remove(); }
       document.querySelectorAll('.choice').forEach(b => { if (b.dataset.v === String(val)) b.classList.add('right'); });
-      if (readOn(Z.t)) speak([Z.tries === 0 ? 'Great job!' : 'You got it!']);
-      fb.innerHTML = `<div class="fb ok">${first ? '🎉 Great job!' : '✅ You got it!'}${Z.sol && !Z.tries ? ' <span class="muted">You used the full solution, so this one does not count toward stars. Next time, try stopping at the strategy hint.</span>' : ''}${q.e ? `<p>${q.e}</p>` : ''}</div>` + next();
+      if (readOn(Z.t)) speak([Z.tries === 0 ? 'Great job!' : 'You got it!', Z.story ? Z.story.ch[Z.i].win : '']);
+      fb.innerHTML = `<div class="fb ok">${first ? '🎉 Great job!' : '✅ You got it!'}${Z.sol && !Z.tries ? ' <span class="muted">You used the full solution, so this one does not count toward stars. Next time, try stopping at the strategy hint.</span>' : ''}${q.e ? `<p>${q.e}</p>` : ''}</div>` + storyFb(true) + (Z.tries ? wkBtn(q) : '') + next();
     } else {
       Z.tries++;
       const hit = misOf(q, val);
@@ -736,9 +738,9 @@
         Z.locked = true; settle(false);
         document.querySelectorAll('.choice').forEach(b => { if (b.dataset.v === q.a) b.classList.add('right'); });
         if (q.ia && IA) { IA.lock(false); const cb = document.getElementById('iaCheck'); if (cb) cb.remove(); }
-        if (readOn(Z.t)) speak([`${Z.place ? 'Good try!' : 'Not quite.'} The answer is ${q.cv ? 'picture ' + q.a : q.a}${q.u ? ' ' + q.u : ''}.`]);
+        if (readOn(Z.t)) speak([`${Z.place ? 'Good try!' : 'Not quite.'} The answer is ${q.cv ? 'picture ' + q.a : q.a}${q.u ? ' ' + q.u : ''}.`, Z.story ? Z.story.ch[Z.i].miss : '']);
         fb.innerHTML = Z.place ? `<div class="fb hint">Good try! The answer is <b>${esc(q.a)}</b>${q.u ? ' ' + q.u : ''}. Let’s keep going. 💪</div>` + next()
-          : `<div class="fb no">Not quite. The answer is <b>${esc(q.a)}</b>${q.u ? ' ' + q.u : ''}.${Z.hit ? `<p class="mis">🤔 ${Z.hit.msg}</p>` : ''}${q.e ? `<p>${q.e}</p>` : ''}</div>` + next();
+          : `<div class="fb no">Not quite. The answer is <b>${esc(q.a)}</b>${q.u ? ' ' + q.u : ''}.${Z.hit ? `<p class="mis">🤔 ${Z.hit.msg}</p>` : ''}${q.e ? `<p>${q.e}</p>` : ''}</div>` + storyFb(false) + wkBtn(q) + next();
       } else {
         Z.input = ''; showBlank();
         /* MPA-39: at Easy a wrong try reveals the next staged hint (objects → picture → number sentence) when the question has one */
@@ -752,10 +754,46 @@
     }
     const nb = document.getElementById('nextBtn'); if (nb) nb.focus({ preventScroll: true });
   }
+  /* ---------- worked examples (MPA-12) ----------
+     After a missed question (or one fixed on a later try), "Show me how" opens a worked example of the same question type with
+     different numbers (worked.js). It fades with the level: Easy shows the objects and every step; Medium shows the drawn model
+     and leaves the last step for the child ("Your turn"); Hard shows numbers only, one step at a time. Not in the placement
+     check or contest questions (those have their own full solution). Each opening is counted per learner for the Grown-ups page. */
+  const wkBtn = q => WK && !Z.place && !q.cl ? `<div class="wkrow"><button class="btn alt sm" data-act="wk" id="wkBtn" aria-controls="wkbox" aria-expanded="false">📖 Show me how</button></div>` : '';
+  function showWorked() {
+    const q = Z && Z.qs[Z.i], box = document.getElementById('wkbox'), btn = document.getElementById('wkBtn');
+    if (!q || !box || !WK) return;
+    if (Z.wk) { box.innerHTML = ''; Z.wk = null; if (btn) { btn.setAttribute('aria-expanded', 'false'); btn.textContent = '📖 Show me how'; } return; }
+    const w = WK.build(q, seedNow(), q.lv);
+    if (!w) { box.innerHTML = `<div class="fb hint">💡 ${Z.t.learn.join(' ')}</div>`; return; }
+    w.shown = w.mode === 'all' ? w.steps.length : w.mode === 'last' ? w.steps.length - 1 : 1;
+    Z.wk = w;
+    const p = me(), u = (p.wk = p.wk || { n: 0, t: {} }); u.n++; u.t[q.topic] = (u.t[q.topic] || 0) + 1; u.last = Date.now(); save();
+    if (btn) { btn.setAttribute('aria-expanded', 'true'); btn.textContent = '📖 Hide the example'; }
+    drawWorked(false);
+    if (readOn(Z.t)) sayWorked();
+    const c = box.querySelector('.wk'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
+  }
+  function drawWorked(grew) {
+    const w = Z && Z.wk, box = document.getElementById('wkbox'); if (!w || !box) return;
+    const more = w.shown < w.steps.length, n = w.steps.length;
+    const ch = w.choices ? `<div class="wk-ch">${w.choices.map(c => `<span class="${!more && c === w.a ? 'on' : ''}">${esc(c)}</span>`).join('')}</div>` : '';
+    box.innerHTML = `<section class="card wk" aria-labelledby="wkh"><div class="row"><h3 id="wkh" style="margin:0">📖 Here’s how</h3><span class="lvb l${w.level}">${w.rep.ic} With ${w.rep.name}</span><div class="spacer"></div><button class="speak" data-act="wksay" aria-label="Read the example aloud">🔊</button></div>
+      <p class="muted" style="margin:4px 0 8px">A new question of the same kind, with different numbers.</p>
+      <div class="wk-q">${w.q}</div>${ch}${w.pic ? `<div class="wk-pic">${w.pic}</div>` : ''}
+      <ol class="wk-steps" aria-live="polite">${w.steps.slice(0, w.shown).map((s, i) => `<li${grew && i === w.shown - 1 ? ' class="new"' : ''}>${s}</li>`).join('')}${more && w.mode === 'last' ? '<li class="wk-mine">🙋 Your turn: what is the last step?</li>' : ''}</ol>
+      ${more ? `<button class="btn ${w.mode === 'last' ? 'warn' : 'alt'} sm" data-act="wkmore" id="wkMore">${w.mode === 'last' ? '✔ Check my thinking' : `Next step ▸ <span class="muted">(${w.shown} of ${n})</span>`}</button>` : ''}</section>`;
+  }
+  function sayWorked() {
+    const w = Z && Z.wk; if (!w) return;
+    speak([w.say || w.q].concat(w.steps.slice(0, w.shown)));
+  }
   function nextQ() {
     if (Z.i < Z.n - 1) { Z.i++; if (!Z.review && Z.qs.length <= Z.i) Z.qs.push(Z.place ? placeQ() : drawQ()); renderQ(); }
     else if (Z.place) finishPlace();
     else if (Z.review) finishReview();
+    else if (Z.story) finishStory();
+    else if (Z.facts) finishFacts();
     else finishQuiz();
   }
   function finishReview() {
@@ -793,6 +831,84 @@
       <div class="row" style="justify-content:center">${up ? `<a class="btn warn" href="#/q/${id}?l=${up}">Try ${LV[up].name} ${LV[up].ic}</a>` : ''}${down ? `<a class="btn warn" href="#/q/${id}?l=${down}">Try ${LV[down].name} ${LV[down].ic} first</a>` : ''}<a class="btn go" href="#/q/${id}?l=${Z.l}" data-redo="1">↻ Practice again</a>${revDue().length ? '<a class="btn alt" href="#/r">🔁 Review</a>' : ''}${nx ? `<a class="btn" href="#/t/${nx.id}">Next topic →</a>` : ''}<a class="btn alt" href="#/w?t=${id}">🖨️ Worksheet</a><a class="btn alt" href="#/g/${Z.t.g}">All topics</a></div></div>`;
     if (stars) burst();
     window.scrollTo(0, 0);
+  }
+
+  /* ---------- play modes (MPA-15): story adventure and "beat your own best" (play.js) ---------- */
+  const lastStory = () => (me().modes && me().modes.story) || null;
+  function startStory(id, l) {
+    const t = topic(id); if (!t || !PLAY || gradeOf(t.g).contest) return go('/play');
+    l = LV[l] ? l : myLv();
+    const sd = seedNow(), st = PLAY.story(sd, lastStory()), qs = makeSet([id], PLAY.STORY_N, sd, l, recentSet(id));
+    PLAY.count(me(), 's', 'start', Date.now()); me().modes.story = st.id; save();
+    Z = { story: st, t, l, n: qs.length, qs, res: [], i: 0, score: 0, tries: 0, max: LV[l].tries, input: '', locked: false, fix: 0, mis: [], t0: Date.now() };
+    renderQ();
+  }
+  function startFacts(fid, l) {
+    const fs = PLAY && PLAY.FACTS[fid]; if (!fs) return go('/play');
+    l = LV[l] ? l : myLv();
+    const qs = PLAY.factRound(fid, l, seedNow()); if (!qs.length) return go('/play');
+    PLAY.count(me(), 'f', 'start', Date.now()); save();
+    Z = { facts: fs, fid, t: topic(qs[0].topic), l, n: qs.length, qs, res: [], i: 0, score: 0, tries: 0, max: LV[l].tries, input: '', locked: false, fix: 0, mis: [], t0: Date.now(), best: PLAY.best(me(), fid, l) };
+    renderQ();
+  }
+  /* the hero walks along a trail of the five scenes; scenes already passed are ticked */
+  function storyHead() {
+    const st = Z.story, ch = st.ch[Z.i];
+    const trail = st.ch.map((c, i) => `<span class="${i < Z.i ? 'done' : i === Z.i ? 'here' : ''}">${i === Z.i ? st.hero : i < Z.i ? '✔' : c.em}</span>`).join('<i></i>') + `<i></i><span>${st.end.em}</span>`;
+    return `<div class="card scene"><div class="row" style="gap:8px"><b>📖 ${esc(st.title)}</b><span class="muted">Part ${Z.i + 1} of ${Z.n}</span></div>
+      <div class="trail" aria-hidden="true">${trail}</div>${Z.i ? '' : `<p class="sintro">${esc(st.intro)}</p>`}<p class="ssay"><span class="sem" aria-hidden="true">${ch.em}</span> ${esc(ch.say)}</p></div>`;
+  }
+  const storyFb = ok => Z.story ? `<div class="fb story">${Z.story.hero} ${esc(ok ? Z.story.ch[Z.i].win : Z.story.ch[Z.i].miss)}</div>` : '';
+  function factHead() {
+    const b = Z.best;
+    return `<div class="fhead card"><b>${Z.facts.ic} ${esc(Z.facts.name)}</b><span>Right first try: <b>${Z.score}</b></span>${b ? `<span>Your best: <b>${b.ok}</b> of ${b.n}</span>` : '<span class="muted">First try at this one!</span>'}<span class="muted">No clock. Take your time.</span></div>`;
+  }
+  function finishStory() {
+    const hit = logRound('s', Z.qs, Z.res, (Date.now() - Z.t0) / 1000); PLAY.count(me(), 's', 'done', Date.now()); save();
+    const ok = Z.res.filter(Boolean).length, st = Z.story, gr = growRound(Z.fix);
+    app.innerHTML = `<div class="card result stack"><div style="font-size:3rem">${st.end.em}</div><h1>The end!</h1><p class="story-end"><b>${esc(st.title)}:</b> ${esc(st.end.say)}</p>
+      <div class="stats"><div class="stat"><b>${ok}/${Z.n}</b>right on the first try</div>${Z.fix ? `<div class="stat"><b>${Z.fix}</b>mistake${Z.fix > 1 ? 's' : ''} fixed 💪</div>` : ''}<div class="stat"><b>${lvTag(Z.l)}</b>level</div></div>
+      <p class="muted" style="margin:0">Story rounds don’t change your stars. Any missed questions come back in Review.</p>${misList(Z.mis)}${goalHtml(hit)}${growHtml(gr)}
+      <div class="row" style="justify-content:center"><a class="btn go" href="#/s/${Z.t.id}?l=${Z.l}" data-replay="1">📖 Another story</a><a class="btn alt" href="#/t/${Z.t.id}">${Z.t.icon} ${esc(Z.t.name)}</a><a class="btn alt" href="#/play">🎮 Play</a><a class="btn" href="#/">🏠 Home</a></div></div>`;
+    if (readOn(Z.t)) speak([st.end.say]);
+    burst(); window.scrollTo(0, 0);
+  }
+  function finishFacts() {
+    const sec = (Date.now() - Z.t0) / 1000, ok = Z.score, hit = logRound('f', Z.qs, Z.res, sec);
+    const r = PLAY.record(me(), Z.fid, Z.l, ok, sec, Date.now()); PLAY.count(me(), 'f', 'done', Date.now()); save();
+    const gr = growRound(Z.fix), msg = PLAY.factMsg(r, ok);
+    app.innerHTML = `<div class="card result stack"><div style="font-size:3rem">${r.isNew ? '🏅' : '⚡'}</div><h1>${ok} right on the first try!</h1><p class="fmsg">${esc(msg)}</p>
+      <div class="stats"><div class="stat"><b>${ok}/${Z.n}</b>this round</div><div class="stat"><b>${r.best.ok}/${r.best.n}</b>your best on ${LV[Z.l].name}</div>${Z.fix ? `<div class="stat"><b>${Z.fix}</b>fixed 💪</div>` : ''}</div>
+      ${misList(Z.mis)}${goalHtml(hit)}${growHtml(gr)}
+      <div class="row" style="justify-content:center"><a class="btn go" href="#/f/${Z.fid}?l=${Z.l}" data-replay="1">⚡ Try again</a>${Z.l < 3 && ok >= 9 ? `<a class="btn warn" href="#/f/${Z.fid}?l=${Z.l + 1}">Try ${LV[Z.l + 1].name} ${LV[Z.l + 1].ic}</a>` : ''}<a class="btn alt" href="#/play">🎮 Play</a><a class="btn" href="#/">🏠 Home</a></div></div>`;
+    if (readOn(Z.t)) speak([msg]);
+    if (ok) burst(); window.scrollTo(0, 0);
+  }
+  /* topics for "start a story": the 3 most recently practised, then the placement topics, then the first topics of K–2 */
+  function storyTopics() {
+    const p = me(), ids = Object.entries(p.prog || {}).filter(([id]) => topic(id) && !gradeOf(topic(id).g).contest).sort((a, b) => (b[1].date || 0) - (a[1].date || 0)).map(x => x[0]);
+    ((p.place && p.place.topics) || []).concat(['k1', 'g1_1', 'g2_1']).forEach(id => { if (topic(id) && !ids.includes(id)) ids.push(id); });
+    return ids.slice(0, 3).map(topic);
+  }
+  function viewPlay() {
+    if (!PLAY) return go('/');
+    const l = myLv();
+    app.innerHTML = `<a class="crumb" href="#/">← Home</a><div class="stack"><h1 style="margin:0">🎮 Play</h1>
+      <p class="muted" style="margin:0">Two more ways to practise, with the same questions and levels. No timers, no leaderboards.</p>
+      <div class="card stack"><h3 style="margin:0">Level</h3><div class="lvpick" role="group" aria-label="Difficulty level">${[1, 2, 3].map(n => `<button data-act="plvl" data-l="${n}" class="l${n}${n === l ? ' on' : ''}" aria-pressed="${n === l}"><span>${LV[n].ic} ${LV[n].name}</span></button>`).join('')}</div></div>
+      <div class="card stack"><h2 style="margin:0">📖 Story adventure</h2><p style="margin:0">Answer ${PLAY.STORY_N} questions to move a short story along. A miss never stops the story.</p>
+        <div class="row">${storyTopics().map(t => `<a class="btn go" href="#/s/${t.id}?l=${l}">${t.icon} ${esc(t.name)}</a>`).join('')}</div>
+        <p class="muted" style="margin:0">Or open any topic and press <b>📖 Story adventure</b>.</p></div>
+      <div class="card stack"><h2 style="margin:0">⚡ Beat your own best</h2><p style="margin:0">${PLAY.FACT_N} quick facts. There is no clock: just try to get more right on the first try than last time.</p>
+        <div class="fsets">${Object.entries(PLAY.FACTS).map(([id, f]) => { const b = PLAY.best(me(), id, l); return `<a class="fset" href="#/f/${id}?l=${l}"><span class="ic" aria-hidden="true">${f.ic}</span><b>${esc(f.name)}</b><small>${f.grade}</small><small class="fbest">${b ? `Best: ${b.ok}/${b.n}` : 'No score yet'}</small></a>`; }).join('')}</div></div></div>`;
+  }
+  /* Grown-ups: how often each mode is started and finished (the MPA-15 experiment), plus "Show me how" use (MPA-12) */
+  function modesHtml() {
+    if (!PLAY || !me()) return '';
+    const rows = PLAY.stats(me()), wk = me().wk || { n: 0, t: {} }, top = Object.entries(wk.t || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, n]) => topic(id) ? `${topic(id).icon} ${esc(topic(id).name)} (${n})` : '').filter(Boolean);
+    return `<div class="card stack"><h3 style="margin:0">🎮 Play modes (trial)</h3><p class="muted" style="margin:0">New ways to practise that we are trying out. These counts stay on this device.</p>
+      <table class="prog"><tr><th>Mode</th><th>Started</th><th>Finished</th><th>Finished %</th><th>Last played</th></tr>${rows.map(r => `<tr><td>${r.name}</td><td>${r.start}</td><td>${r.done}</td><td>${r.rate == null ? '–' : r.rate + '%'}</td><td>${r.last ? new Date(r.last).toLocaleDateString() : '–'}</td></tr>`).join('')}</table>
+      <p class="muted" style="margin:0">📖 “Show me how” worked examples opened: ${wk.n || 0}${top.length ? ` · most in ${top.join(', ')}` : ''}.</p></div>`;
   }
 
   /* ---------- mock contests ---------- */
@@ -1129,6 +1245,7 @@
     const rows = GRADES.map(g => `<h3>${g.name}</h3>${g.contest ? mockBest(g) : ''}<table class="prog"><tr><th>Topic</th><th>🟢</th><th>🟡</th><th>🔴</th><th>Rounds</th></tr>${topicsOf(g.id).map(t => `<tr><td>${t.icon} ${esc(t.name)}</td>${[1, 2, 3].map(l => `<td>${starsHtml(lvStars(t.id, l))}</td>`).join('')}<td>${prog(t.id).att}</td></tr>`).join('')}</table>`).join('');
     app.innerHTML = `<a class="crumb" href="#/">← Home</a><div class="stack"><div class="row"><h1 style="margin:0">Grown-ups</h1><div class="spacer"></div><button class="btn alt sm" data-act="lock">🔒 Lock</button><button class="btn alt sm" data-act="pinchange">Change PIN</button></div>
       ${dashHtml()}
+      ${modesHtml()}
       ${goalSettings()}
       ${planSettings()}
       <div class="card stack"><h3>Settings for ${me() ? esc(me().name) : 'this learner'}</h3>
@@ -1176,6 +1293,9 @@
     if (p[0] === 'w') return viewWS(qp);
     if (p[0] === 'grownups') return adultOk() ? viewGrown() : viewGate();
     if (p[0] === 'garden') return viewGarden();
+    if (p[0] === 'play') return viewPlay();
+    if (p[0] === 's') return startStory(p[1], +qp.get('l'));
+    if (p[0] === 'f') return startFacts(p[1], +qp.get('l'));
     viewHome();
   }
   window.addEventListener('hashchange', route);
@@ -1190,6 +1310,8 @@
     if (rr && location.hash === rr.getAttribute('href')) { e.preventDefault(); startReview(); return; }
     const rm = e.target.closest('[data-remock]');
     if (rm && location.hash === rm.getAttribute('href')) { e.preventDefault(); startMock(M.g.id, M.kind); return; }
+    const rpl = e.target.closest('[data-replay]');
+    if (rpl && location.hash === rpl.getAttribute('href')) { e.preventDefault(); route(); return; }
     const el = e.target.closest('[data-act]'); if (!el) return;
     const a = el.dataset.act;
     if (a === 'profile' || a === 'who') return go('/who');
@@ -1218,7 +1340,11 @@
       return showBlank();
     }
     if (a === 'lvl') { me().lv = +el.dataset.l; save(); return viewTopic(el.dataset.id); }
+    if (a === 'plvl') { me().lv = +el.dataset.l; save(); return viewPlay(); }
     if (a === 'hint') return showHint();
+    if (a === 'wk') return showWorked();
+    if (a === 'wkmore') { if (Z && Z.wk) { Z.wk.shown = Math.min(Z.wk.steps.length, Z.wk.shown + 1); drawWorked(true); if (readOn(Z.t)) speak([Z.wk.steps[Z.wk.shown - 1]]); const b = document.getElementById('wkMore') || document.getElementById('nextBtn'); if (b) b.focus({ preventScroll: true }); } return; }
+    if (a === 'wksay') return sayWorked();
     if (a === 'report') return repForm();
     if (a === 'repwhy') { document.querySelectorAll('[data-act="repwhy"]').forEach(b => { b.classList.toggle('on', b === el); b.setAttribute('aria-pressed', b === el); }); const s = document.querySelector('[data-act="repsend"]'); if (s) s.disabled = false; return; }
     if (a === 'repsend') return repSend();
@@ -1256,7 +1382,7 @@
     if (a === 'plancancel') { if (confirm('Remove the contest plan for ' + me().name + '? Stars and mock results stay.')) { delete me().cplan; planDr = null; save(); viewGrown(); } return; }
     if (a === 'install' && installEv) { installEv.prompt(); installEv = null; return; }
     if (/^(pin|lock$)/.test(a)) return gateAct(a);
-    if (a === 'reset') { if (confirm('Reset all stars, stickers, review questions, mix-up counts, mock history, the streak and the garden for ' + me().name + '?')) { me().prog = {}; me().rev = {}; me().mis = {}; me().seen = {}; me().garden = { pts: 0, day: 0 }; me().log = []; me().mocks = []; me().goal = { n: HABIT ? HABIT.goalN(me()) : 1, met: [] }; save(); viewGrown(); } return; }
+    if (a === 'reset') { if (confirm('Reset all stars, stickers, review questions, mix-up counts, mock history, the streak, the garden and fact-game best scores for ' + me().name + '?')) { me().fbest = {}; me().prog = {}; me().rev = {}; me().mis = {}; me().seen = {}; me().garden = { pts: 0, day: 0 }; me().log = []; me().mocks = []; me().goal = { n: HABIT ? HABIT.goalN(me()) : 1, met: [] }; save(); viewGrown(); } return; }
   });
   document.addEventListener('input', e => {
     if (e.target.id === 'planOther') { const d = planDraft(), was = !!d.other.trim(); d.other = e.target.value; if (was !== !!d.other.trim()) { const b = document.querySelector('[data-act="planmake"]'); if (b) b.disabled = !(d.ok && d.date && d.other.trim() && !PLAN.dateProblem(PLAN.dayOf(d.date), today())); } return; }
@@ -1312,7 +1438,7 @@
   document.addEventListener('keydown', e => {
     if (e.key === 'Enter' && /^(pin1|pin2|pinq)$/.test(e.target.id)) { e.preventDefault(); const b = document.querySelector('.gate .btn.go'); if (b) b.click(); return; }
     if (e.target.id === 'codeIn' && e.key === 'Enter') { e.preventDefault(); const b = document.querySelector('[data-act="wscode"]'); if (b) b.click(); return; }
-    if (!Z || !/^#\/(q\/|r\b|place\b)/.test(location.hash) || Z.locked && e.key !== 'Enter') return;
+    if (!Z || !/^#\/(q\/|r\b|place\b|s\/|f\/)/.test(location.hash) || Z.locked && e.key !== 'Enter') return;
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
     const q = Z.qs[Z.i];
     if (Z.locked && e.key === 'Enter') { const nb = document.getElementById('nextBtn'); if (nb) { e.preventDefault(); nextQ(); } return; }

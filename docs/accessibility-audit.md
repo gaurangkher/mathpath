@@ -7,7 +7,7 @@ Re-run it any time with `node scripts/a11y_audit.js` (see the README); CI runs i
 
 | Area | How |
 |---|---|
-| Automated WCAG 2.0/2.1/2.2 A and AA rules (contrast, names, roles, ARIA, landmarks, scrollable regions …) | axe-core on Home, a grade page, a lesson page, the contest page and a contest lesson, the worksheet maker, the garden, the placement check and a mini mock, in the standard **and** the high-contrast theme, plus the question screen of every topic |
+| Automated WCAG 2.0/2.1/2.2 A and AA rules (contrast, names, roles, ARIA, landmarks, scrollable regions …) | axe-core on Home, a grade page, a lesson page, the contest page and a contest lesson, the worksheet maker, the garden, the placement check, the Play page, a story adventure, a fact game, an open worked example (MPA-12, MPA-15) and a mini mock, in the standard **and** the high-contrast theme, plus the question screen of every topic |
 | Text alternatives for pictures (1.1.1) | every SVG picture and emoji group in a question, for every topic at Easy and Hard (about 1,000 questions) |
 | Keyboard only (2.1.1, 2.4.3, 2.4.7) | Tab to **Practice**, start with Enter, answer multiple choice with Tab + Enter and keypad questions by typing, focus moves to **Next**; focus outline at least 2 px |
 | Target size (2.5.8) | buttons, button links, checkboxes and selects at least 24 × 24 CSS px |

@@ -3,6 +3,8 @@
      mockstats.js contest skills map, point tiers, trend, suggestions, time insight (MPA-26)
      interact.js  hands-on question types: every generator × level gives a question its own answer scores, wrong answers do not (MPA-21)
      plan.js      contest calendar: weekly plan, progress, countdown, mock-session calendar file (MPA-28)
+     worked.js    worked examples: every topic × question type × level gives one, fading by level, never the missed question (MPA-12)
+     play.js      story adventure and fact game: stories, fact rounds of bare facts, personal best, mode counters (MPA-15)
      contest.js   hint ladder and named strategy on every contest question; truth-teller, cryptarithm, folding, figure-counting
                   and two-step families, each re-solved a second way with MP.debug on (MPA-27)
    Run: node scripts/unit_test.js   (exit 1 on any failure; CI runs it in the content-audit job) */
@@ -133,7 +135,9 @@ ok(/official/.test(ic) && ic.endsWith('END:VCALENDAR\r\n'), 'calendar reminds to
 globalThis.window = globalThis;
 ['curriculum.js', 'curriculum35.js', 'qtypes.js', 'variety.js', 'interact.js'].forEach(f => require(path.join(__dirname, '..', f)));
 const { IA: IAM, IA_TOPICS } = globalThis.MP;
-eq(IA_TOPICS.length, 11, 'eleven pilot topics');
+eq(IA_TOPICS.length, 13, 'thirteen pilot topics (MPA-12 added K Topic 9 and G5 Topic 10)');
+/* MPA-12: number-line placement in every grade K–5 */
+eq(['K', '1', '2', '3', '4', '5'].filter(g => IA_TOPICS.some(id => { const t = MP.T.find(x => x.id === id); return t.g === g && t.i.some(f => f.ia === 'nline'); })).length, 6, 'every grade K–5 has a number-line placement question');
 ok(IA_TOPICS.every(id => { const t = MP.T.find(x => x.id === id); return t.i && t.i.length && t.i.every(f => f.ia && t.gens.includes(f)); }), 'pilot topics list their hands-on generators (topic.i)');
 let iaBad = [];
 const kinds = new Set();
@@ -210,6 +214,76 @@ ok(kq.length === 30 && kq.every(q => /Only one way works/.test(q.e)), 'knights p
 /* cryptarithm: rebuild the sum from the solution printed in the explanation */
 const cq = []; for (let s = 0; s < 200 && cq.length < 40; s++) { const q = MP.makeOne('ka56_6', 5, s, 3); if (/letter stands/.test(q.t)) cq.push(q); }
 ok(cq.length === 40 && cq.every(q => { const m = q.e.match(/Check: ([\d + ]+) = (\d+)\./); return m && m[1].split(' + ').reduce((a, x) => a + +x, 0) === +m[2]; }), 'cryptarithm checks add up');
+
+/* ---------- worked.js (MPA-12) ---------- */
+require(path.join(__dirname, '..', 'worked.js'));
+require(path.join(__dirname, '..', 'play.js'));
+const WKM = MP.WK, wplain = h => String(h || '').replace(/<[^>]*>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+let wkBad = [], wkN = 0, wkAuth = 0;
+MP.T.filter(t => !MP.GRADES.find(g => g.id === t.g).contest).forEach(t => t.gens.forEach((f, gi) => [1, 2, 3].forEach(l => {
+  const q = MP.makeOne(t.id, gi, 300 + gi * 7 + l, l), w = WKM.build(q, 900 + gi, l); wkN++;
+  const where = `${t.id}#${gi} L${l}`;
+  if (!w) return wkBad.push(where + ': no example');
+  if (w.src === 'authored') wkAuth++;
+  const all = w.q + (w.pic || '') + w.steps.join(' ');
+  if (/undefined|NaN|\[object/.test(all)) wkBad.push(where + ': broken text');
+  if (w.steps.length < 2) wkBad.push(where + ': fewer than 2 steps');
+  if (l === 3 && w.pic) wkBad.push(where + ': Hard shows a picture');
+  if (w.mode !== { 1: 'all', 2: 'last', 3: 'step' }[l]) wkBad.push(where + ': wrong fading mode');
+  if (w.src === 'generated' && w.a === q.a && wplain(w.q) === wplain(q.t).replace('{_}', '?')) wkBad.push(where + ': same as the missed question');
+  if (!wplain(w.steps[w.steps.length - 1]).includes(wplain(w.a).split(' ')[0])) wkBad.push(where + ': last step does not give the answer');
+})));
+ok(!wkBad.length, `worked examples for every topic, question type and level (${wkN} checked): ${wkBad.slice(0, 5).join('; ')}`);
+ok(wkAuth > 0, 'authored examples are used');
+/* authored data: every example names real question types, draws its pictures, ends with its answer */
+let waBad = [];
+Object.entries(MP.WORKED).forEach(([id, list]) => {
+  const t = MP.T.find(x => x.id === id); if (!t) return waBad.push(id + ': no such topic');
+  list.forEach((w, k) => {
+    if (w.gens && !w.gens.every(g => g >= 0 && g < t.gens.length)) waBad.push(`${id}[${k}]: gens out of range`);
+    if (!w.q || w.a == null || !(w.steps && w.steps.length >= 2)) waBad.push(`${id}[${k}]: needs q, a and 2+ steps`);
+    if (!w.steps[w.steps.length - 1].includes(String(w.a))) waBad.push(`${id}[${k}]: last step does not state the answer`);
+    const pic = WKM.pics(w.pic || []) + WKM.pics(w.draw || []);
+    if (/undefined|NaN|\[object/.test(pic)) waBad.push(`${id}[${k}]: picture is broken`);
+    /* the example must apply to at least one question its gens make */
+    if (w.gens && !w.gens.some(g => WKM.applies(w, MP.makeOne(id, g, 5, 2)))) waBad.push(`${id}[${k}]: never applies`);
+  });
+});
+ok(!waBad.length, 'authored worked examples are well formed: ' + waBad.join('; '));
+/* fading: Easy shows every step with a picture where there is one, Medium all but the last, Hard one at a time */
+const wq = MP.makeOne('k6', 0, 11, 1);
+eq([1, 2, 3].map(l => WKM.build(wq, 5, l).mode), ['all', 'last', 'step'], 'fading mode by level');
+ok(!!WKM.build(wq, 5, 1).pic && !WKM.build(wq, 5, 3).pic, 'Easy has the objects picture, Hard has numbers only');
+ok(WKM.build({ cl: ['a', 'b', 'c'], topic: 'k6', gen: 0 }, 1, 1) === null, 'no worked example for contest questions (they have the hint ladder)');
+eq(WKM.fillQ('8 + 5 = ?', '13'), '8 + 5 = <b class="wk-ans">13</b>', 'the unknown in a hint becomes the answer');
+eq(WKM.fillQ('How many?', '3'), 'How many?', 'a question mark in a sentence stays');
+eq(WKM.sentences('Each jump is 0.1 (one tenth). So 0.3 is 3 jumps.').length, 2, 'decimals do not split sentences');
+
+/* ---------- play.js (MPA-15) ---------- */
+const PL = MP.PLAY;
+ok(PL.STORIES.length >= 3 && PL.STORIES.every(s => s.ch.length === PL.STORY_N && s.ch.every(c => c.em && c.say && c.win && c.miss) && s.end && s.end.say), 'every story has 5 chapters with a scene, a win line and a gentle miss line');
+ok(PL.STORIES.every(s => s.ch.every(c => !/(lose|lost|fail|wrong|bad)/i.test(c.miss))), 'miss lines never say lost, failed or wrong');
+ok(PL.story(1, PL.story(1).id).id !== PL.story(1).id, 'the next story differs from the last one');
+let fBad = [];
+Object.keys(PL.FACTS).forEach(id => [1, 2, 3].forEach(l => [3, 77, 9001].forEach(sd => {
+  const qs = PL.factRound(id, l, sd), fk = new Set();
+  if (qs.length !== PL.FACT_N) fBad.push(`${id} L${l}: ${qs.length} facts`);
+  qs.forEach(q => { if (!PL.isFact(q, PL.FACTS[id].ops, PL.FACTS[id].cap)) fBad.push(`${id} L${l}: not a bare fact: ${wplain(q.t)}`); (q.fk || []).forEach(k => { if (fk.has(k)) fBad.push(`${id} L${l}: repeated fact`); fk.add(k); }); if (q.lv !== l) fBad.push(`${id}: level ${q.lv} in an L${l} round`); });
+})));
+ok(!fBad.length, 'fact rounds: 10 different bare facts of the right kind at the chosen level: ' + fBad.slice(0, 4).join('; '));
+const fp = {};
+let rr = PL.record(fp, 'add20', 2, 6, 80, 1);
+ok(rr.first && rr.isNew && PL.best(fp, 'add20', 2).ok === 6, 'first fact round sets the best');
+rr = PL.record(fp, 'add20', 2, 5, 40, 2);
+ok(!rr.isNew && PL.best(fp, 'add20', 2).ok === 6 && /1 more/.test(PL.factMsg(rr, 5)), 'a lower score keeps the best and says how close it was');
+rr = PL.record(fp, 'add20', 2, 6, 70, 3);
+ok(rr.isNew && rr.faster && /10 seconds quicker/.test(PL.factMsg(rr, 6)), 'same score, faster: new best');
+rr = PL.record(fp, 'add20', 2, 8, 99, 4);
+ok(rr.isNew && PL.best(fp, 'add20', 2).ok === 8 && !PL.best(fp, 'add20', 3), 'a higher score is a new best, per level');
+ok(!/beat it/.test(PL.factMsg(PL.record({}, 'kadd', 1, 10, 50, 1), 10)), 'a perfect first score does not ask to beat it');
+const mp = {}; PL.count(mp, 's', 'start', 1); PL.count(mp, 's', 'start', 2); PL.count(mp, 's', 'done', 3);
+eq(PL.stats(mp).map(r => [r.k, r.start, r.done, r.rate]), [['s', 2, 1, 50], ['f', 0, 0, null]], 'mode counters and completion rate');
+eq(PL.topicFacts('g1_5'), ['add20'], 'a topic links to its fact set');
 
 console.log(`${n - fails}/${n} checks passed`);
 process.exit(fails ? 1 : 0);

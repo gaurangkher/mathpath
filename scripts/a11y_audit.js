@@ -72,11 +72,23 @@ function altCheck() {
   /* 1. main screens in both themes */
   for (const [tn, o] of themes) {
     await setA11y(o);
-    for (const [name, hash] of [['home', ''], ['grade 1', '#/g/1'], ['topic page', '#/t/g1_1'], ['contest page', '#/g/KA34'], ['contest topic', '#/t/ka34_3'], ['worksheet maker', '#/w?t=g2_8&l=2'], ['garden', '#/garden'], ['placement', '#/place']]) {
+    for (const [name, hash] of [['home', ''], ['grade 1', '#/g/1'], ['topic page', '#/t/g1_1'], ['contest page', '#/g/KA34'], ['contest topic', '#/t/ka34_3'], ['worksheet maker', '#/w?t=g2_8&l=2'], ['garden', '#/garden'], ['play', '#/play'], ['story adventure', '#/s/g1_5?l=1'], ['fact game', '#/f/add20?l=2'], ['placement', '#/place']]) {
       await page.goto(base + hash); await page.reload(); await page.waitForTimeout(80);
       await axe(`${name} [${tn}]`);
     }
     await page.goto(`${base}#/m/KA12?k=mini`); await page.waitForTimeout(80); await axe(`mini mock [${tn}]`);
+    /* MPA-12: a worked example open after a missed question (Medium: drawn model, last step left for the child) */
+    await page.goto(`${base}#/q/g2_7?l=2`); await page.reload(); await page.waitForSelector('.qcard', { timeout: 5000 }).catch(() => { });
+    for (let k = 0; k < 3 && !(await page.$('#nextBtn')); k++) {
+      const q = await page.evaluate(() => { const q = MP._cur(); return q && { a: q.a, c: q.c, ia: !!q.ia }; });
+      if (!q) break;
+      if (q.ia) { await page.evaluate(() => MP._iaSolve(true)); await page.click('#iaCheck'); }
+      else if (q.c) { const v = await page.$$eval('.choice:not([disabled])', (bs, a) => bs.map(b => b.dataset.v).filter(v => v !== a), q.a); if (v[0]) await page.click(`.choice[data-v="${v[0].replace(/"/g, '\\"')}"]`); }
+      else { for (const ch of String(Number(q.a) + 1)) await page.click(`.pad [data-v="${ch}"]`).catch(() => { }); await page.click('.pad [data-v="enter"]').catch(() => { }); }
+      await page.waitForTimeout(20);
+    }
+    if (await page.$('#wkBtn')) { await page.click('#wkBtn'); await page.waitForTimeout(60); await axe(`worked example [${tn}]`, '#app'); }
+    else add('wk:open', 'Show me how did not appear after a missed question', 'g2_7 L2');
   }
   await setA11y({});
 

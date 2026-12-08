@@ -1,6 +1,6 @@
 /* MathPath service worker: cache-first app shell so it works fully offline. */
-const CACHE = 'mathpath-v12';
-const ASSETS = ['./', './index.html', './styles.css', './app.js', './curriculum.js', './curriculum35.js', './qtypes.js', './variety.js', './interact.js', './contest.js', './notes.js', './activities.js', './dashboard.js', './mockstats.js', './habit.js', './plan.js', './speech.js', './manifest.webmanifest',
+const CACHE = 'mathpath-v13';
+const ASSETS = ['./', './index.html', './styles.css', './app.js', './curriculum.js', './curriculum35.js', './qtypes.js', './variety.js', './interact.js', './contest.js', './notes.js', './activities.js', './dashboard.js', './mockstats.js', './habit.js', './plan.js', './speech.js', './worked.js', './play.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
