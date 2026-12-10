@@ -6,24 +6,49 @@
   const ACTS = window.MP.ACTS || {};
   const DASH = window.MP.DASH;
   const MSTAT = window.MP.MSTAT, HABIT = window.MP.HABIT, PLAN = window.MP.PLAN, IA = window.MP.IA, WK = window.MP.WK, PLAY = window.MP.PLAY;
+  const BK = window.MP.BACKUP, LESSON = window.MP.LESSON;
   const app = document.getElementById('app');
   const KEY = 'mathpath:v1';
   const AVS = ['🦊', '🐼', '🐯', '🐸', '🦄', '🐙', '🚀', '🦖'];
 
-  /* ---------- storage ---------- */
+  /* ---------- storage ----------
+     MPA-32: progress lives only in this browser. Nothing on the device is ever thrown away silently:
+       - before an upgrade changes saved data, the raw original is copied aside (mathpath:v1:before-v2);
+       - data that cannot be read is copied aside (mathpath:v1:unreadable) and a warning is shown, instead of being overwritten;
+       - only data older than v2 is migrated (a newer version's data is kept as it is, never cleared);
+       - when the browser refuses to save (private window, storage full or blocked) a banner says so.
+     Back up / restore and the "progress lives on this device" notices are in backup.js and on the Grown-ups page. */
+  let loadWarn = '', saveErr = false;
+  function keepAside(k, raw) { try { if (localStorage.getItem(k) == null) localStorage.setItem(k, raw); } catch (e) { } }
   function load() {
-    try {
-      const s = JSON.parse(localStorage.getItem(KEY));
-      if (s && s.profiles) {
-        /* v2: topic list was realigned to enVisionMath Common Core (2012); old topic ids no longer match, so clear stars */
-        if (s.v !== 2) { Object.values(s.profiles).forEach(p => { p.prog = {}; }); s.v = 2; }
-        return s;
-      }
-    } catch (e) { }
+    let raw = null;
+    try { raw = localStorage.getItem(KEY); } catch (e) { saveErr = true; }
+    if (raw) {
+      try {
+        const s = JSON.parse(raw);
+        if (s && typeof s === 'object' && s.profiles && typeof s.profiles === 'object') {
+          /* v2: topic list was realigned to enVisionMath Common Core (2012); ids from before v2 no longer match, so their stars are
+             cleared. The original is kept aside first so nothing is lost for good. */
+          if (!(s.v >= 2)) { keepAside(KEY + ':before-v2', raw); Object.values(s.profiles).forEach(p => { if (p && typeof p === 'object') p.prog = {}; }); s.v = 2; }
+          return s;
+        }
+      } catch (e) { }
+      keepAside(KEY + ':unreadable', raw); loadWarn = 'unreadable';
+    }
     return { profiles: {}, current: null, read: false, v: 2 };
   }
   let store = load();
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { } };
+  if (!store.since) store.since = Date.now();
+  const save = () => {
+    try { localStorage.setItem(KEY, JSON.stringify(store)); if (saveErr) { saveErr = false; warnBar(); } }
+    catch (e) { if (!saveErr) { saveErr = true; warnBar(); } }
+  };
+  function warnBar() {
+    const w = document.getElementById('warn'); if (!w) return;
+    const msg = saveErr ? '⚠️ This browser is not saving progress (a private window, full storage or blocked site data). Stars earned now will be gone when MathPath is closed. A grown-up can open MathPath in a normal window, or back up progress on the Grown-ups page.'
+      : loadWarn === 'unreadable' ? '⚠️ Saved progress on this device could not be read, so MathPath started fresh. The old data was kept aside, not deleted. If you have a backup file, a grown-up can restore it on the Grown-ups page.' : '';
+    w.hidden = !msg; w.innerHTML = msg ? `<span>${msg}</span>${loadWarn && !saveErr ? '<button class="btn alt sm" data-act="warnok">OK</button>' : ''}` : '';
+  }
   const me = () => store.profiles[store.current];
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   /* MPA-40: a choice is a label with a picture when the question has picture choices (q.cv), otherwise plain text */
@@ -273,7 +298,7 @@
   const readMode = () => store.readMode || (store.read ? 'on' : 'auto');
   const readOn = t => { const m = readMode(); return m === 'on' || (m === 'auto' && !!t && (t.g === 'K' || t.g === '1')); };
   /* parts: HTML or text strings, spoken one after another */
-  function speak(parts) { if (SAY) SAY.speak([].concat(parts).filter(Boolean).map(SAY.text), RATES[store.rate] || .9); }
+  function speak(parts, done) { return SAY ? SAY.speak([].concat(parts).filter(Boolean).map(SAY.text), RATES[store.rate] || .9, done) : false; }
   const sayQ = q => speak([q.say || q.t, SAY ? SAY.choices(q) : '']);
   function setChip() {
     const c = document.getElementById('profileChip');
@@ -390,6 +415,7 @@
     const earned = T.filter(t => prog(t.id).best > 0);
     const card = g => `<a class="gcard" style="background:${g.color}" href="#/g/${g.id}"><span class="big">${g.emoji}</span><h2>${g.name}</h2><div>${topicsOf(g.id).length} topics</div><div class="meter"><i style="width:${Math.round(100 * got(g.id) / total(g.id))}%"></i></div><small>★ ${got(g.id)} / ${total(g.id)}</small></a>`;
     app.innerHTML = `<div class="hello"><div class="avatar">${p.av}</div><div><h1>Hi, ${esc(p.name)}!</h1><div class="muted">Pick a grade and start learning.</div></div></div>
+      ${backupNote()}
       ${goalCard()}
       ${planCard()}
       ${reviewCard()}
@@ -451,12 +477,70 @@
     const g = gradeOf(t.g), l = myLv();
     app.innerHTML = `<a class="crumb" href="#/g/${g.id}">← ${g.name}</a>
       <div class="stack" style="--gc:${g.color}"><div class="card lesson"><div class="row"><span style="font-size:2.4rem">${t.icon}</span><div><h1 style="margin:0">${esc(t.name)}</h1><small class="muted">${t.std}</small></div></div>
-      <h3 style="margin-top:14px">Learn</h3><ul>${t.learn.map(l => `<li>${l}</li>`).join('')}</ul><div class="demo">${t.demo()}</div>${stratHtml(t)}</div>
+      <div class="row" style="margin-top:14px"><h3 style="margin:0">Learn</h3>${lessonBtn(t)}</div><ul>${t.learn.map(l => `<li>${l}</li>`).join('')}</ul><div class="demo">${t.demo()}</div>${stratHtml(t)}</div>
       <div class="card stack"><h3 style="margin:0">Choose a level</h3>
         <div class="lvpick" role="group" aria-label="Difficulty level">${[1, 2, 3].map(n => `<button data-act="lvl" data-l="${n}" data-id="${t.id}" class="l${n}${n === l ? ' on' : ''}" aria-pressed="${n === l}"><span>${LV[n].ic} ${LV[n].name}</span>${starsHtml(lvStars(t.id, n))}</button>`).join('')}</div>
         <p class="muted lvnote">${LVNOTE[l]}</p></div>
       <div class="row"><a class="btn go" href="#/q/${t.id}?l=${l}">▶ Practice · ${LV[l].name}</a>${PLAY && !g.contest ? `<a class="btn alt" href="#/s/${t.id}?l=${l}">📖 Story adventure</a>${PLAY.topicFacts(t.id).map(f => `<a class="btn alt" href="#/f/${f}?l=${l}">⚡ Beat your best: ${esc(PLAY.FACTS[f].name)}</a>`).join('')}` : ''}<a class="btn alt" href="#/w?t=${t.id}&l=${l}">🖨️ Print worksheet</a></div>
       <div class="row muted">Best: ${starsHtml(prog(t.id).best)} &nbsp; Rounds played: ${prog(t.id).att}</div>${homeHtml(t, l)}${notesHtml(t)}</div>`;
+  }
+
+  /* ---------- short lessons (MPA-20) ----------
+     #/lesson/<topic>: a 30–90 second illustrated walkthrough from lessons.js. Scenes play by themselves: the picture parts pop in,
+     the caption is shown (always) and read aloud when read-aloud is on for the topic or the 🔊 button is on; the next scene starts
+     when the voice has finished (or after a time based on the caption's length when there is no voice). Back, pause/play, next and
+     sound buttons, ← / → keys. Views and finishes are counted per learner (profile.lessons) for the Grown-ups page. */
+  let LS = null;
+  const lessonBtn = t => LESSON && LESSON.has(t.id) ? `<a class="btn go sm lsbtn" href="#/lesson/${t.id}">🎬 Watch the lesson <span class="lsmin">(about ${LESSON.minutes(t.id)} min)</span></a>` : '';
+  function lsStop() {
+    if (!LS) return;
+    if (LS.timer) { clearTimeout(LS.timer); LS.timer = null; }
+    LS.tok = (LS.tok || 0) + 1;
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
+  }
+  function startLesson(id) {
+    const t = topic(id), L = LESSON && LESSON.LESSONS[id];
+    if (!t || !L) return go(t ? '/t/' + id : '/');
+    LS = { id, t, L, i: 0, play: true, sound: readOn(t), end: false, tok: 0 };
+    const u = (me().lessons = me().lessons || {}), r = (u[id] = u[id] || { n: 0, done: 0 }); r.n++; r.last = Date.now(); save();
+    drawLesson(); lsRun();
+  }
+  function lsRun() {
+    if (!LS || LS.end) return;
+    lsStop();
+    const sc = LS.L.scenes[LS.i], tok = LS.tok, ms = LESSON.sceneMs(sc, RATES[store.rate] || .9);
+    const next = () => { if (LS && LS.tok === tok && LS.play) lsGo(LS.i + 1); };
+    const spoke = LS.sound && speak([sc.cap], LS.play ? () => { if (LS && LS.tok === tok) { clearTimeout(LS.timer); LS.timer = setTimeout(next, 1200); } } : null);
+    /* with a voice, the end of speech moves on; the timer is only a fallback for voices that never report the end */
+    if (LS.play) LS.timer = setTimeout(next, spoke ? ms * 2.5 : ms);
+  }
+  function lsGo(i) {
+    if (!LS) return;
+    if (i >= LS.L.scenes.length) { lsStop(); LS.end = true; LS.play = false; const r = me().lessons && me().lessons[LS.id]; if (r) { r.done++; save(); } return drawLesson(); }
+    LS.i = Math.max(0, i); LS.end = false; drawLesson(); if (LS.play || LS.sound) lsRun();
+  }
+  function drawLesson() {
+    const { t, L } = LS, g = gradeOf(t.g), n = L.scenes.length, sc = L.scenes[LS.i], l = myLv();
+    const fa = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.act : '';
+    const dots = `<div class="ls-dots" aria-hidden="true">${L.scenes.map((x, i) => `<i class="${LS.end || i < LS.i ? 'done' : i === LS.i ? 'on' : ''}"></i>`).join('')}</div>`;
+    const body = LS.end
+      ? `<div class="ls-end"><div style="font-size:3rem" aria-hidden="true">🎉</div><h2 style="margin:0">That’s the lesson!</h2><p class="muted" style="margin:0">Now try it yourself.</p>
+         <div class="row" style="justify-content:center"><a class="btn go" href="#/q/${t.id}?l=${l}">▶ Practice · ${LV[l].name}</a><button class="btn alt" data-act="lsreplay">🔁 Watch again</button><a class="btn alt" href="#/t/${t.id}">${t.icon} Back to the topic</a></div></div>`
+      : `<div class="ls-stage" id="lsStage">${LESSON.pic(sc)}</div><p class="ls-cap" id="lsCap"${LS.sound ? '' : ' aria-live="polite"'}>${esc(sc.cap)}</p>`;
+    app.innerHTML = `<a class="crumb" href="#/t/${t.id}">✕ Close the lesson</a>
+      <section class="card lsplay" aria-labelledby="lsh" style="--gc:${g.color}"><div class="row"><h1 id="lsh">🎬 ${esc(L.name)}</h1><div class="spacer"></div><span class="muted">${LS.end ? `${n} of ${n}` : `Part ${LS.i + 1} of ${n}`}</span></div>
+      ${body}${dots}
+      ${LS.end ? '' : `<div class="row ls-ctl"><button class="btn alt sm" data-act="lsback" ${LS.i ? '' : 'disabled'} aria-label="Back">◀ Back</button>
+        <button class="btn ${LS.play ? 'alt' : 'go'} sm" data-act="lsplay" aria-label="${LS.play ? 'Pause' : 'Play'}">${LS.play ? '⏸ Pause' : '▶ Play'}</button>
+        <button class="btn alt sm" data-act="lsnext" aria-label="${LS.i === n - 1 ? 'Finish' : 'Next'}">${LS.i === n - 1 ? 'Finish ▶' : 'Next ▶'}</button>
+        <button class="btn alt sm" data-act="lssound" aria-pressed="${LS.sound}" aria-label="Read the captions aloud">${LS.sound ? '🔊 Sound on' : '🔇 Sound off'}</button></div>`}
+      <p class="muted" style="margin:0;font-size:.85rem">${esc(t.name)} · ${t.std}</p></section>`;
+    const f = fa && document.querySelector(`.lsplay [data-act="${fa}"]:not([disabled])`); if (f) f.focus({ preventScroll: true });
+  }
+  function lessonsHtml() {
+    if (!LESSON) return '';
+    const ids = Object.keys(LESSON.LESSONS).filter(topic), w = (me() && me().lessons) || {}, seen = ids.filter(id => w[id]);
+    return `<p class="muted" style="margin:0;font-size:.9rem">🎬 Short lessons (about a minute, with captions and read-aloud) play from the lesson page${me() ? `; ${esc(me().name)} has watched ${seen.length} of ${ids.length}` : ''}. Replay one: ${ids.map(id => { const t = topic(id); return `<a href="#/lesson/${id}">${gradeOf(t.g).short === 'K' ? 'K' : 'Gr ' + gradeOf(t.g).short} · ${esc(LESSON.LESSONS[id].name)}</a>${w[id] && w[id].done ? ' ✓' : ''}`; }).join(', ')}.</p>`;
   }
 
   /* ---------- report a question (MPA-22) ----------
@@ -1238,6 +1322,79 @@
       <p class="muted" style="margin:0;font-size:.85rem">Time counts finished rounds (practice, review and mocks), up to 20 minutes per round. Rounds played before this update are not included.</p></div>`;
   }
 
+  /* ---------- back up and restore (MPA-32) ----------
+     Home shows a one-time notice that progress lives in this browser only, then a reminder 14 days after the last backup (or
+     first use). The Grown-ups page downloads a backup file (or shares it where the browser can share files), restores one with a
+     preview first (a merge that never lowers or deletes, see backup.js), asks the browser to keep the data (persistent storage),
+     and deletes everything on the device only after typing DELETE. */
+  let bkPend = null, bkMsg = '';
+  function backupNote() {
+    const k = BK && BK.notice(store, Date.now()); if (!k) return '';
+    const body = k === 'first'
+      ? '<b>Your stars are saved in this browser, on this device only.</b><div class="muted">Clearing the browser or changing devices would lose them. A grown-up can back them up on the Grown-ups page.</div>'
+      : `<b>Time for a backup?</b><div class="muted">${store.bkAt ? `The last backup was ${Math.floor((Date.now() - store.bkAt) / 864e5)} days ago.` : 'Progress has never been backed up.'} A grown-up can save a backup file on the Grown-ups page.</div>`;
+    return `<div class="card row bknote" style="margin-bottom:16px"><span style="font-size:2rem" aria-hidden="true">💾</span><div style="flex:1;min-width:200px">${body}</div><a class="btn alt sm" href="#/grownups">👩‍🏫 Grown-ups</a><button class="btn alt sm" data-act="${k === 'first' ? 'bkseen' : 'bklater'}">${k === 'first' ? 'Got it' : 'Later'}</button></div>`;
+  }
+  function askPersist() {
+    if (store.persistAsked || !(navigator.storage && navigator.storage.persist)) return;
+    store.persistAsked = Date.now(); save();
+    navigator.storage.persist().then(() => { if (location.hash === '#/grownups') persistState(); }, () => { });
+  }
+  function persistState() {
+    const el = document.getElementById('persistState'); if (!el) return;
+    if (!(navigator.storage && navigator.storage.persisted)) { el.textContent = 'This browser does not say whether it keeps site data, so back up now and then.'; return; }
+    navigator.storage.persisted().then(on => { el.textContent = on ? '✅ The browser has agreed to keep MathPath’s data (it will not clear it to save space).' : 'The browser may clear MathPath’s data if the device runs low on space, or after a long time unused (Safari). A backup file keeps it safe.'; }, () => { });
+  }
+  const canShareFiles = () => { try { return !!(navigator.canShare && window.File && navigator.canShare({ files: [new File(['{}'], 'x.json', { type: 'application/json' })] })); } catch (e) { return false; } };
+  function bkBlob() { const now = Date.now(); return { now, name: BK.fileName(now), text: JSON.stringify(BK.pack(store, now)) }; }
+  function bkDone(now) { store.bkAt = now; store.bkSeen = 1; delete store.bkSnooze; save(); bkMsg = '✅ Backup saved. Keep the file somewhere safe (for example email it to yourself or save it to cloud storage).'; viewGrown(); }
+  function bkDownload() {
+    const b = bkBlob(), a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([b.text], { type: 'application/json' })); a.download = b.name; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    bkDone(b.now);
+  }
+  function bkShare() {
+    const b = bkBlob(), f = new File([b.text], b.name, { type: 'application/json' });
+    navigator.share({ files: [f], title: 'MathPath backup' }).then(() => bkDone(b.now), e => { if (e && e.name !== 'AbortError') { bkMsg = 'Sharing did not work here. Use “Back up progress” to download the file instead.'; viewGrown(); } });
+  }
+  function bkRead(file) {
+    if (!file) return;
+    if (file.size > BK.MAX_BYTES) { bkPend = null; bkMsg = '❌ That file is too big to be a MathPath backup.'; return viewGrown(); }
+    const r = new FileReader();
+    r.onload = () => { const res = BK.parse(String(r.result || '')); bkPend = res.ok ? res : null; bkMsg = res.ok ? '' : '❌ ' + res.err; viewGrown(); };
+    r.onerror = () => { bkPend = null; bkMsg = '❌ The file could not be read.'; viewGrown(); };
+    r.readAsText(file);
+  }
+  function bkRestore() {
+    if (!bkPend) return;
+    const { store: next, res } = BK.merge(store, bkPend);
+    store = next; save(); bkPend = null; setChip();
+    const nm = a => a.map(esc).join(', ');
+    bkMsg = `✅ Restored. ${res.added.length ? `Added: ${nm(res.added)}. ` : ''}${res.merged.length ? `Combined with this device: ${nm(res.merged)}. ` : ''}${res.skipped.length ? `Not changed (reset on this device after the backup was made): ${nm(res.skipped)}. ` : ''}Nothing on this device was lowered or deleted.`;
+    viewGrown();
+  }
+  function bkHtml() {
+    if (!BK) return '';
+    const when = store.bkAt ? new Date(store.bkAt).toLocaleDateString() : 'never';
+    const prev = bkPend ? BK.preview(store, bkPend) : null;
+    const ACT = { add: 'New learner: added', merge: 'Combined (higher stars kept)', skip: 'Not changed: reset here after this backup' };
+    const pv = prev ? `<div class="bkprev" role="region" aria-label="Restore preview"><p style="margin:0"><b>Backup from ${new Date(bkPend.at).toLocaleString()}</b>. Restoring adds to what is on this device. It never lowers stars or deletes anything.</p>
+      <table class="prog"><tr><th>Learner</th><th>Stars in the file</th><th>On this device</th><th>After restoring</th><th></th></tr>${prev.map(r => `<tr><td>${esc(r.av)} ${esc(r.name)}</td><td>★ ${r.inFile}</td><td>${r.onDevice == null ? '–' : '★ ' + r.onDevice}</td><td>★ ${r.after}</td><td class="muted">${ACT[r.act]}</td></tr>`).join('')}</table>
+      <div class="row"><button class="btn go sm" data-act="bkrestore">📥 Restore</button><button class="btn alt sm" data-act="bkcancel">Cancel</button></div></div>` : '';
+    return `<div class="card stack bkcard"><h3 style="margin:0">💾 Back up and restore</h3>
+      <p style="margin:0">Progress, stars, review lists and mock results are stored <b>only in this browser on this device</b>. Clearing browsing data, a private window or a new device starts empty. A backup file brings everything back on any device.</p>
+      <p class="muted" style="margin:0">Last backup: <b>${when}</b>. <span id="persistState"></span></p>
+      ${bkMsg ? `<div class="fb ${/^❌/.test(bkMsg) ? 'no' : 'ok'}" role="status" style="margin:0">${bkMsg}</div>` : ''}
+      <div class="row"><button class="btn go sm" data-act="bkdown">⬇️ Back up progress</button>${canShareFiles() ? '<button class="btn alt sm" data-act="bkshare">📤 Share a backup</button>' : ''}
+        <label class="btn alt sm bkpick">📥 Restore from backup<input type="file" id="bkFile" accept=".json,application/json" class="sr"></label></div>
+      ${pv}
+      <p class="muted" style="margin:0;font-size:.85rem">The backup holds every learner’s progress on this device. It does not hold the grown-up PIN or device settings. Cloud sync across devices will come with parent accounts.</p>
+      <details class="bkdel"><summary>🗑️ Delete all MathPath data on this device</summary>
+        <p style="margin:6px 0">This removes every learner, all stars and settings from this browser. It cannot be undone, so back up first if you might want them again. Type <b>DELETE</b> to confirm.</p>
+        <div class="row"><input class="txt" id="delConfirm" autocomplete="off" aria-label="Type DELETE to confirm" style="max-width:180px"><button class="btn warn sm" data-act="bkwipe">Delete everything</button></div></details></div>`;
+  }
+
   /* ---------- grown-ups ---------- */
   let installEv = null;
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; if (location.hash === '#/grownups') viewGrown(); });
@@ -1245,6 +1402,7 @@
     const rows = GRADES.map(g => `<h3>${g.name}</h3>${g.contest ? mockBest(g) : ''}<table class="prog"><tr><th>Topic</th><th>🟢</th><th>🟡</th><th>🔴</th><th>Rounds</th></tr>${topicsOf(g.id).map(t => `<tr><td>${t.icon} ${esc(t.name)}</td>${[1, 2, 3].map(l => `<td>${starsHtml(lvStars(t.id, l))}</td>`).join('')}<td>${prog(t.id).att}</td></tr>`).join('')}</table>`).join('');
     app.innerHTML = `<a class="crumb" href="#/">← Home</a><div class="stack"><div class="row"><h1 style="margin:0">Grown-ups</h1><div class="spacer"></div><button class="btn alt sm" data-act="lock">🔒 Lock</button><button class="btn alt sm" data-act="pinchange">Change PIN</button></div>
       ${dashHtml()}
+      ${bkHtml()}
       ${modesHtml()}
       ${goalSettings()}
       ${planSettings()}
@@ -1256,6 +1414,7 @@
         <p class="muted" style="margin:-4px 0 0;font-size:.9rem">When reading is on, each question and its answer choices are read out, and every choice has its own 🔊 button. Uses the best voice on this device; voices stored on the device also work offline.${'speechSynthesis' in window ? '' : ' <b>This browser has no speech voices.</b>'}</p>
         <label class="row"><input type="checkbox" id="notesToggle" ${store.notes ? 'checked' : ''} style="width:22px;height:22px"> Show teacher/parent notes on lesson pages</label>
         <p class="muted" style="margin:-4px 0 0;font-size:.9rem">Background, common misconceptions and discussion questions, folded away at the bottom of the lesson. Available so far for: ${Object.keys(NOTES).filter(topic).map(id => { const t = topic(id); return `<a href="#/t/${id}">${gradeOf(t.g).short === 'K' ? 'K' : 'Gr ' + gradeOf(t.g).short} · ${esc(t.name)}</a>`; }).join(', ')}.</p>
+        ${lessonsHtml()}
         <p class="muted" style="margin:0;font-size:.9rem">🏠 “Try it at home” activities (everyday objects, about 15 minutes) are on the lesson page and print with worksheets for: ${Object.keys(ACTS).filter(topic).map(id => { const t = topic(id); return `<a href="#/t/${id}">${gradeOf(t.g).short === 'K' ? 'K' : 'Gr ' + gradeOf(t.g).short} · ${esc(t.name)}</a>`; }).join(', ')}.</p>
         ${installEv ? '<button class="btn" data-act="install">⬇️ Install MathPath on this device</button>' : '<p class="muted" style="margin:0">To install: in Chrome/Edge use the install icon in the address bar; on iPhone/iPad tap Share → Add to Home Screen. After the first visit the app works offline.</p>'}
         ${me() ? `<p class="muted" style="margin:0">🔁 Review list: ${revAll().length} question type${revAll().length === 1 ? '' : 's'} to revisit (${revDue().length} due today). Missed questions come back after 1 and 3 days and leave the list after two correct reviews in a row.</p>` : ''}
@@ -1266,7 +1425,8 @@
       <div class="card stack"><h3 style="margin:0">🚩 Reported questions (${(store.reports || []).length})</h3>${repRows()}</div>
       ${me() ? `<div class="card stack"><h3 style="margin:0">🤔 Common mix-ups</h3><p class="muted" style="margin:0">Wrong answers that match a typical mistake. Useful for choosing what to practice together.</p>${misRows()}</div>` : ''}
       <div class="card">${rows}<button class="btn alt sm" data-act="reset" style="margin-top:14px">Reset progress for this learner</button></div>
-      <p class="muted" style="font-size:.85rem">Progress is stored only on this device. Grade 1, 2, 3 and 5 topic titles and order follow enVisionMath Common Core (Pearson, 2012–2015). Kindergarten and Grade 4 use the 14- and 16-topic Common Core lists from secondary sources and may differ slightly from your edition. Questions are original practice items, not copied from the books. MathPath is an independent project and is not affiliated with or endorsed by Pearson or Savvas Learning Company.</p></div>`;
+      <p class="muted" style="font-size:.85rem">Progress is stored only on this device (see Back up and restore above). Grade 1, 2, 3 and 5 topic titles and order follow enVisionMath Common Core (Pearson, 2012–2015). Kindergarten and Grade 4 use the 14- and 16-topic Common Core lists from secondary sources and may differ slightly from your edition. Questions are original practice items, not copied from the books. MathPath is an independent project and is not affiliated with or endorsed by Pearson or Savvas Learning Company.</p></div>`;
+    persistState(); askPersist();
   }
 
   /* read-only hooks for the browser test (scripts/ui_test.js, MPA-31): the question on screen and the running mock */
@@ -1278,6 +1438,7 @@
   function route() {
     window.speechSynthesis && window.speechSynthesis.cancel();
     if (M && M.timer) { clearInterval(M.timer); M.timer = null; }
+    if (LS) { lsStop(); LS = null; }
     setChip();
     const h = location.hash.slice(1) || '/', [path, qs] = h.split('?'), p = path.split('/').filter(Boolean), qp = new URLSearchParams(qs || '');
     if (p[0] === 'who') return viewWho();
@@ -1286,6 +1447,7 @@
     if (!p.length) return viewHome();
     if (p[0] === 'g') return viewGrade(p[1]);
     if (p[0] === 't') return viewTopic(p[1]);
+    if (p[0] === 'lesson') return startLesson(p[1]);
     if (p[0] === 'q') return startQuiz(p[1], +qp.get('l'));
     if (p[0] === 'r') return startReview();
     if (p[0] === 'place') return qp.get('go') ? startPlace() : viewPlace();
@@ -1320,7 +1482,7 @@
       const n = (document.getElementById('newName').value || '').trim().slice(0, 16);
       if (!n) { document.getElementById('newName').focus(); return; }
       store.profiles[n] = store.profiles[n] || { name: n, av: viewWho.sel || AVS[0], prog: {} };
-      store.current = n; save(); return go('/');
+      store.current = n; save(); askPersist(); return go('/');
     }
     if (a === 'pick') { store.current = el.dataset.n; save(); return go('/'); }
     if (a === 'ch') return submit(el.dataset.v);
@@ -1380,9 +1542,29 @@
     if (a === 'planics') return planIcs();
     if (a === 'planrebuild') { const c = cplan(); if (c) { me().cplan = PLAN.rebuild(c, today(), contestIds(c.g), planWeak(c.g)); save(); } return viewGrown(); }
     if (a === 'plancancel') { if (confirm('Remove the contest plan for ' + me().name + '? Stars and mock results stay.')) { delete me().cplan; planDr = null; save(); viewGrown(); } return; }
+    /* MPA-20: lesson player */
+    if (a === 'lsnext') { if (LS) lsGo(LS.i + 1); return; }
+    if (a === 'lsback') { if (LS) lsGo(LS.i - 1); return; }
+    if (a === 'lsplay') { if (!LS) return; LS.play = !LS.play; if (LS.play) { drawLesson(); lsRun(); } else { lsStop(); drawLesson(); } return; }
+    if (a === 'lssound') { if (!LS) return; LS.sound = !LS.sound; if (!LS.sound) { lsStop(); drawLesson(); if (LS.play) lsRun(); } else { drawLesson(); lsRun(); } return; }
+    if (a === 'lsreplay') { if (LS) { LS.i = 0; LS.end = false; LS.play = true; const r = me().lessons && me().lessons[LS.id]; if (r) { r.n++; save(); } drawLesson(); lsRun(); } return; }
+    /* MPA-32: back up, restore, delete everything, Home notices */
+    if (a === 'bkdown') return bkDownload();
+    if (a === 'bkshare') return bkShare();
+    if (a === 'bkrestore') return bkRestore();
+    if (a === 'bkcancel') { bkPend = null; bkMsg = ''; return viewGrown(); }
+    if (a === 'bkseen') { store.bkSeen = 1; save(); return viewHome(); }
+    if (a === 'bklater') { store.bkSnooze = Date.now() + 3 * 864e5; save(); return viewHome(); }
+    if (a === 'warnok') { loadWarn = ''; return warnBar(); }
+    if (a === 'bkwipe') {
+      const f = document.getElementById('delConfirm');
+      if (!f || f.value.trim() !== 'DELETE') { bkMsg = '❌ Type DELETE (in capital letters) to delete everything.'; return viewGrown(); }
+      try { Object.keys(localStorage).filter(k => k === KEY || k.indexOf(KEY + ':') === 0).forEach(k => localStorage.removeItem(k)); } catch (e) { }
+      store = { profiles: {}, current: null, read: false, v: 2, since: Date.now() }; save(); bkPend = null; bkMsg = ''; adultUntil = 0; setChip(); return go('/who');
+    }
     if (a === 'install' && installEv) { installEv.prompt(); installEv = null; return; }
     if (/^(pin|lock$)/.test(a)) return gateAct(a);
-    if (a === 'reset') { if (confirm('Reset all stars, stickers, review questions, mix-up counts, mock history, the streak, the garden and fact-game best scores for ' + me().name + '?')) { me().fbest = {}; me().prog = {}; me().rev = {}; me().mis = {}; me().seen = {}; me().garden = { pts: 0, day: 0 }; me().log = []; me().mocks = []; me().goal = { n: HABIT ? HABIT.goalN(me()) : 1, met: [] }; save(); viewGrown(); } return; }
+    if (a === 'reset') { if (confirm('Reset all stars, stickers, review questions, mix-up counts, mock history, the streak, the garden and fact-game best scores for ' + me().name + '?')) { me().fbest = {}; me().prog = {}; me().rev = {}; me().mis = {}; me().seen = {}; me().garden = { pts: 0, day: 0 }; me().log = []; me().mocks = []; me().goal = { n: HABIT ? HABIT.goalN(me()) : 1, met: [] }; me().resetAt = Date.now(); save(); viewGrown(); } return; }
   });
   document.addEventListener('input', e => {
     if (e.target.id === 'planOther') { const d = planDraft(), was = !!d.other.trim(); d.other = e.target.value; if (was !== !!d.other.trim()) { const b = document.querySelector('[data-act="planmake"]'); if (b) b.disabled = !(d.ok && d.date && d.other.trim() && !PLAN.dateProblem(PLAN.dayOf(d.date), today())); } return; }
@@ -1398,6 +1580,7 @@
     if (el.id === 'readMode') { store.readMode = el.value; delete store.read; save(); return; }
     if (el.id === 'readRate') { store.rate = el.value; save(); speak(['This is how fast I will read.']); return; }
     if (el.id === 'notesToggle') { store.notes = el.checked; save(); return; }
+    if (el.id === 'bkFile') { bkMsg = ''; return bkRead(el.files && el.files[0]); }
     /* MPA-14: daily goal (per learner) and reminders (per device) */
     if (el.id === 'goalN') { const p = me(); p.goal = p.goal || { met: [] }; p.goal.n = Math.max(1, Math.min(3, +el.value || 1)); HABIT.mark(p, today()); save(); return viewGrown(); }
     if (el.id === 'remindOn') { remind().on = el.checked; save(); return viewGrown(); }
@@ -1437,6 +1620,7 @@
   });
   document.addEventListener('keydown', e => {
     if (e.key === 'Enter' && /^(pin1|pin2|pinq)$/.test(e.target.id)) { e.preventDefault(); const b = document.querySelector('.gate .btn.go'); if (b) b.click(); return; }
+    if (LS && /^#\/lesson\//.test(location.hash) && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); if (!LS.end) lsGo(LS.i + (e.key === 'ArrowRight' ? 1 : -1)); return; }
     if (e.target.id === 'codeIn' && e.key === 'Enter') { e.preventDefault(); const b = document.querySelector('[data-act="wscode"]'); if (b) b.click(); return; }
     if (!Z || !/^#\/(q\/|r\b|place\b|s\/|f\/)/.test(location.hash) || Z.locked && e.key !== 'Enter') return;
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
@@ -1451,6 +1635,8 @@
   });
 
   applyA11y();
+  warnBar();
+  if (!saveErr) save();
   route();
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));

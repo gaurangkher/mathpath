@@ -548,3 +548,38 @@ html.a11y-hc .speak{background:#fff}
 html.a11y-hc svg.vis text{fill:#000}
 html.a11y-hc :focus-visible{outline:4px solid #000;outline-offset:3px;box-shadow:0 0 0 7px #ffd400}
 @media print{html.a11y-lg,html.a11y-xl{font-size:100%}}
+
+/* MPA-32: storage warning bar, backup notice and the back up / restore card */
+.warnbar{background:#fff1c2;color:#5c4400;border-bottom:2px solid #e9c46a;padding:10px 16px;font-weight:700;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.warnbar[hidden]{display:none}
+.warnbar span{flex:1;min-width:220px}
+.bknote{border-left:6px solid #e9c46a}
+.bkpick{position:relative;cursor:pointer}
+.bkpick:focus-within{outline:3px solid var(--ink);outline-offset:3px}
+.bkprev{border:2px dashed var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.bkdel summary{cursor:pointer;font-weight:700;color:#a12a2e}
+
+/* MPA-20: short lessons */
+.lsbtn .lsmin{font-weight:500;opacity:.85}
+.lsplay{display:flex;flex-direction:column;gap:12px}
+.lsplay h1{margin:0;font-size:1.4rem}
+.ls-stage{min-height:210px;display:flex;align-items:center;justify-content:center;background:#f8f9ff;border-radius:16px;padding:14px;border:2px solid var(--line)}
+.ls-pics{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:center}
+.ls-part{animation:lsIn .5s ease-out both;animation-delay:calc(var(--i) * .6s)}
+.ls-part .objs .o{animation:lsPop .35s ease-out both}
+.ls-part .objs .o:nth-child(2){animation-delay:.12s}.ls-part .objs .o:nth-child(3){animation-delay:.24s}.ls-part .objs .o:nth-child(4){animation-delay:.36s}
+.ls-part .objs .o:nth-child(5){animation-delay:.48s}.ls-part .objs .o:nth-child(6){animation-delay:.6s}.ls-part .objs .o:nth-child(7){animation-delay:.72s}
+.ls-part .objs .o:nth-child(8){animation-delay:.84s}.ls-part .objs .o:nth-child(9){animation-delay:.96s}.ls-part .objs .o:nth-child(n+10){animation-delay:1.08s}
+.ls-eq{font-size:2rem;font-weight:800;padding:6px 14px;background:#fff;border-radius:12px;border:2px solid var(--line)}
+.ls-groups{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.ls-grp{border:3px solid var(--gc,#4f5bd5);border-radius:50%;padding:12px 14px;font-size:1.5rem;letter-spacing:2px;background:#fff}
+.ls-cap{margin:0;font-size:1.3rem;font-weight:700;line-height:1.45;min-height:3em}
+.ls-dots{display:flex;gap:6px;justify-content:center}
+.ls-dots i{width:12px;height:12px;border-radius:50%;background:var(--line)}
+.ls-dots i.on{background:var(--gc,#4f5bd5);transform:scale(1.25)}
+.ls-dots i.done{background:#8d96c9}
+.ls-ctl{justify-content:center}
+.ls-end{text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center;padding:10px 0}
+@keyframes lsIn{from{opacity:0;transform:translateY(14px) scale(.92)}to{opacity:1;transform:none}}
+@keyframes lsPop{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.ls-part,.ls-part .objs .o{animation:none}}
