@@ -1,0 +1,66 @@
+/* The worksheet maker and printed sheets (print rules included). */
+/* worksheet builder */
+.wsgrid{display:grid;gap:16px;grid-template-columns:1fr}
+@media(min-width:820px){.wsgrid{grid-template-columns:300px 1fr;align-items:start}.wsgrid .controls{position:sticky;top:70px}}
+.controls label{display:flex;gap:8px;align-items:center;margin:6px 0;font-weight:600;font-size:.95rem}
+.controls select{font:inherit;padding:8px;border-radius:10px;border:2px solid var(--line);width:100%;background:#fff}
+.controls input[type=checkbox]{width:20px;height:20px;accent-color:var(--pri)}
+.tlist{max-height:260px;overflow:auto;border:2px solid var(--line);border-radius:12px;padding:6px 10px;margin:8px 0}
+.preview{background:#e9ecfa;border-radius:16px;padding:10px;overflow:auto}
+.sheet{background:#fff;width:100%;max-width:8.5in;margin:0 auto 14px;padding:.5in;box-shadow:var(--sh);border-radius:6px;color:#000;font-family:Arial,Helvetica,sans-serif;font-size:14px}
+.sheet header{border-bottom:3px solid #000;padding-bottom:8px;margin-bottom:12px}
+.sheet h2{font-size:22px;margin:0}
+.sheet .meta{display:flex;justify-content:space-between;gap:12px;margin-top:10px;font-size:15px}
+.sheet .meta span.ln{flex:1;border-bottom:1.5px solid #000;min-width:80px;display:inline-block;height:1em}
+.sgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px 22px}
+.sq{display:flex;gap:8px;border:1.5px solid #bbb;border-radius:8px;padding:8px;break-inside:avoid;min-height:110px}
+.sq .num{font-weight:800;font-size:15px;min-width:22px;height:22px;border-radius:50%;border:2px solid #000;display:grid;place-items:center;flex:none;font-size:12px}
+.sqb{flex:1}
+.sqt{font-size:16px;font-weight:700;margin-bottom:4px}
+.sheet .blank{border-bottom:2px solid #000;color:#000;min-width:3em;display:inline-block;height:1.1em;vertical-align:baseline}
+.sheet .blank.w{min-width:4em}
+.sq .opts{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;font-size:16px;font-weight:700}
+.sq .opt i{font-style:normal;font-size:18px}
+.sq .ansline{margin-top:8px;font-weight:700}
+.sq .objs{font-size:22px}
+.sq .big2{font-size:24px;gap:18px}
+.sq .seq{font-size:18px}
+.sq .two{gap:8px}.sq .grp{min-width:90px;padding:4px 8px}
+.sq .op{font-size:22px}
+.sq .circ{border-color:#000}
+.sq .ubar .units{font-size:18px}.sq .ubar .units span{width:32px}
+.key h3{margin:0 0 8px}
+.keygrid{columns:3;column-gap:20px;font-size:14px}
+.keygrid div{break-inside:avoid;margin:2px 0}
+.footer-note{margin-top:10px;font-size:11px;color:#555}
+
+table.prog{width:100%;border-collapse:collapse;font-size:.95rem}
+table.prog th,table.prog td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+input.txt{font:inherit;padding:12px;border:3px solid var(--line);border-radius:14px;width:100%}
+.avs{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.avs button{font-size:2rem;border:3px solid var(--line);background:#fff;border-radius:14px;padding:4px 10px}
+.avs button.on{border-color:var(--pri);background:#eef0ff}
+.profiles{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin:10px 0}
+.profiles button{border:3px solid var(--line);background:#fff;border-radius:16px;padding:12px;font-weight:800;font-size:1.1rem}
+.profiles button span{display:block;font-size:2rem}
+
+#fx{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:50}
+.conf{position:absolute;top:-30px;font-size:1.8rem;animation:fall 1.8s ease-in forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(540deg);opacity:.9}}
+
+@media(max-width:520px){body{font-size:1.0625rem}h1{font-size:1.6rem}.qprompt{font-size:1.3rem}.sgrid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.conf{display:none}.choice.wrong{animation:none}}
+
+/* ---------- print ---------- */
+@page{size:letter;margin:.45in}
+@media print{
+  html,body{background:#fff!important}
+  .noprint,.top,#fx{display:none!important}
+  #app{max-width:none;padding:0;margin:0}
+  .wsgrid{display:block}
+  .preview{background:none;padding:0;overflow:visible}
+  .sheet{box-shadow:none;border-radius:0;max-width:none;width:100%;margin:0;padding:0;page-break-after:always;break-after:page}
+  .sheet:last-child{page-break-after:auto;break-after:auto}
+  .sq{break-inside:avoid;page-break-inside:avoid}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}

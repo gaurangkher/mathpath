@@ -45,22 +45,15 @@
 
    Usage:  node scripts/content_audit.js [--check] [--md] [--json FILE] [--grade 1] [--rounds 40]
    Needs only Node.js (no packages). Deterministic: the same code always gives the same report. */
-'use strict';
-const path = require('path'), fs = require('fs');
+import fs from 'node:fs';
+import * as MP from '../src/content/index.js';
+import * as IA from '../src/content/packs/hands-on.js';
 
 const args = process.argv.slice(2);
 const flag = f => args.includes(f);
 const opt = (f, d) => { const i = args.indexOf(f); return i >= 0 && args[i + 1] ? args[i + 1] : d; };
 const ROUNDS = +opt('--rounds', 40), ONLY = opt('--grade', null), PER = 10;
 
-const ROOT = path.resolve(__dirname, '..');
-globalThis.window = globalThis;
-require(path.join(ROOT, 'curriculum.js'));
-require(path.join(ROOT, 'curriculum35.js'));
-require(path.join(ROOT, 'qtypes.js'));
-require(path.join(ROOT, 'variety.js'));
-require(path.join(ROOT, 'interact.js'));
-const MP = globalThis.MP;
 
 const NAMES = ['Mia', 'Leo', 'Ava', 'Sam', 'Zoe', 'Ben', 'Ivy', 'Max', 'Nora', 'Eli'];
 const text = s => String(s).replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
@@ -103,7 +96,8 @@ const OPS35 = MP.OPS35 || [], twoStep = {}, remainder = new Set();
 const LV = { 1: 'Easy', 2: 'Medium', 3: 'Hard' };
 /* MPA-22: topics whose levels are told apart by structure (q.x) rather than number size */
 const SPLIT = MP.LEVEL_TOPICS || [];
-const topics = MP.T.filter(t => !ONLY || t.g === ONLY);
+/* grade topics only: contest tracks have their own checks in tests/unit/contest.test.js */
+const topics = MP.T.filter(t => !MP.gradeOf(t.g).contest && (!ONLY || t.g === ONLY));
 const rows = [], issues = [];
 
 for (const t of topics) {
@@ -116,7 +110,7 @@ for (const t of topics) {
         n++; if (isWord(q)) { word++; rw++; }
         if (q.st) rs++;
         if (q.ty) ra++;
-        if (q.ia) { ri++; if (!(MP.IA && MP.IA.check(q, MP.IA.ansValue(q)))) { iaBad++; iaBadEx = q.t; } }
+        if (q.ia) { ri++; if (!IA.check(q, IA.ansValue(q))) { iaBad++; iaBadEx = q.t; } }
         if (q.sty === '2step') twoStep[t.g + lv] = true;
         if (q.sty === 'rem') remainder.add(t.g);
         if (q.sty && (t.g === '1' || t.g === '2')) { storyTypes.all.add(q.sty); if (lv === 3) storyTypes.hard.add(q.sty); }

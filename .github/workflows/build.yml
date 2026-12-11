@@ -46,8 +46,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Unit tests (daily goal and streak, contest skills map)
-        run: node scripts/unit_test.js
+      - name: Unit tests (core rules, content packs, store and app features; node:test)
+        run: npm test
       - name: Audit question content
         run: node scripts/content_audit.js --check --md --json content-audit.json
       - uses: actions/upload-artifact@v4
@@ -57,7 +57,7 @@ jobs:
           path: content-audit.json
 
   a11y-audit:
-    # MPA-24: WCAG 2.2 AA audit (scripts/a11y_audit.js): axe-core rules on the main screens in the standard and high-contrast
+    # MPA-24: WCAG 2.2 AA audit (tests/e2e/a11y_audit.js): axe-core rules on the main screens in the standard and high-contrast
     # themes and on every topic's question screen, text alternatives for every picture, keyboard-only play, target size and
     # the display options. Fails on any problem. The record of the audit is docs/accessibility-audit.md.
     runs-on: ubuntu-latest
@@ -71,13 +71,13 @@ jobs:
           npm install --no-save --no-package-lock playwright@1.49.1 axe-core@4.10.2
           npx playwright install --with-deps chromium
       - name: Accessibility audit
-        run: node scripts/a11y_audit.js --md a11y-audit.md
+        run: node tests/e2e/a11y_audit.js --md a11y-audit.md
       - name: Report
         if: always()
         run: cat a11y-audit.md >> "$GITHUB_STEP_SUMMARY" || true
 
   ui-test:
-    # MPA-31: plays every topic at Easy, Medium and Hard through the real app in headless Chromium (scripts/ui_test.js),
+    # MPA-31: plays every topic at Easy, Medium and Hard through the real app in headless Chromium (tests/e2e/ui_test.js),
     # plus a mini mock per contest grade, a worksheet per topic, the grown-up PIN and the parent dashboard.
     # Fails on a wrong or untypeable answer, a duplicate choice, broken text, or any JavaScript error.
     # Split by grade so the shards run in parallel.
@@ -96,12 +96,12 @@ jobs:
           npm install --no-save --no-package-lock playwright@1.49.1
           npx playwright install --with-deps chromium
       - name: Play every question through the UI
-        run: node scripts/ui_test.js --grade "${{ matrix.grade }}" --quiet
+        run: node tests/e2e/ui_test.js --grade "${{ matrix.grade }}" --quiet
 
   offline-test:
     # MPA-36: builds the site as shipped and checks it offline after a first visit (installed web app / Google Play Trusted Web
     # Activity), with no service worker and no other sites allowed (App Store wrapper), and checks the manifest icons and
-    # screenshots (scripts/offline_test.js).
+    # screenshots (tests/e2e/offline_test.js).
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -113,7 +113,7 @@ jobs:
           npm install --no-save --no-package-lock playwright@1.49.1
           npx playwright install --with-deps chromium
       - name: Offline and wrapper test
-        run: node scripts/offline_test.js
+        run: node tests/e2e/offline_test.js
 
   deploy:
     # Uploads the zip built above to Netlify. Runs only for pushes to main (not PRs or tags)

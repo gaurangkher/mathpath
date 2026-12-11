@@ -4,7 +4,7 @@
 
 - **Opt-in, off by default.** A grown-up turns it on in Grown-ups → "Help improve MathPath". Turning it off deletes the counts;
   "Delete all MathPath data" deletes them too. They are not part of backup files.
-- **Counts only, on the device.** `analytics.js` keeps weekly totals in `store.an` (the same localStorage entry as progress):
+- **Counts only, on the device.** `src/core/analytics.js` keeps weekly totals in `store.an` (the same localStorage entry as progress):
   no event log, no times of day, no names, no typed text, no answers, no device or learner identifier. The only strings in a
   summary are the app name, the kind, week dates and curriculum topic ids.
 - **Nothing is sent.** This matches the MPA-30 privacy approval ("nothing is collected or stored remotely"). A grown-up can see
@@ -43,7 +43,7 @@ before this update count rounds but not days).
 ## Weekly review
 
 1. Collect the `mathpath-usage-YYYY-MM-DD.json` files families chose to send.
-2. Open `tools/analytics-dashboard.html` in a browser (straight from the repo, no server) and drop the files in. "Load made-up
+2. Serve the repo (`npm start`), open http://localhost:8000/tools/analytics-dashboard.html (it loads `src/core/analytics.js` as an ES module, which browsers do not allow from a `file://` page) and drop the files in. "Load made-up
    sample data" shows the layout without real files; the page says clearly when sample data is shown.
 3. Pick the weeks. The page shows devices and learners, rounds finished per week, weekly active and returning learners, finish
    rate per kind of round, the question where practice rounds are left, level mix, accuracy by attempt number per level, time to

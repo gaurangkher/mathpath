@@ -6,7 +6,7 @@
 <title>MathPath usage and learning outcomes (team dashboard)</title>
 <!-- MPA-33: weekly review dashboard for the product team. Open this file in a browser (no server needed) and drop in the
      usage summaries grown-ups chose to share (mathpath-usage-YYYY-MM-DD.json, Grown-ups → Help improve MathPath).
-     Files are read in this browser only. Each file is checked by MP.AN.validate() (analytics.js), which keeps only the known
+     Files are read in this browser only. Each file is checked by AN.validate() (src/core/analytics.js), which keeps only the known
      counts and drops anything else, then the files are added together. Not part of the shipped site. -->
 <style>
   .viz-root { color-scheme: light; --surface-0: #f6f7fb; --surface-1: #ffffff; --line: #e3e5ee; --grid: #eceef4; --text-primary: #191919; --text-secondary: #5c5f6a;
@@ -66,11 +66,10 @@
   <div id="out"><p class="empty">No summaries loaded yet.</p></div>
 </main>
 <div id="tip" role="tooltip"></div>
-<script src="../analytics.js"></script>
-<script>
-(function () {
-  'use strict';
-  const AN = window.MP.AN, $ = id => document.getElementById(id);
+<script type="module">
+import * as AN from '../src/core/analytics.js';
+{
+  const $ = id => document.getElementById(id);
   let sums = [], sample = false;
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const pct = x => x == null ? '–' : Math.round(100 * x) + '%';
@@ -224,7 +223,7 @@
     $('out').innerHTML = h + '</div>';
   }
   $('from').addEventListener('change', draw); $('to').addEventListener('change', draw);
-})();
+}
 </script>
 </body>
 </html>

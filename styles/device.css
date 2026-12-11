@@ -1,0 +1,17 @@
+/* Device notices: storage warning bar, backup card, install card and page, usage counts. */
+/* MPA-32: storage warning bar, backup notice and the back up / restore card */
+.warnbar{background:#fff1c2;color:#5c4400;border-bottom:2px solid #e9c46a;padding:10px 16px;font-weight:700;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.warnbar[hidden]{display:none}
+.warnbar span{flex:1;min-width:220px}
+.bknote{border-left:6px solid #e9c46a}
+.bkpick{position:relative;cursor:pointer}
+.bkpick:focus-within{outline:3px solid var(--ink);outline-offset:3px}
+.bkprev{border:2px dashed var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.bkdel summary{cursor:pointer;font-weight:700;color:#a12a2e}
+
+/* MPA-36: install card, welcome and install page */
+.instnote{border-left:6px solid #4f5bd5}
+.isteps{margin:0;padding-left:1.4em;display:flex;flex-direction:column;gap:8px;font-size:1.05rem}
+/* MPA-33: usage counts */
+.ansum{max-height:260px;overflow:auto;background:#f4f6ff;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:.8rem;white-space:pre-wrap;word-break:break-word}
+.ancard details summary{cursor:pointer}

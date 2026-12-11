@@ -2,7 +2,7 @@
 
 Draft listing for Google Play and the App Store. Wording follows the app as it is: no accounts, no ads, nothing to buy,
 progress on the device. It does not name textbooks, publishers or contests (pending MPA-35). Screenshots and the feature graphic
-come from `node scripts/store_screenshots.js`. See `docs/store-distribution.md` for the steps.
+come from `node tests/e2e/store_screenshots.js`. See `docs/store-distribution.md` for the steps.
 
 ## Names
 

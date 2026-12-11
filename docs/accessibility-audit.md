@@ -1,7 +1,7 @@
 # Accessibility audit (MPA-24, WCAG 2.2 AA)
 
-Audit date: 6 December 2026. Tool: `scripts/a11y_audit.js` (Playwright + axe-core 4.10, plus MathPath-specific checks).
-Re-run it any time with `node scripts/a11y_audit.js` (see the README); CI runs it as the `a11y-audit` job.
+Audit date: 6 December 2026. Tool: `tests/e2e/a11y_audit.js` (Playwright + axe-core 4.10, plus MathPath-specific checks).
+Re-run it any time with `node tests/e2e/a11y_audit.js` (see the README); CI runs it as the `a11y-audit` job.
 
 ## What is checked
 
@@ -50,7 +50,7 @@ Re-run it any time with `node scripts/a11y_audit.js` (see the README); CI runs i
 
 ## Re-audit (after the fixes)
 
-`node scripts/a11y_audit.js`: 143 axe scans, 1,000 questions and 334 pictures checked (the sample is random): **no problems found**. All 10 browser-test shards (`scripts/ui_test.js`) also pass.
+`node tests/e2e/a11y_audit.js`: 143 axe scans, 1,000 questions and 334 pictures checked (the sample is random): **no problems found**. All 10 browser-test shards (`tests/e2e/ui_test.js`) also pass.
 
 ## Not covered by this audit
 

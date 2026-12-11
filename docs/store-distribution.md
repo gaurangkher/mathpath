@@ -42,11 +42,11 @@ location or personal information, no unrestricted web access, no purchases, no a
   (`store/ios/capacitor.config.json`), and a TWA runs in standalone display mode.
 - **Manifest** (`manifest.webmanifest`): `id`, `lang`, `display_override`, `shortcuts` (Review, Play, Worksheets), and five
   screenshots (3 phone, 2 tablet) that Chrome and Android show in the richer install dialog.
-- **Store screenshots and feature graphic**: `node scripts/store_screenshots.js` writes App Store iPhone 6.9" (1320 × 2868) and
+- **Store screenshots and feature graphic**: `node tests/e2e/store_screenshots.js` writes App Store iPhone 6.9" (1320 × 2868) and
   iPad 13" (2064 × 2752) sets, Google Play phone (1080 × 1920) and 10" tablet (2560 × 1600) sets and the Play feature graphic
   (1024 × 500) to `dist/store/`, using a made-up learner. `--manifest` also refreshes `icons/screen-*.png`.
 - **Listing text**: `store/listing.md` (names, short and full descriptions, keywords, category, age rating and privacy answers).
-- **Offline verified**: `node scripts/offline_test.js` (CI job `offline-test`) builds the site as shipped and plays Home, a
+- **Offline verified**: `node tests/e2e/offline_test.js` (CI job `offline-test`) builds the site as shipped and plays Home, a
   practice round, a lesson, the worksheet maker, the garden, the install page and a mini mock (a) offline after the first visit
   with the service worker (installed web app and TWA) and (b) with service workers blocked and every other site refused (iOS
   wrapper loading from the bundle). It also checks every manifest icon and screenshot exists at its declared size.

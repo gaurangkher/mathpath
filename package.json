@@ -1,0 +1,17 @@
+{
+  "name": "mathpath",
+  "private": true,
+  "type": "module",
+  "description": "MathPath: interactive K–5 math practice and printable worksheets (static PWA, no build step to run)",
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "test": "node --test \"tests/unit/*.test.js\"",
+    "audit:content": "node scripts/content_audit.js --check",
+    "test:ui": "node tests/e2e/ui_test.js",
+    "screenshots": "node tests/e2e/store_screenshots.js",
+    "test:a11y": "node tests/e2e/a11y_audit.js",
+    "test:offline": "node tests/e2e/offline_test.js",
+    "build": "python3 scripts/build.py"
+  },
+  "engines": { "node": ">=22" }
+}

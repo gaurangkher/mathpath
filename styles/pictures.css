@@ -1,0 +1,29 @@
+/* Question pictures: objects, ten frames, blocks, clocks, coins, shapes, fractions, graphs. */
+/* visuals */
+.objs{display:inline-block;font-size:2rem;line-height:1.25;text-align:center}
+.objs .o{display:inline-block;position:relative;margin:0 2px}
+.objs .o.cut{opacity:.3;filter:grayscale(1)}
+.objs .o.cut::after{content:"✕";position:absolute;left:0;right:0;top:0;color:#d00;font-size:1.7rem;opacity:1;filter:none;font-weight:900}
+.objs.mix{max-width:340px}
+.objs .none{font-size:1rem;color:var(--mute)}
+.two{display:flex;gap:18px;justify-content:center;flex-wrap:wrap;align-items:center}
+.grp{border:3px solid var(--line);border-radius:16px;padding:8px 14px;min-width:130px}
+.grp b{display:block;font-size:1.2rem}
+.eqv{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+.op{font-size:2.2rem;font-weight:800}
+.big2{font-size:2.4rem;font-weight:800;display:flex;gap:30px;justify-content:center;align-items:center}
+.circ{font-weight:400;border:3px solid var(--ink);border-radius:50%;display:inline-block;width:1.2em;height:1.2em;line-height:1.1;font-size:1.3em}
+.seq{font-size:1.8rem;font-weight:800;margin-top:6px}
+.ubar .pencil{background:#ffe08a;border:3px solid #b8860b;border-radius:6px 20px 20px 6px;padding:2px 8px;font-size:.9rem;font-weight:700;text-align:left;margin:0 auto 4px;white-space:nowrap;overflow:hidden}
+.ubar .units{display:flex;margin:0 auto;font-size:22px;justify-content:flex-start}
+.ubar .units span{width:32px;text-align:center}
+.ubar{display:inline-block;text-align:left}
+.pg{border-collapse:collapse;margin:0 auto}
+.pg th{text-align:right;padding:4px 10px;font-size:1rem}
+.pg td{border-left:3px solid #333;font-size:1.5rem;text-align:left;padding:2px 8px;letter-spacing:2px}
+
+.result{text-align:center}
+.result .stars{font-size:3rem}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:#f8f9ff;border-radius:16px;padding:12px;text-align:center}
+.stat b{display:block;font-size:1.6rem}

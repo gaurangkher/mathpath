@@ -1,0 +1,40 @@
+/* Accessibility (MPA-24): focus, display options (text size, easy-read font, reduced motion, high contrast). Loaded last because these override the rules above. */
+/* ---------- MPA-24: accessibility (WCAG 2.2 AA) ---------- */
+/* visible keyboard focus on everything (2.4.7, 2.4.11) */
+:focus-visible{outline:3px solid var(--pri);outline-offset:3px}
+.btn:focus-visible,.choice:focus-visible,.pad button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.a11ychip{text-decoration:none;color:var(--ink);font-weight:800;min-width:44px;text-align:center}
+.a11yset{border:2px solid var(--line);border-radius:14px;padding:10px 14px;margin:0}
+.a11yset legend{font-weight:800;padding:0 6px}
+.a11yset .opt{display:flex;align-items:center;gap:10px;min-height:40px;cursor:pointer}
+.a11yset input{width:22px;height:22px;flex:none;accent-color:var(--pri)}
+.top .chip{white-space:nowrap}
+.a11yprev{background:var(--bg)}
+/* text size: everything in rem grows with the root size */
+html.a11y-lg{font-size:118.75%}
+html.a11y-xl{font-size:137.5%}
+html.a11y-lg .qvis svg,html.a11y-xl .qvis svg{max-width:100%;height:auto}
+html.a11y-xl .qvis svg.vis{zoom:1.15}
+/* easy-read font: a plain sans-serif with wider letter, word and line spacing (British Dyslexia Association style guide) */
+html.a11y-easy body,html.a11y-easy button,html.a11y-easy input,html.a11y-easy select{font-family:Verdana,"Atkinson Hyperlegible",Tahoma,"Trebuchet MS",Arial,sans-serif;letter-spacing:.04em;word-spacing:.14em}
+html.a11y-easy body{line-height:1.6}
+html.a11y-easy .qprompt,html.a11y-easy p,html.a11y-easy li{line-height:1.7}
+/* reduced motion: no confetti, no shake, no pop, no smooth progress bars */
+html.a11y-calm .conf{display:none}
+html.a11y-calm *,html.a11y-calm *::before,html.a11y-calm *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+/* high contrast: black on white, solid borders, no pale tints carrying meaning */
+html.a11y-hc{--bg:#fff;--card:#fff;--ink:#000;--mute:#1f2544;--line:#000;--pri:#1a237e;--pri-d:#000;--ok:#0b5d2a;--okbg:#e3f4e8;--bad:#a4161a;--badbg:#fde8e8;--acc:#7a3500;--sh:none}
+html.a11y-hc .card,html.a11y-hc .choice,html.a11y-hc .speak,html.a11y-hc .pad button,html.a11y-hc .btn.alt,html.a11y-hc .lvb,html.a11y-hc .chip,html.a11y-hc .says>div{border:2px solid #000}
+html.a11y-hc .top{background:#fff;border-bottom:3px solid #000}
+html.a11y-hc .gcard{background:#000!important;color:#fff;border:3px solid #000}
+html.a11y-hc .gcard .meter{background:#666}
+html.a11y-hc .fb.hint{background:#fff;color:#000;border:2px solid #000}
+html.a11y-hc .fb.ok{background:#fff;color:#0b5d2a;border:2px solid #0b5d2a}
+html.a11y-hc .fb.no{background:#fff;color:#a4161a;border:2px solid #a4161a}
+html.a11y-hc .lvb.l1,html.a11y-hc .lvb.l2,html.a11y-hc .lvb.l3{color:#000}
+html.a11y-hc .wk,html.a11y-hc .scene,html.a11y-hc .fset{border:2px solid #000;background:#fff}html.a11y-hc .fb.story{background:#fff;color:#000;border:2px solid #000}html.a11y-hc .fset small,html.a11y-hc .fset .fbest{color:#000}html.a11y-hc .wk-ch span{border-color:#000;color:#000}html.a11y-hc .wk-ans,html.a11y-hc .wk-mine{color:#000}
+html.a11y-hc .muted{color:#1f2544}
+html.a11y-hc .speak{background:#fff}
+html.a11y-hc svg.vis text{fill:#000}
+html.a11y-hc :focus-visible{outline:4px solid #000;outline-offset:3px;box-shadow:0 0 0 7px #ffd400}
+@media print{html.a11y-lg,html.a11y-xl{font-size:100%}}

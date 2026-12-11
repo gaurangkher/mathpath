@@ -1,7 +1,9 @@
-/* MathPath service worker: cache-first app shell so it works fully offline. */
-const CACHE = 'mathpath-v15';
-const ASSETS = ['./', './index.html', './styles.css', './app.js', './curriculum.js', './curriculum35.js', './qtypes.js', './variety.js', './interact.js', './contest.js', './notes.js', './activities.js', './dashboard.js', './mockstats.js', './habit.js', './plan.js', './speech.js', './worked.js', './play.js', './lessons.js', './backup.js', './analytics.js', './install.js', './manifest.webmanifest',
-  './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png'];
+/* MathPath service worker: cache-first app shell so it works fully offline.
+   scripts/build.py stamps CACHE with the build version and fills ASSETS with every file of the built site, so the whole app
+   (all src/ modules, styles and icons) is stored on the first visit. Unbuilt (local development) it precaches the page only
+   and caches the rest as it is fetched. */
+const CACHE = 'mathpath-dev';
+const ASSETS = ['./', './index.html'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
