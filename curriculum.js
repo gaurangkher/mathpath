@@ -1502,7 +1502,7 @@
   }
 
   /* helpers exported for curriculum35.js (Grades 3-5) */
-  const _h = { alt, plural, hint, hp, hMany, autoHint, barModel, openLine, hAdd, hSub, hMiss, L, pair, diff, riU, mis, misAdd, misSub, symWhy, mkey, ri, pick, shuf, rnd, nChoices, wChoices, Q, S, MINUS, EM, NAMES, THINGS, objs, bars2, fraction, shape, clock, array, tenFrame, baseTen, coins, tally, barGraph, pictureGraph, ruler };
+  const _h = { numLine, tenFrame2, alt, plural, hint, hp, hMany, autoHint, barModel, openLine, hAdd, hSub, hMiss, L, pair, diff, riU, mis, misAdd, misSub, symWhy, mkey, ri, pick, shuf, rnd, nChoices, wChoices, Q, S, MINUS, EM, NAMES, THINGS, objs, bars2, fraction, shape, clock, array, tenFrame, baseTen, coins, tally, barGraph, pictureGraph, ruler };
   const _g = { gStory, W, SG, gSBreak, gSComp, gSCountUp, tagTopics, gPV3, gAdd3, gSub3, gArray, gCompareNum, gOrder3, gClock, gShapes2, gGraph, gSides, gWord, gSkip, gMoreLess, gName2D, gFracName, gAddEq, gSubEq };
   root.MP = { T, GRADES, MIS, STORY_TYPES, STRATS, mkey, factKeys, makeSet, makeOne, seed, rnd, ri, riU, pick, shuf, lv, MINUS, _h, _g };
   if (typeof module !== 'undefined') module.exports = root.MP;

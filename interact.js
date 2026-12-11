@@ -15,7 +15,8 @@
 
    Generators are tagged IA (f.ia) and appended to each pilot topic's generator list (after the activity generators), so saved
    question-type numbers keep pointing at the same generators. topic.i lists them; makeSet keeps slot 5 of each 10 for one.
-   Pilot topics (MP.IA_TOPICS): K Topics 5 and 10, G1 Topics 8–9, G2 Topics 4, 10 and 15, G3 Topic 9, G4 Topics 7 and 12, G5 Topic 1.
+   Pilot topics (MP.IA_TOPICS): K Topics 5, 9 and 10, G1 Topics 8–9, G2 Topics 4, 10 and 15, G3 Topic 9, G4 Topics 7 and 12, G5 Topics 1 and 10.
+   MPA-12 added number-line placement to K Topic 9 (0–20) and G5 Topics 1 (thousandths) and 10 (mixed numbers), so every grade has one.
 
    Widget (browser only): MP.IA.html(q) draws it, mount(el, q) wires it up, value() reads it (null = not finished yet; needMsg()
    says what is missing), lock(ok) freezes it and, after a miss, shows the right answer. solve(wrong) is a hook for the browser test. */
@@ -109,6 +110,48 @@
       `There are 10 equal jumps from ${ticks[0]} to ${ticks[10]}, so each jump is ${lv === 3 ? '0.01 (one hundredth)' : '0.1 (one tenth)'}. ${v} is ${ans} jump${ans > 1 ? 's' : ''} from ${ticks[0]}.`,
       [hp('', `Count the jumps from ${ticks[0]} to ${ticks[10]}. What is each jump worth?`), hp('', `${v} is ${ans} ${lv === 3 ? 'hundredth' : 'tenth'}${ans > 1 ? 's' : ''} more than ${ticks[0]}.`)]);
     if (ans > 1) mis(q, [[String(ans - 1), 'nl-count-ticks', `Count the jumps, not the tick marks: ${v} is ${ans} jumps from ${ticks[0]}.`]]);
+    return q;
+  });
+
+  /* MPA-12: number lines in every grade. Kindergarten counting to 20 (K.CC.A.1–2, K.CC.B.4): Easy 0–10 with every tick
+     labelled except a few; Medium 0–20 labelled every 5; Hard 0–20 with only 0, 10 and 20 written */
+  const gNlK = IA('nline', () => {
+    const lv = lvOf(), n = L(11, 21, 21), ticks = Array.from({ length: n }, (_, i) => String(i));
+    let ans; do ans = lv === 1 ? riU(1, 9) : riU(1, 19); while ([0, 5, 10, 15, 20].includes(ans) && lv > 1 && (lv === 2 || ans % 10 === 0));
+    const show = lv === 1 ? ticks.map((_, i) => i).filter(i => i !== ans && (i % 5 === 0 || Math.abs(i - ans) > 2)) : L(null, [0, 5, 10, 15, 20], [0, 10, 20]);
+    const s = near(show, ans), k = Math.abs(ans - s), dir = ans > s ? 'right' : 'left';
+    const q = nlQ(`Where does <b>${ans}</b> go on the number line?`, ticks, show, ans,
+      `The numbers go up by 1 from left to right. Start at ${s} and count ${k} jump${k > 1 ? 's' : ''} to the ${dir} to reach ${ans}.`,
+      [hp('', 'The numbers get bigger as you go to the right. Point to each tick and count.'), hp('', `Find ${s}. Count ${k} more jump${k > 1 ? 's' : ''} to the ${dir}.`)]);
+    if (k >= 2) mis(q, [[String(ans + (dir === 'right' ? -1 : 1)), 'nl-count-ticks', `Count the jumps, not the tick marks: from ${s} to ${ans} is ${k} jumps.`]]);
+    return q;
+  });
+  /* Grade 5 decimals to thousandths (5.NBT.A.3–4): Easy hundredths from 0 to 0.1; Medium thousandths between two hundredths;
+     Hard thousandths between two hundredths past 1, with only the ends written */
+  const gNlDec3 = IA('nline', () => {
+    const lv = lvOf(), base = lv === 1 ? 0 : lv === 2 ? riU(1, 98) : riU(101, 998), unit = lv === 1 ? 100 : 1000, show = L([0, 5, 10], [0, 5, 10], [0, 10]);
+    const dp = lv === 1 ? 2 : 3, lab = i => (lv === 1 ? i / 100 : (base * 10 + i) / 1000).toFixed(dp).replace(/^0\.00$/, '0');
+    const ticks = Array.from({ length: 11 }, (_, i) => lab(i));
+    let ans; do ans = riU(1, 9); while (show.includes(ans));
+    const v = ticks[ans], w = lv === 1 ? 'hundredth' : 'thousandth';
+    const q = nlQ(`Mark <b>${v}</b> on the number line.`, ticks, show, ans,
+      `There are 10 equal jumps from ${ticks[0]} to ${ticks[10]}, so each jump is one ${w} (${(1 / unit).toFixed(dp)}). ${v} is ${ans} ${w}${ans > 1 ? 's' : ''} more than ${ticks[0]}.`,
+      [hp('', `How much bigger is ${ticks[10]} than ${ticks[0]}? Split that into 10 equal jumps.`), hp('', `Look at the ${w}s digit of ${v}: count that many jumps from ${ticks[0]}.`)]);
+    if (ans > 1) mis(q, [[String(ans - 1), 'nl-count-ticks', `Count the jumps, not the tick marks: ${v} is ${ans} jumps from ${ticks[0]}.`]]);
+    return q;
+  });
+  /* Grade 5 mixed numbers (5.NF.A, number line model for fractions greater than 1): Easy 0 to 2 in halves or fourths;
+     Medium 1 to 3 in thirds, fourths or sixths; Hard 2 to 4 in sixths or eighths with only the whole numbers written */
+  const gNlMixed = IA('nline', () => {
+    const lv = lvOf(), d = L(pick([2, 4]), pick([3, 4, 6]), pick([6, 8])), lo = L(0, 1, 2), n = 2 * d + 1;
+    const tk = i => { const w = lo + Math.floor(i / d), r = i % d; return r === 0 ? String(w) : w ? `${w} ${r}/${d}` : `${r}/${d}`; };
+    const ticks = Array.from({ length: n }, (_, i) => tk(i)), show = lv === 1 ? [0, d, 2 * d, ...(d === 4 ? [2, 6] : [])] : [0, d, 2 * d];
+    let ans; do ans = riU(1, n - 2); while (show.includes(ans) || (lv > 1 && ans < d && rnd() < .5));
+    const f = ticks[ans], w = lo + Math.floor(ans / d), r = ans % d;
+    const q = nlQ(`Mark <b>${f}</b> on the number line.`, ticks, show, ans,
+      `Each whole is cut into ${d} equal jumps of 1/${d}. ${f} is ${w ? `${w} and ` : ''}${r}/${d}: go to ${w}, then ${r} jump${r > 1 ? 's' : ''} of 1/${d} to the right.`,
+      [hp('', `How many equal jumps are there from one whole number to the next? Each one is 1/${d}.`), hp('', `Find ${w} first, then count ${r} jump${r > 1 ? 's' : ''} of 1/${d}.`)]);
+    if (r > 1) mis(q, [[String(ans - 1), 'nl-count-ticks', `Count the jumps, not the tick marks: ${f} is ${r} jumps of 1/${d} past ${w}.`]]);
     return q;
   });
 
@@ -283,7 +326,7 @@
   function ansValue(q) { const ia = q.ia; return ia.k === 'nline' ? String(ia.ans) : ia.k === 'order' ? ia.ans.join('|') : ia.k === 'group' ? ia.ans : ia.std.join(','); }
 
   /* ---------- pilot topics ---------- */
-  const IAS = { k5: [gSortK], k10: [gBuildK], g1_8: [gBuild1], g1_9: [gNlWhole, gOrder100], g2_4: [gSortEO], g2_10: [gBuild2, gOrder1000], g2_15: [gNlWhole], g3_9: [gNlFrac], g4_7: [gSortMult], g4_12: [gNlDec], g5_1: [gOrderDec] };
+  const IAS = { k5: [gSortK], k10: [gBuildK], g1_8: [gBuild1], g1_9: [gNlWhole, gOrder100], g2_4: [gSortEO], g2_10: [gBuild2, gOrder1000], g2_15: [gNlWhole], g3_9: [gNlFrac], g4_7: [gSortMult], g4_12: [gNlDec], g5_1: [gOrderDec, gNlDec3], g5_10: [gNlMixed], k9: [gNlK] };
   Object.entries(IAS).forEach(([id, gs]) => { const t = T.find(x => x.id === id); if (t) { t.gens = t.gens.concat(gs); t.i = gs; } });
   MP.IA_TOPICS = Object.keys(IAS).filter(id => T.some(t => t.id === id));
 

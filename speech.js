@@ -56,15 +56,18 @@
     return vs.sort((a, b) => score(b) - score(a))[0];
   }
   if (root.speechSynthesis && root.speechSynthesis.addEventListener) root.speechSynthesis.addEventListener('voiceschanged', () => { voice = pickVoice(); });
-  /* parts: array of strings (already words) spoken in order; rate 0.5–1.5 */
-  function speak(parts, rate) {
+  /* parts: array of strings (already words) spoken in order; rate 0.5–1.5; done (optional): called once after the last part
+     has been spoken (or failed), used by the lesson player (MPA-20) to move on when the caption has been read */
+  function speak(parts, rate, done) {
     const ss = root.speechSynthesis; if (!ss || !root.SpeechSynthesisUtterance) return false;
     if (!voice) voice = pickVoice();
     ss.cancel();
-    [].concat(parts).filter(Boolean).forEach(t => {
+    const list = [].concat(parts).filter(Boolean);
+    list.forEach((t, i) => {
       const u = new root.SpeechSynthesisUtterance(t);
       if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = 'en-US';
       u.rate = Math.max(.5, Math.min(1.5, rate || .9));
+      if (done && i === list.length - 1) { let once = false; u.onend = u.onerror = () => { if (!once) { once = true; done(); } }; }
       ss.speak(u);
     });
     return true;

@@ -14,6 +14,12 @@
    with real input: keyboard for all four, mouse/pointer taps and drags for the number line, the cards and the blocks.
    The contest plan (MPA-28) is made on the Grown-ups page and must show its countdown and this week's steps on Home.
    Contest questions (MPA-27) show the hint ladder (nudge, strategy, full solution) and the lesson page lists strategies.
+   After a missed question "Show me how" opens a worked example that fades by level, in one topic per grade (MPA-12).
+   The play page, a story adventure with one miss and a 10-fact "beat your best" round are played (MPA-15, in the Grade 1 shard).
+   Short lessons (MPA-20): a lesson opens from its topic page, steps forward and back with buttons and arrow keys, pauses, finishes
+   and is counted (Kindergarten shard). Back up and restore (MPA-32): the Home notice, a backup download that parses, a restore
+   with preview that adds a learner and never lowers stars, a hostile file refused, delete-all behind typed DELETE, and unreadable
+   saved data kept aside with a warning.
    Any JavaScript error or console error fails the run.
 
    Usage:  node scripts/ui_test.js [--grade 2] [--levels 1,3] [--topics g2_8,g3_9] [--quiet]
@@ -243,6 +249,115 @@ const plain = s => String(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(
     }
   }
 
+  /* MPA-12: "Show me how" after a missed question, at every level, in one topic per grade. Easy: objects picture and every step;
+     Medium: drawn model, the last step hidden until "Check my thinking"; Hard: no picture, one step at a time */
+  const cur = () => page.evaluate(() => { const q = MP._cur(); return q && { a: q.a, c: q.c, k: q.k, lv: q.lv, ia: q.ia ? q.ia.k : null }; });
+  async function missIt() {
+    for (let k = 0; k < 4; k++) {
+      if (await page.$('#nextBtn')) return true;
+      const q = await cur();
+      if (q.c && !q.ia) { const v = await page.$$eval('.choice:not([disabled])', (bs, a) => bs.map(b => b.dataset.v).filter(v => v !== a), q.a); if (!v.length) return false; await answer(q, v[0]); }
+      else await answer(q, wrongOf(q));
+      await page.waitForTimeout(20);
+    }
+    return !!(await page.$('#nextBtn'));
+  }
+  const WK_T = { K: 'k6', 1: 'g1_5', 2: 'g2_7', 3: 'g3_9', 4: 'g4_9', 5: 'g5_9' };
+  for (const g of Object.keys(WK_T).filter(g => !ONLY_T && (!ONLY_G || ONLY_G === g))) {
+    for (const l of [1, 2, 3]) {
+      ctx = `show me how ${WK_T[g]} L${l}`;
+      await page.goto(`${base}#/q/${WK_T[g]}?l=${l}`); await page.waitForSelector('.qcard', { timeout: 5000 }).catch(() => fail(ctx, 'round did not start'));
+      const before = await page.evaluate(() => ((JSON.parse(localStorage.getItem('mathpath:v1')).profiles.Test.wk || {}).n || 0));
+      if (!(await missIt())) { fail(ctx, 'could not miss the question'); continue; }
+      const btn = await page.$('#wkBtn'); if (!btn) { fail(ctx, 'no "Show me how" button after a missed question'); continue; }
+      await btn.click(); await page.waitForSelector('.wk', { timeout: 2000 }).catch(() => fail(ctx, 'worked example did not open'));
+      const txt = await page.$eval('.wk', e => e.innerText).catch(() => '');
+      if (/undefined|NaN|\[object/.test(txt)) fail(ctx, 'broken text in the worked example: ' + plain(txt).slice(0, 120));
+      const steps = () => page.$$eval('.wk-steps li:not(.wk-mine)', x => x.length), pic = !!(await page.$('.wk .wk-pic'));
+      const s0 = await steps(), more = await page.$('#wkMore');
+      if (l === 1 && (more || s0 < 2)) fail(ctx, `Easy should show every step at once (${s0} shown, more button: ${!!more})`);
+      if (l === 1 && !pic && g === 'K') fail(ctx, 'Easy example has no objects picture');
+      if (l === 2 && (!more || !(await page.$('.wk-mine')))) fail(ctx, 'Medium should leave the last step for the child');
+      if (l === 3 && (pic || s0 !== 1 || !more)) fail(ctx, `Hard should show numbers only, one step at a time (picture: ${pic}, steps: ${s0})`);
+      for (let k = 0; k < 8 && (await page.$('#wkMore')); k++) { await page.click('#wkMore'); await page.waitForTimeout(15); }
+      if (l > 1 && (await steps()) <= s0) fail(ctx, 'revealing steps did not add a step');
+      const after = await page.evaluate(() => ((JSON.parse(localStorage.getItem('mathpath:v1')).profiles.Test.wk || {}).n || 0));
+      if (after !== before + 1) fail(ctx, 'opening the example was not counted');
+      await page.click('#wkBtn'); if (await page.$('.wk')) fail(ctx, 'the example did not close');
+    }
+  }
+
+  /* MPA-15: play hub, a story adventure (one question missed on purpose: the story still moves on) and a fact game */
+  if (!ONLY_T && (!ONLY_G || ONLY_G === '1')) {
+    ctx = 'play hub';
+    await page.goto(`${base}#/play`); await page.waitForSelector('.fsets', { timeout: 3000 }).catch(() => fail(ctx, 'play page did not open'));
+    if ((await page.$$('.fset')).length < 7) fail(ctx, 'fact sets missing');
+    if (!(await page.$('a[href^="#/s/"]'))) fail(ctx, 'no story start button');
+    ctx = 'story adventure';
+    await page.goto(`${base}#/s/g1_5?l=1`); await page.waitForSelector('.scene', { timeout: 3000 }).catch(() => fail(ctx, 'story did not start'));
+    for (let i = 0; i < 5; i++) {
+      const q = await cur(); if (!q) { fail(ctx, 'no question'); break; }
+      const scene = await page.$eval('.scene', e => e.innerText).catch(() => '');
+      if (!new RegExp(`Part ${i + 1} of 5`).test(scene) || /undefined|NaN/.test(scene)) fail(ctx, `scene ${i + 1} looks wrong: ` + plain(scene).slice(0, 100));
+      if (i === 1) await missIt(); else await answer(q, q.a);
+      await page.waitForTimeout(20);
+      const line = await page.$eval('.fb.story', e => e.innerText).catch(() => '');
+      if (!line) fail(ctx, `no story line after question ${i + 1}`);
+      const nb = await page.$('#nextBtn'); if (!nb) { fail(ctx, 'no Next button'); break; }
+      await nb.click(); await page.waitForTimeout(15);
+    }
+    const end = await page.$eval('.result', e => e.innerText).catch(() => '');
+    if (!/The end/.test(end) || !/4\/5/.test(end)) fail(ctx, 'story ending looks wrong: ' + plain(end).slice(0, 120));
+    ctx = 'beat your best';
+    await page.goto(`${base}#/f/add20?l=2`); await page.waitForSelector('.fhead', { timeout: 3000 }).catch(() => fail(ctx, 'fact game did not start'));
+    for (let i = 0; i < 10; i++) {
+      const q = await cur(); if (!q) { fail(ctx, 'no question'); break; }
+      if (!/^\d+$/.test(q.a)) fail(ctx, 'not a fact: ' + q.a);
+      await answer(q, q.a); await page.waitForTimeout(15);
+      const nb = await page.$('#nextBtn'); if (!nb) { fail(ctx, 'no Next button'); break; }
+      await nb.click(); await page.waitForTimeout(15);
+    }
+    const fr = await page.$eval('.result', e => e.innerText).catch(() => '');
+    if (!/10 right on the first try/.test(fr)) fail(ctx, 'fact score looks wrong: ' + plain(fr).slice(0, 120));
+    const pr = await page.evaluate(() => JSON.parse(localStorage.getItem('mathpath:v1')).profiles.Test);
+    if (!pr.fbest || !pr.fbest['add20:2'] || pr.fbest['add20:2'].ok !== 10) fail(ctx, 'personal best not saved');
+    if (!pr.modes || pr.modes.s.start !== 1 || pr.modes.s.done !== 1 || pr.modes.f.done !== 1) fail(ctx, 'mode use not counted: ' + JSON.stringify(pr.modes));
+  }
+
+  /* MPA-20: short lessons */
+  if (!ONLY_T && (!ONLY_G || ONLY_G === 'K')) {
+    ctx = 'short lesson';
+    await page.goto(`${base}#/t/k6`); await page.waitForSelector('.lsbtn', { timeout: 3000 }).catch(() => fail(ctx, 'no lesson button on the topic page'));
+    await page.click('.lsbtn'); await page.waitForSelector('.ls-stage', { timeout: 3000 }).catch(() => fail(ctx, 'lesson did not open'));
+    const n = await page.evaluate(() => MP.LESSONS.k6.scenes.length);
+    const capOf = () => page.$eval('#lsCap', e => e.innerText).catch(() => '');
+    const c1 = await capOf();
+    if (!c1 || /undefined|NaN/.test(c1)) fail(ctx, 'first caption missing or broken');
+    if (!(await page.$('.ls-stage [role="img"][aria-label]'))) fail(ctx, 'lesson picture has no text alternative');
+    await page.click('[data-act="lsplay"]'); await page.waitForTimeout(30);
+    if (!/Play/.test(await page.$eval('[data-act="lsplay"]', b => b.innerText))) fail(ctx, 'pause did not pause');
+    await page.click('[data-act="lsnext"]'); await page.waitForTimeout(30);
+    if ((await capOf()) === c1 || !/Part 2 of/.test(await page.$eval('.lsplay', e => e.innerText))) fail(ctx, 'Next did not move to scene 2');
+    await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(30);
+    if ((await capOf()) !== c1) fail(ctx, '← key did not go back');
+    for (let i = 0; i < n; i++) { await page.keyboard.press('ArrowRight'); await page.waitForTimeout(25); }
+    await page.waitForSelector('.ls-end', { timeout: 2000 }).catch(() => fail(ctx, 'lesson did not reach the end screen'));
+    if (!(await page.$('.ls-end a[href^="#/q/k6"]'))) fail(ctx, 'no Practice button at the end');
+    const lw = await page.evaluate(() => (JSON.parse(localStorage.getItem('mathpath:v1')).profiles.Test.lessons || {}).k6);
+    if (!lw || lw.n !== 1 || lw.done !== 1) fail(ctx, 'lesson view not counted: ' + JSON.stringify(lw));
+    /* every lesson opens and every scene renders through the app */
+    for (const id of await page.evaluate(() => Object.keys(MP.LESSONS))) {
+      await page.goto(`${base}#/lesson/${id}`); await page.waitForSelector('.ls-stage', { timeout: 3000 }).catch(() => fail(ctx, id + ' did not open'));
+      const k = await page.evaluate(i => MP.LESSONS[i].scenes.length, id);
+      for (let i = 0; i < k; i++) {
+        const txt = await page.$eval('.lsplay', e => e.innerText).catch(() => '');
+        if (/undefined|NaN|\[object/.test(txt)) fail(ctx, `${id} scene ${i + 1} looks broken`);
+        await page.click('[data-act="lsnext"]'); await page.waitForTimeout(10);
+      }
+      if (!(await page.$('.ls-end'))) fail(ctx, id + ' did not finish');
+    }
+  }
+
   /* review, grown-up PIN gate and dashboard */
   if (!ONLY_T) {
     ctx = 'review';
@@ -254,6 +369,8 @@ const plain = s => String(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(
     await page.waitForSelector('.dash', { timeout: 3000 }).catch(() => fail(ctx, 'dashboard did not open after setting the PIN'));
     const dash = await page.$eval('.dash', e => e.innerText).catch(() => '');
     if (!/min/.test(dash) || /undefined|NaN/.test(dash)) fail(ctx, 'dashboard text looks wrong: ' + plain(dash).slice(0, 120));
+    const gtxt = await page.$eval('#app', e => e.innerText).catch(() => '');
+    if (!/Play modes/.test(gtxt) || !/Show me how/.test(gtxt)) fail(ctx, 'play modes and "Show me how" counts missing on the Grown-ups page (MPA-15, MPA-12)');
     /* MPA-14: daily goal setting, reminder fields, and the goal card on Home */
     ctx = 'daily goal';
     await page.selectOption('#goalN', '3').catch(() => fail(ctx, 'goal setting missing'));
@@ -298,6 +415,51 @@ const plain = s => String(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(
     }
     const pc2 = await page.$eval('.planc', e => e.innerText).catch(() => '');
     if (!/(Mini|Full) mock[^]*\(done\)/.test(pc2)) fail(ctx, 'this week\'s mock step not counted as done after a mock was handed in: ' + plain(pc2).slice(0, 200));
+
+    /* MPA-32: Home notice, back up, restore with preview (merge only), hostile file, delete all, unreadable data kept aside */
+    ctx = 'backup';
+    await page.goto(base); await page.waitForSelector('.bknote', { timeout: 3000 }).catch(() => fail(ctx, 'progress-lives-on-this-device notice missing on Home'));
+    await page.click('.bknote [data-act="bkseen"]').catch(() => { }); await page.waitForTimeout(30);
+    if (await page.$('.bknote')) fail(ctx, 'notice did not go away after "Got it"');
+    await page.goto(`${base}#/grownups`);
+    if (await page.$('[data-act="pinok"]')) { await page.fill('#pin1', '2468'); await page.click('[data-act="pinok"]'); }
+    await page.waitForSelector('.bkcard', { timeout: 3000 }).catch(() => fail(ctx, 'back up card missing'));
+    const [bdl] = await Promise.all([page.waitForEvent('download', { timeout: 3000 }).catch(() => null), page.click('[data-act="bkdown"]')]);
+    let bk = null;
+    if (!bdl || !/^mathpath-backup-\d{4}-\d{2}-\d{2}\.json$/.test(bdl.suggestedFilename())) fail(ctx, 'backup file was not offered');
+    else { try { bk = JSON.parse(fs.readFileSync(await bdl.path(), 'utf8')); } catch (e) { fail(ctx, 'backup file is not JSON'); } }
+    const st0 = await page.evaluate(() => JSON.parse(localStorage.getItem('mathpath:v1')));
+    if (bk && (bk.kind !== 'mathpath-backup' || !bk.data.profiles.Test || /"pin"/.test(JSON.stringify(bk)))) fail(ctx, 'backup content looks wrong');
+    if (!st0.bkAt) fail(ctx, 'backup time not recorded');
+    if (bk) {
+      /* the file gets a new learner and LOWER stars for Test: restoring must add Zoe and keep Test's stars */
+      const ids = Object.keys(st0.profiles.Test.prog), id0 = ids[0];
+      bk.data.profiles.Zoe = { name: 'Zoe', av: '🐸', prog: { k1: { best: 2, att: 1, date: 1 } } };
+      ids.forEach(id => { bk.data.profiles.Test.prog[id] = { best: 0, att: 0, date: 0 }; });
+      await page.setInputFiles('#bkFile', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(bk)) });
+      await page.waitForSelector('.bkprev', { timeout: 3000 }).catch(() => fail(ctx, 'restore preview did not show'));
+      const pvt = await page.$eval('.bkprev', e => e.innerText).catch(() => '');
+      if (!/Zoe/.test(pvt) || !/New learner/.test(pvt) || /undefined|NaN/.test(pvt)) fail(ctx, 'preview text looks wrong: ' + plain(pvt).slice(0, 200));
+      await page.click('[data-act="bkrestore"]'); await page.waitForTimeout(50);
+      const st1 = await page.evaluate(() => JSON.parse(localStorage.getItem('mathpath:v1')));
+      if (!st1.profiles.Zoe || st1.profiles.Zoe.prog.k1.best !== 2) fail(ctx, 'restore did not add the new learner');
+      if (id0 && st1.profiles.Test.prog[id0].best !== st0.profiles.Test.prog[id0].best) fail(ctx, 'restore lowered stars');
+      if (st1.current !== 'Test') fail(ctx, 'restore switched the learner');
+      if (!/Restored/.test(await page.$eval('.bkcard', e => e.innerText))) fail(ctx, 'no restore confirmation');
+    }
+    await page.setInputFiles('#bkFile', { name: 'evil.json', mimeType: 'application/json', buffer: Buffer.from('{"kind":"mathpath-backup","v":1,"at":1,"data":{"profiles":{"__proto__":{"prog":{}}}}}') });
+    await page.waitForTimeout(150);
+    if (await page.$('.bkprev') || !/❌/.test(await page.$eval('.bkcard', e => e.innerText))) fail(ctx, 'a hostile file was not refused');
+    await page.click('.bkdel summary'); await page.fill('#delConfirm', 'delete'); await page.click('[data-act="bkwipe"]'); await page.waitForTimeout(30);
+    if (!(await page.evaluate(() => JSON.parse(localStorage.getItem('mathpath:v1')).profiles.Test))) fail(ctx, 'data deleted without typing DELETE exactly');
+    await page.click('.bkdel summary').catch(() => { }); await page.fill('#delConfirm', 'DELETE'); await page.click('[data-act="bkwipe"]'); await page.waitForTimeout(50);
+    const st2 = await page.evaluate(() => JSON.parse(localStorage.getItem('mathpath:v1')));
+    if (Object.keys(st2.profiles).length || !/#\/who/.test(page.url())) fail(ctx, 'delete all did not clear the learners');
+    await page.evaluate(() => localStorage.setItem('mathpath:v1', '{broken'));
+    await page.reload(); await page.waitForTimeout(80);
+    const wv = await page.$eval('#warn', e => !e.hidden && e.innerText).catch(() => '');
+    if (!/could not be read/.test(wv || '')) fail(ctx, 'no warning for unreadable saved data');
+    if ((await page.evaluate(() => localStorage.getItem('mathpath:v1:unreadable'))) !== '{broken') fail(ctx, 'unreadable data was not kept aside');
   }
 
   await browser.close(); server.close();

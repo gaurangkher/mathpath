@@ -177,7 +177,7 @@ carries `q.ia` (see the file header); `q.v` is the print version, so worksheets 
 place-value chart, and the answer key prints the answer. Build accepts any blocks that make the number unless the question asks for an
 exact count ("Build 43 using exactly 3 tens"). Levels: Easy has more labels on the number line, fewer cards and the running total of
 blocks; Hard has only the end labels, numbers made from the same digits to order (or greatest first), uneven sorts with a trickier rule and a trade in build.
-Pilot topics (`MP.IA_TOPICS`): K Topics 5 and 10, G1 Topics 8–9, G2 Topics 4, 10 and 15, G3 Topic 9, G4 Topics 7 and 12, G5 Topic 1.
+Pilot topics (`MP.IA_TOPICS`): K Topics 5, 9 and 10, G1 Topics 8–9, G2 Topics 4, 10 and 15, G3 Topic 9, G4 Topics 7 and 12, G5 Topics 1 and 10.
 Their generators are appended to the topic and listed in `topic.i`; question 6 of each practice round (slot 5 of each 10 in worksheets)
 is a hands-on one. The audit fails (`no-hands-on`) if a pilot round has none or a hands-on answer key does not score as right; the unit
 tests generate every type at every level, and the browser test plays each kind once with real keyboard and pointer input.
@@ -195,6 +195,53 @@ creases, cutting a folded strip, `gFold`) and counting triangles in a figure (`g
 (`gTwoStep`) in the algebra topics. All are original and re-solved a second way when `MP.debug` is on (brute force over every case or
 every digit assignment, unfolding the paper point by point, column addition with carries, counting one at a time).
 
+Worked examples (MPA-12): after a missed question (or one fixed on a later try) the feedback has a **📖 Show me how** button that opens
+a worked example of the same question type with different numbers (`worked.js`). It fades with the level: Easy shows the objects
+picture (counters, blocks, fraction strips) and every step; Medium shows the drawn model (bar model, number line) and leaves the last
+step for the child (“Your turn”, then **Check my thinking**); Hard shows numbers only, one step at a time. Examples come from
+`MP.WORKED` when the content team has written one for that topic and question type (plain data: question, answer, picture parts such
+as `{ objs: ['🍎', 3] }`, `{ bar: ['?', 3, 2] }`, `{ frac: [8, 3] }`, and 2–6 steps; the format is documented at the top of
+`worked.js`; authored so far for K Topics 6–7, G1 Topic 6, G2 Topic 7, G3 Topic 4, G4 Topics 5 and 9, G5 Topics 2 and 9). Every other
+question type gets a generated example: a fresh question from the same generator, its staged hints (`q.h`) for the pictures and its
+explanation (`q.e`) as the steps. Not shown in the placement check or for contest questions (they have the full-solution ladder). Uses
+are counted per learner (`profile.wk`) and shown on the Grown-ups page. Number lines now appear in every grade: number-line placement
+was added to K Topic 9 (0–20), G5 Topic 1 (thousandths) and G5 Topic 10 (mixed numbers), next to the existing G1–G4 ones.
+
+Play modes (MPA-15, an experiment): **🎮 Play** on Home (`#/play`) and buttons on each lesson page. **📖 Story adventure**
+(`#/s/<topic>?l=<level>`): five questions from the topic carry a short original story (`STORIES` in `play.js`: a fox chasing a kite, a
+rocket to a moon garden, a turtle's treasure map); a right answer moves the hero on and a miss moves the story on too, more gently.
+**⚡ Beat your own best** (`#/f/<set>?l=<level>`): ten bare facts from a fact set (`FACTS`: add/subtract within 10, facts to 20, tens,
+multiplication, division), with no clock on screen; the score is first-try answers and the best per set and level is kept
+(`profile.fbest`; a tie counts as a new best only when it was quicker). Both use the normal question engine, levels, tries, hints,
+read-aloud and “Show me how”; neither changes stars, and misses go to the review list. Rounds are logged for the dashboard and the daily
+goal (kinds `s` and `f`), and `profile.modes` counts starts and finishes per mode for the Grown-ups page (“Play modes (trial)”), so the
+team can see which mode children choose and finish. The open question in the ticket (which mode 5–8 year olds prefer) still needs a
+small moderated test with families.
+
+Short lessons (MPA-20): `lessons.js` holds a 30–90 second illustrated, animated walkthrough for 20 topics (one to four per grade:
+K Topics 1, 6, 7, 10; G1 Topics 3, 8, 10, 13; G2 Topics 4, 8, 9; G3 Topics 4, 7, 9, 14; G4 Topics 3, 8, 12; G5 Topics 9, 12). There is no
+usage data yet, so these are the foundational topics of each grade rather than the "most used". **🎬 Watch the lesson** on the lesson
+page opens `#/lesson/<topic>`: 4–8 scenes, each a picture whose parts pop in one after another and one short caption. Captions are always
+on screen and are read aloud when read-aloud is on for the topic (or with the 🔊 button); the next scene starts when the voice finishes,
+or after a time based on the caption's length. Back / Pause / Next buttons and ← / → keys; reduced motion turns the animation off. The
+end screen links to practice. Views and finishes are counted per learner (`profile.lessons`) and the Grown-ups page lists every lesson so a
+parent can replay one. Lessons are plain data (format at the top of `lessons.js`, reusing the worked-example picture parts plus clocks,
+equal groups, unit-square and hundredths grids, a 0–1 fraction number line, an area model and unit-cube layers), original, and cached
+with the app, so they work offline. The unit tests check every lesson's topic, scene count, length (30–90 s), picture text alternatives
+and read-aloud text; the browser test opens every lesson and steps through it.
+
+Back up and restore (MPA-32): progress lives only in this browser (localStorage). Home shows a one-time notice that progress is on this
+device only, then a reminder 14 days after the last backup (or first use; "Later" snoozes it for 3 days). Grown-ups → **💾 Back up and
+restore**: **Back up progress** downloads `mathpath-backup-<date>.json` (every learner's progress and the reported questions; not the PIN
+or device settings), **Share a backup** where the browser can share files, and **Restore from backup** shows a preview (stars in the file,
+on the device and after restoring, per learner) before a merge that never lowers or deletes anything (`backup.js`: higher stars and level
+stars, joined logs, mocks, review items and goal days, higher garden and counters; a learner reset on this device after the backup was
+made is left alone). Damaged, too large, too deep, newer-version and hostile files (`__proto__` keys, bad names) are refused. The page also
+asks the browser for persistent storage and shows whether it was granted, and **Delete all MathPath data on this device** needs DELETE
+typed. Saved data from before v2 is copied aside (`mathpath:v1:before-v2`) before its stars are cleared, data from a newer version is no
+longer cleared, unreadable data is copied aside (`mathpath:v1:unreadable`) with a warning instead of being overwritten, and a banner says
+when the browser is not saving (private window, full or blocked storage). Cloud sync is MPA-29 / MPA-37.
+
 Accessibility (MPA-24): see `docs/accessibility-audit.md`. Every picture in a question has a text alternative (`S(w, h, inner, cls,
 label)` in `curriculum.js` renders `role="img"` + `aria-label`; only unlabelled, decorative pictures stay `aria-hidden`), colours meet
 4.5 : 1, focus is always visible, and the **Aa** button opens Display options (text size, easy-read font, reduced motion, high
@@ -203,7 +250,7 @@ contrast; `store.a11y`, applied as `a11y-*` classes on `<html>`).
 ## Tests
 
 ```sh
-node scripts/unit_test.js               # pure helpers: daily goal/streak, quiet hours, contest skills map, contest plan, hands-on questions, contest hint ladder and new families (no browser)
+node scripts/unit_test.js               # pure helpers: daily goal/streak, quiet hours, contest skills map, contest plan, hands-on questions, worked examples, play modes, contest hint ladder and new families, backup/restore merge, short lessons (no browser)
 npm i --no-save playwright && npx playwright install chromium
 node scripts/ui_test.js                 # every topic × Easy/Medium/Hard through the real UI (about 10 minutes)
 node scripts/ui_test.js --grade 2       # one grade; also --topics g2_8,g3_9, --levels 1,3, --quiet
@@ -215,7 +262,9 @@ The browser test (MPA-31) plays a full practice round per topic and level in hea
 without broken text, multiple-choice questions have no duplicate choices and include the answer, keypad answers can be typed, the
 right answer is accepted (one question per round is first answered wrong), and the round ends on the results card. It also plays a
 mini mock per contest grade (all right must give full marks), renders a worksheet per topic (answer key matches), and opens the
-grown-up PIN and dashboard. Any JavaScript or console error fails it. CI runs it as the `ui-test` job, one shard per grade, next to
+grown-up PIN and dashboard. It also opens “Show me how” after a missed question at each level in one topic per grade (MPA-12) and plays
+the play page, a story adventure and a fact game (MPA-15). It opens every short lesson and steps through it (MPA-20), and backs up,
+restores (with a lowered-stars file and a hostile file), deletes all data and reloads with unreadable saved data (MPA-32). Any JavaScript or console error fails it. CI runs it as the `ui-test` job, one shard per grade, next to
 `content-audit`; the Netlify deploy on `main` now waits for both.
 
 ## Notes

@@ -5,25 +5,50 @@
   const NOTES = window.MP.NOTES || {};
   const ACTS = window.MP.ACTS || {};
   const DASH = window.MP.DASH;
-  const MSTAT = window.MP.MSTAT, HABIT = window.MP.HABIT, PLAN = window.MP.PLAN, IA = window.MP.IA;
+  const MSTAT = window.MP.MSTAT, HABIT = window.MP.HABIT, PLAN = window.MP.PLAN, IA = window.MP.IA, WK = window.MP.WK, PLAY = window.MP.PLAY;
+  const BK = window.MP.BACKUP, LESSON = window.MP.LESSON;
   const app = document.getElementById('app');
   const KEY = 'mathpath:v1';
   const AVS = ['🦊', '🐼', '🐯', '🐸', '🦄', '🐙', '🚀', '🦖'];
 
-  /* ---------- storage ---------- */
+  /* ---------- storage ----------
+     MPA-32: progress lives only in this browser. Nothing on the device is ever thrown away silently:
+       - before an upgrade changes saved data, the raw original is copied aside (mathpath:v1:before-v2);
+       - data that cannot be read is copied aside (mathpath:v1:unreadable) and a warning is shown, instead of being overwritten;
+       - only data older than v2 is migrated (a newer version's data is kept as it is, never cleared);
+       - when the browser refuses to save (private window, storage full or blocked) a banner says so.
+     Back up / restore and the "progress lives on this device" notices are in backup.js and on the Grown-ups page. */
+  let loadWarn = '', saveErr = false;
+  function keepAside(k, raw) { try { if (localStorage.getItem(k) == null) localStorage.setItem(k, raw); } catch (e) { } }
   function load() {
-    try {
-      const s = JSON.parse(localStorage.getItem(KEY));
-      if (s && s.profiles) {
-        /* v2: topic list was realigned to enVisionMath Common Core (2012); old topic ids no longer match, so clear stars */
-        if (s.v !== 2) { Object.values(s.profiles).forEach(p => { p.prog = {}; }); s.v = 2; }
-        return s;
-      }
-    } catch (e) { }
+    let raw = null;
+    try { raw = localStorage.getItem(KEY); } catch (e) { saveErr = true; }
+    if (raw) {
+      try {
+        const s = JSON.parse(raw);
+        if (s && typeof s === 'object' && s.profiles && typeof s.profiles === 'object') {
+          /* v2: topic list was realigned to enVisionMath Common Core (2012); ids from before v2 no longer match, so their stars are
+             cleared. The original is kept aside first so nothing is lost for good. */
+          if (!(s.v >= 2)) { keepAside(KEY + ':before-v2', raw); Object.values(s.profiles).forEach(p => { if (p && typeof p === 'object') p.prog = {}; }); s.v = 2; }
+          return s;
+        }
+      } catch (e) { }
+      keepAside(KEY + ':unreadable', raw); loadWarn = 'unreadable';
+    }
     return { profiles: {}, current: null, read: false, v: 2 };
   }
   let store = load();
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { } };
+  if (!store.since) store.since = Date.now();
+  const save = () => {
+    try { localStorage.setItem(KEY, JSON.stringify(store)); if (saveErr) { saveErr = false; warnBar(); } }
+    catch (e) { if (!saveErr) { saveErr = true; warnBar(); } }
+  };
+  function warnBar() {
+    const w = document.getElementById('warn'); if (!w) return;
+    const msg = saveErr ? '⚠️ This browser is not saving progress (a private window, full storage or blocked site data). Stars earned now will be gone when MathPath is closed. A grown-up can open MathPath in a normal window, or back up progress on the Grown-ups page.'
+      : loadWarn === 'unreadable' ? '⚠️ Saved progress on this device could not be read, so MathPath started fresh. The old data was kept aside, not deleted. If you have a backup file, a grown-up can restore it on the Grown-ups page.' : '';
+    w.hidden = !msg; w.innerHTML = msg ? `<span>${msg}</span>${loadWarn && !saveErr ? '<button class="btn alt sm" data-act="warnok">OK</button>' : ''}` : '';
+  }
   const me = () => store.profiles[store.current];
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   /* MPA-40: a choice is a label with a picture when the question has picture choices (q.cv), otherwise plain text */
@@ -273,7 +298,7 @@
   const readMode = () => store.readMode || (store.read ? 'on' : 'auto');
   const readOn = t => { const m = readMode(); return m === 'on' || (m === 'auto' && !!t && (t.g === 'K' || t.g === '1')); };
   /* parts: HTML or text strings, spoken one after another */
-  function speak(parts) { if (SAY) SAY.speak([].concat(parts).filter(Boolean).map(SAY.text), RATES[store.rate] || .9); }
+  function speak(parts, done) { return SAY ? SAY.speak([].concat(parts).filter(Boolean).map(SAY.text), RATES[store.rate] || .9, done) : false; }
   const sayQ = q => speak([q.say || q.t, SAY ? SAY.choices(q) : '']);
   function setChip() {
     const c = document.getElementById('profileChip');
@@ -390,6 +415,7 @@
     const earned = T.filter(t => prog(t.id).best > 0);
     const card = g => `<a class="gcard" style="background:${g.color}" href="#/g/${g.id}"><span class="big">${g.emoji}</span><h2>${g.name}</h2><div>${topicsOf(g.id).length} topics</div><div class="meter"><i style="width:${Math.round(100 * got(g.id) / total(g.id))}%"></i></div><small>★ ${got(g.id)} / ${total(g.id)}</small></a>`;
     app.innerHTML = `<div class="hello"><div class="avatar">${p.av}</div><div><h1>Hi, ${esc(p.name)}!</h1><div class="muted">Pick a grade and start learning.</div></div></div>
+      ${backupNote()}
       ${goalCard()}
       ${planCard()}
       ${reviewCard()}
@@ -398,7 +424,7 @@
       <div class="grades">${GRADES.filter(g => !g.contest).map(card).join('')}</div>
       <h2 style="margin-top:26px">🏅 Contest Prep</h2><p class="muted" style="margin-top:0">Brain-teaser practice in the style of Math Kangaroo and MOEMS, with timed mock contests. Great once the grade topics feel comfortable.${PLAN && !cplan() ? ' Preparing for a real contest? A grown-up can make a weekly plan with a countdown on the <a href="#/grownups">Grown-ups</a> page.' : ''}</p>
       <div class="grades">${GRADES.filter(g => g.contest).map(card).join('')}</div>
-      <div class="row" style="margin:18px 0"><a class="btn warn" href="#/w">🖨️ Printable worksheets</a><a class="btn alt" href="#/grownups">👩‍🏫 Grown-ups</a></div>
+      <div class="row" style="margin:18px 0">${PLAY ? '<a class="btn go" href="#/play">🎮 Play: stories and fact challenges</a>' : ''}<a class="btn warn" href="#/w">🖨️ Printable worksheets</a><a class="btn alt" href="#/grownups">👩‍🏫 Grown-ups</a></div>
       <h2>My stickers</h2>${earned.length ? `<div class="shelf">${earned.map(t => `<span title="${esc(t.name)}">${t.icon}</span>`).join('')}</div>` : '<p class="muted">Finish a practice round to earn your first sticker!</p>'}`;
   }
   function reviewCard() {
@@ -451,12 +477,70 @@
     const g = gradeOf(t.g), l = myLv();
     app.innerHTML = `<a class="crumb" href="#/g/${g.id}">← ${g.name}</a>
       <div class="stack" style="--gc:${g.color}"><div class="card lesson"><div class="row"><span style="font-size:2.4rem">${t.icon}</span><div><h1 style="margin:0">${esc(t.name)}</h1><small class="muted">${t.std}</small></div></div>
-      <h3 style="margin-top:14px">Learn</h3><ul>${t.learn.map(l => `<li>${l}</li>`).join('')}</ul><div class="demo">${t.demo()}</div>${stratHtml(t)}</div>
+      <div class="row" style="margin-top:14px"><h3 style="margin:0">Learn</h3>${lessonBtn(t)}</div><ul>${t.learn.map(l => `<li>${l}</li>`).join('')}</ul><div class="demo">${t.demo()}</div>${stratHtml(t)}</div>
       <div class="card stack"><h3 style="margin:0">Choose a level</h3>
         <div class="lvpick" role="group" aria-label="Difficulty level">${[1, 2, 3].map(n => `<button data-act="lvl" data-l="${n}" data-id="${t.id}" class="l${n}${n === l ? ' on' : ''}" aria-pressed="${n === l}"><span>${LV[n].ic} ${LV[n].name}</span>${starsHtml(lvStars(t.id, n))}</button>`).join('')}</div>
         <p class="muted lvnote">${LVNOTE[l]}</p></div>
-      <div class="row"><a class="btn go" href="#/q/${t.id}?l=${l}">▶ Practice · ${LV[l].name}</a><a class="btn alt" href="#/w?t=${t.id}&l=${l}">🖨️ Print worksheet</a></div>
+      <div class="row"><a class="btn go" href="#/q/${t.id}?l=${l}">▶ Practice · ${LV[l].name}</a>${PLAY && !g.contest ? `<a class="btn alt" href="#/s/${t.id}?l=${l}">📖 Story adventure</a>${PLAY.topicFacts(t.id).map(f => `<a class="btn alt" href="#/f/${f}?l=${l}">⚡ Beat your best: ${esc(PLAY.FACTS[f].name)}</a>`).join('')}` : ''}<a class="btn alt" href="#/w?t=${t.id}&l=${l}">🖨️ Print worksheet</a></div>
       <div class="row muted">Best: ${starsHtml(prog(t.id).best)} &nbsp; Rounds played: ${prog(t.id).att}</div>${homeHtml(t, l)}${notesHtml(t)}</div>`;
+  }
+
+  /* ---------- short lessons (MPA-20) ----------
+     #/lesson/<topic>: a 30–90 second illustrated walkthrough from lessons.js. Scenes play by themselves: the picture parts pop in,
+     the caption is shown (always) and read aloud when read-aloud is on for the topic or the 🔊 button is on; the next scene starts
+     when the voice has finished (or after a time based on the caption's length when there is no voice). Back, pause/play, next and
+     sound buttons, ← / → keys. Views and finishes are counted per learner (profile.lessons) for the Grown-ups page. */
+  let LS = null;
+  const lessonBtn = t => LESSON && LESSON.has(t.id) ? `<a class="btn go sm lsbtn" href="#/lesson/${t.id}">🎬 Watch the lesson <span class="lsmin">(about ${LESSON.minutes(t.id)} min)</span></a>` : '';
+  function lsStop() {
+    if (!LS) return;
+    if (LS.timer) { clearTimeout(LS.timer); LS.timer = null; }
+    LS.tok = (LS.tok || 0) + 1;
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
+  }
+  function startLesson(id) {
+    const t = topic(id), L = LESSON && LESSON.LESSONS[id];
+    if (!t || !L) return go(t ? '/t/' + id : '/');
+    LS = { id, t, L, i: 0, play: true, sound: readOn(t), end: false, tok: 0 };
+    const u = (me().lessons = me().lessons || {}), r = (u[id] = u[id] || { n: 0, done: 0 }); r.n++; r.last = Date.now(); save();
+    drawLesson(); lsRun();
+  }
+  function lsRun() {
+    if (!LS || LS.end) return;
+    lsStop();
+    const sc = LS.L.scenes[LS.i], tok = LS.tok, ms = LESSON.sceneMs(sc, RATES[store.rate] || .9);
+    const next = () => { if (LS && LS.tok === tok && LS.play) lsGo(LS.i + 1); };
+    const spoke = LS.sound && speak([sc.cap], LS.play ? () => { if (LS && LS.tok === tok) { clearTimeout(LS.timer); LS.timer = setTimeout(next, 1200); } } : null);
+    /* with a voice, the end of speech moves on; the timer is only a fallback for voices that never report the end */
+    if (LS.play) LS.timer = setTimeout(next, spoke ? ms * 2.5 : ms);
+  }
+  function lsGo(i) {
+    if (!LS) return;
+    if (i >= LS.L.scenes.length) { lsStop(); LS.end = true; LS.play = false; const r = me().lessons && me().lessons[LS.id]; if (r) { r.done++; save(); } return drawLesson(); }
+    LS.i = Math.max(0, i); LS.end = false; drawLesson(); if (LS.play || LS.sound) lsRun();
+  }
+  function drawLesson() {
+    const { t, L } = LS, g = gradeOf(t.g), n = L.scenes.length, sc = L.scenes[LS.i], l = myLv();
+    const fa = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.act : '';
+    const dots = `<div class="ls-dots" aria-hidden="true">${L.scenes.map((x, i) => `<i class="${LS.end || i < LS.i ? 'done' : i === LS.i ? 'on' : ''}"></i>`).join('')}</div>`;
+    const body = LS.end
+      ? `<div class="ls-end"><div style="font-size:3rem" aria-hidden="true">🎉</div><h2 style="margin:0">That’s the lesson!</h2><p class="muted" style="margin:0">Now try it yourself.</p>
+         <div class="row" style="justify-content:center"><a class="btn go" href="#/q/${t.id}?l=${l}">▶ Practice · ${LV[l].name}</a><button class="btn alt" data-act="lsreplay">🔁 Watch again</button><a class="btn alt" href="#/t/${t.id}">${t.icon} Back to the topic</a></div></div>`
+      : `<div class="ls-stage" id="lsStage">${LESSON.pic(sc)}</div><p class="ls-cap" id="lsCap"${LS.sound ? '' : ' aria-live="polite"'}>${esc(sc.cap)}</p>`;
+    app.innerHTML = `<a class="crumb" href="#/t/${t.id}">✕ Close the lesson</a>
+      <section class="card lsplay" aria-labelledby="lsh" style="--gc:${g.color}"><div class="row"><h1 id="lsh">🎬 ${esc(L.name)}</h1><div class="spacer"></div><span class="muted">${LS.end ? `${n} of ${n}` : `Part ${LS.i + 1} of ${n}`}</span></div>
+      ${body}${dots}
+      ${LS.end ? '' : `<div class="row ls-ctl"><button class="btn alt sm" data-act="lsback" ${LS.i ? '' : 'disabled'} aria-label="Back">◀ Back</button>
+        <button class="btn ${LS.play ? 'alt' : 'go'} sm" data-act="lsplay" aria-label="${LS.play ? 'Pause' : 'Play'}">${LS.play ? '⏸ Pause' : '▶ Play'}</button>
+        <button class="btn alt sm" data-act="lsnext" aria-label="${LS.i === n - 1 ? 'Finish' : 'Next'}">${LS.i === n - 1 ? 'Finish ▶' : 'Next ▶'}</button>
+        <button class="btn alt sm" data-act="lssound" aria-pressed="${LS.sound}" aria-label="Read the captions aloud">${LS.sound ? '🔊 Sound on' : '🔇 Sound off'}</button></div>`}
+      <p class="muted" style="margin:0;font-size:.85rem">${esc(t.name)} · ${t.std}</p></section>`;
+    const f = fa && document.querySelector(`.lsplay [data-act="${fa}"]:not([disabled])`); if (f) f.focus({ preventScroll: true });
+  }
+  function lessonsHtml() {
+    if (!LESSON) return '';
+    const ids = Object.keys(LESSON.LESSONS).filter(topic), w = (me() && me().lessons) || {}, seen = ids.filter(id => w[id]);
+    return `<p class="muted" style="margin:0;font-size:.9rem">🎬 Short lessons (about a minute, with captions and read-aloud) play from the lesson page${me() ? `; ${esc(me().name)} has watched ${seen.length} of ${ids.length}` : ''}. Replay one: ${ids.map(id => { const t = topic(id); return `<a href="#/lesson/${id}">${gradeOf(t.g).short === 'K' ? 'K' : 'Gr ' + gradeOf(t.g).short} · ${esc(LESSON.LESSONS[id].name)}</a>${w[id] && w[id].done ? ' ✓' : ''}`; }).join(', ')}.</p>`;
   }
 
   /* ---------- report a question (MPA-22) ----------
@@ -663,6 +747,8 @@
     Z.res[Z.i] = first;
     if (Z.place) return placeSettle(first);
     if (Z.review) { if (logReview(q, first)) Z.retired++; save(); return; }
+    /* MPA-15 play modes: no stars and no level changes; misses still go to the review list */
+    if (Z.story || Z.facts) { if (first) Z.score++; else { logMiss(q); save(); } return; }
     if (first) Z.score += q.lv < Z.l ? .5 : 1; /* easier-than-chosen questions count half so adaptivity cannot inflate stars */
     else { logMiss(q); save(); }
     if (first) { Z.up++; Z.down = 0; if (Z.up >= 2 && Z.cur < 3) { Z.cur++; Z.up = 0; } }
@@ -670,7 +756,7 @@
   }
   function renderQ() {
     const q = Z.qs[Z.i], ql = LV[q.lv] ? q.lv : Z.l;
-    if (Z.review || Z.place) Z.t = topic(q.topic);
+    if (Z.review || Z.place || Z.facts) Z.t = topic(q.topic);
     const g = gradeOf(Z.t.g), hasTok = q.t.includes('{_}');
     const blank = q.c ? '<span class="blank">?</span>' : '<span class="blank" id="blank">&nbsp;&nbsp;</span>';
     /* MPA-21: hands-on questions (q.ia) draw their own widget in place of the picture and answer with a Check button */
@@ -681,12 +767,12 @@
       : `${hasTok ? '' : `<div class="ansbox" id="blank"></div>${q.u ? ' ' + q.u : ''}`}
          <div class="pad${q.k === 'dec' ? ' dec' : ''}">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-act="k" data-v="${n}">${n}</button>`).join('')}${q.k === 'dec' ? '<button data-act="k" data-v="." aria-label="Decimal point">.</button>' : '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>'}<button data-act="k" data-v="0">0</button>${q.k === 'dec' ? '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>' : ''}<button class="enter${q.k === 'dec' ? ' wide' : ''}" data-act="k" data-v="enter" aria-label="Check">✔</button></div>`;
     const bar = Z.place ? Math.round(Z.i * 100 / PLACE_MAX) : Math.round(Z.i * 100 / Z.n);
-    app.innerHTML = `<a class="crumb" href="${Z.review || Z.place ? '#/' : '#/t/' + Z.t.id}">✕ Quit</a>
+    app.innerHTML = `<a class="crumb" href="${Z.story || Z.facts ? '#/play' : Z.review || Z.place ? '#/' : '#/t/' + Z.t.id}">✕ Quit</a>
       <div class="qtop"><div class="bar"><i style="width:${bar}%;background:${g.color}"></i></div><b>${Z.place ? `Question ${Z.i + 1}` : `${Z.i + 1}/${Z.n}`}</b>${Z.place ? '<span class="lvb l2">🧭 Placement</span>' : `<span class="lvb l${ql}">${Z.review ? '🔁 ' : ''}${LV[ql].ic} ${LV[ql].name}</span>`}${(ql === 1 || q.cl) && !Z.place ? `<button class="speak" data-act="hint" id="hintBtn" aria-label="Hint${q.cl ? ', step 1 of 3' : q.h ? `, step 1 of ${q.h.length}` : ''}">💡</button>` : ''}<button class="speak" data-act="speak" aria-label="Read aloud">🔊</button><button class="speak rep" data-act="report" aria-label="Report this question" title="Report a confusing question">🚩</button></div>
-      ${Z.review ? `<div class="muted" style="margin:-4px 0 8px">Review · ${Z.t.icon} ${esc(Z.t.name)}</div>` : ''}${Z.place ? `<div class="muted" style="margin:-4px 0 8px">${Z.t.icon} ${esc(Z.t.name)}</div>` : ''}<div class="card qcard"><div class="qprompt">${q.t.replace('{_}', blank)}</div><div class="qvis">${q.ia && IA ? IA.html(q) : q.v}</div>${ans}<div id="hintbox"></div><div id="fb"></div><div id="repbox"></div></div>`;
-    Z.tries = 0; Z.locked = false; Z.input = ''; Z.max = Z.place ? 1 : LV[ql].tries; Z.hit = null; Z.hs = 0; Z.sol = false;
+      ${Z.review ? `<div class="muted" style="margin:-4px 0 8px">Review · ${Z.t.icon} ${esc(Z.t.name)}</div>` : ''}${Z.place ? `<div class="muted" style="margin:-4px 0 8px">${Z.t.icon} ${esc(Z.t.name)}</div>` : ''}${Z.story ? storyHead() : ''}${Z.facts ? factHead() : ''}<div class="card qcard"><div class="qprompt">${q.t.replace('{_}', blank)}</div><div class="qvis">${q.ia && IA ? IA.html(q) : q.v}</div>${ans}<div id="hintbox"></div><div id="fb"></div><div id="wkbox"></div><div id="repbox"></div></div>`;
+    Z.tries = 0; Z.locked = false; Z.input = ''; Z.max = Z.place ? 1 : LV[ql].tries; Z.hit = null; Z.hs = 0; Z.sol = false; Z.wk = null;
     if (q.ia && IA) IA.mount(app.querySelector('.qvis'), q);
-    if (readOn(Z.t)) sayQ(q);
+    if (readOn(Z.t)) { if (Z.story) speak([Z.i ? '' : Z.story.intro, Z.story.ch[Z.i].say, q.say || q.t, SAY ? SAY.choices(q) : '']); else sayQ(q); }
     window.scrollTo(0, 0);
   }
   /* MPA-39 staged hints: each 💡 press shows the next stage, from objects to a drawn model to the number sentence.
@@ -719,14 +805,14 @@
     if (!Z || Z.locked) return;
     const q = Z.qs[Z.i], fb = document.getElementById('fb'), ok = q.ia && IA ? IA.check(q, val) : q.c ? String(val) === q.a : (val !== '' && Number(val) === Number(q.a));
     /* built after settle(): in a placement check, settle decides whether another question follows */
-    const next = () => { const last = Z.i === Z.n - 1; return `<div style="margin-top:12px;text-align:center"><button class="btn go" data-act="next" id="nextBtn">${last ? (Z.review ? 'Finish review ✅' : Z.place ? 'See my starting point 🧭' : 'See my stars ⭐') : 'Next →'}</button></div>`; };
+    const next = () => { const last = Z.i === Z.n - 1; return `<div style="margin-top:12px;text-align:center"><button class="btn go" data-act="next" id="nextBtn">${last ? (Z.review ? 'Finish review ✅' : Z.place ? 'See my starting point 🧭' : Z.story ? 'See the ending 🎉' : Z.facts ? 'See my score ⚡' : 'See my stars ⭐') : Z.story ? 'On with the story →' : 'Next →'}</button></div>`; };
     if (ok) {
       const first = Z.tries === 0 && !Z.sol;
       Z.locked = true; settle(first); if (first) burst(); else if (Z.tries) Z.fix++;
       if (q.ia && IA) { IA.lock(true); const cb = document.getElementById('iaCheck'); if (cb) cb.remove(); }
       document.querySelectorAll('.choice').forEach(b => { if (b.dataset.v === String(val)) b.classList.add('right'); });
-      if (readOn(Z.t)) speak([Z.tries === 0 ? 'Great job!' : 'You got it!']);
-      fb.innerHTML = `<div class="fb ok">${first ? '🎉 Great job!' : '✅ You got it!'}${Z.sol && !Z.tries ? ' <span class="muted">You used the full solution, so this one does not count toward stars. Next time, try stopping at the strategy hint.</span>' : ''}${q.e ? `<p>${q.e}</p>` : ''}</div>` + next();
+      if (readOn(Z.t)) speak([Z.tries === 0 ? 'Great job!' : 'You got it!', Z.story ? Z.story.ch[Z.i].win : '']);
+      fb.innerHTML = `<div class="fb ok">${first ? '🎉 Great job!' : '✅ You got it!'}${Z.sol && !Z.tries ? ' <span class="muted">You used the full solution, so this one does not count toward stars. Next time, try stopping at the strategy hint.</span>' : ''}${q.e ? `<p>${q.e}</p>` : ''}</div>` + storyFb(true) + (Z.tries ? wkBtn(q) : '') + next();
     } else {
       Z.tries++;
       const hit = misOf(q, val);
@@ -736,9 +822,9 @@
         Z.locked = true; settle(false);
         document.querySelectorAll('.choice').forEach(b => { if (b.dataset.v === q.a) b.classList.add('right'); });
         if (q.ia && IA) { IA.lock(false); const cb = document.getElementById('iaCheck'); if (cb) cb.remove(); }
-        if (readOn(Z.t)) speak([`${Z.place ? 'Good try!' : 'Not quite.'} The answer is ${q.cv ? 'picture ' + q.a : q.a}${q.u ? ' ' + q.u : ''}.`]);
+        if (readOn(Z.t)) speak([`${Z.place ? 'Good try!' : 'Not quite.'} The answer is ${q.cv ? 'picture ' + q.a : q.a}${q.u ? ' ' + q.u : ''}.`, Z.story ? Z.story.ch[Z.i].miss : '']);
         fb.innerHTML = Z.place ? `<div class="fb hint">Good try! The answer is <b>${esc(q.a)}</b>${q.u ? ' ' + q.u : ''}. Let’s keep going. 💪</div>` + next()
-          : `<div class="fb no">Not quite. The answer is <b>${esc(q.a)}</b>${q.u ? ' ' + q.u : ''}.${Z.hit ? `<p class="mis">🤔 ${Z.hit.msg}</p>` : ''}${q.e ? `<p>${q.e}</p>` : ''}</div>` + next();
+          : `<div class="fb no">Not quite. The answer is <b>${esc(q.a)}</b>${q.u ? ' ' + q.u : ''}.${Z.hit ? `<p class="mis">🤔 ${Z.hit.msg}</p>` : ''}${q.e ? `<p>${q.e}</p>` : ''}</div>` + storyFb(false) + wkBtn(q) + next();
       } else {
         Z.input = ''; showBlank();
         /* MPA-39: at Easy a wrong try reveals the next staged hint (objects → picture → number sentence) when the question has one */
@@ -752,10 +838,46 @@
     }
     const nb = document.getElementById('nextBtn'); if (nb) nb.focus({ preventScroll: true });
   }
+  /* ---------- worked examples (MPA-12) ----------
+     After a missed question (or one fixed on a later try), "Show me how" opens a worked example of the same question type with
+     different numbers (worked.js). It fades with the level: Easy shows the objects and every step; Medium shows the drawn model
+     and leaves the last step for the child ("Your turn"); Hard shows numbers only, one step at a time. Not in the placement
+     check or contest questions (those have their own full solution). Each opening is counted per learner for the Grown-ups page. */
+  const wkBtn = q => WK && !Z.place && !q.cl ? `<div class="wkrow"><button class="btn alt sm" data-act="wk" id="wkBtn" aria-controls="wkbox" aria-expanded="false">📖 Show me how</button></div>` : '';
+  function showWorked() {
+    const q = Z && Z.qs[Z.i], box = document.getElementById('wkbox'), btn = document.getElementById('wkBtn');
+    if (!q || !box || !WK) return;
+    if (Z.wk) { box.innerHTML = ''; Z.wk = null; if (btn) { btn.setAttribute('aria-expanded', 'false'); btn.textContent = '📖 Show me how'; } return; }
+    const w = WK.build(q, seedNow(), q.lv);
+    if (!w) { box.innerHTML = `<div class="fb hint">💡 ${Z.t.learn.join(' ')}</div>`; return; }
+    w.shown = w.mode === 'all' ? w.steps.length : w.mode === 'last' ? w.steps.length - 1 : 1;
+    Z.wk = w;
+    const p = me(), u = (p.wk = p.wk || { n: 0, t: {} }); u.n++; u.t[q.topic] = (u.t[q.topic] || 0) + 1; u.last = Date.now(); save();
+    if (btn) { btn.setAttribute('aria-expanded', 'true'); btn.textContent = '📖 Hide the example'; }
+    drawWorked(false);
+    if (readOn(Z.t)) sayWorked();
+    const c = box.querySelector('.wk'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
+  }
+  function drawWorked(grew) {
+    const w = Z && Z.wk, box = document.getElementById('wkbox'); if (!w || !box) return;
+    const more = w.shown < w.steps.length, n = w.steps.length;
+    const ch = w.choices ? `<div class="wk-ch">${w.choices.map(c => `<span class="${!more && c === w.a ? 'on' : ''}">${esc(c)}</span>`).join('')}</div>` : '';
+    box.innerHTML = `<section class="card wk" aria-labelledby="wkh"><div class="row"><h3 id="wkh" style="margin:0">📖 Here’s how</h3><span class="lvb l${w.level}">${w.rep.ic} With ${w.rep.name}</span><div class="spacer"></div><button class="speak" data-act="wksay" aria-label="Read the example aloud">🔊</button></div>
+      <p class="muted" style="margin:4px 0 8px">A new question of the same kind, with different numbers.</p>
+      <div class="wk-q">${w.q}</div>${ch}${w.pic ? `<div class="wk-pic">${w.pic}</div>` : ''}
+      <ol class="wk-steps" aria-live="polite">${w.steps.slice(0, w.shown).map((s, i) => `<li${grew && i === w.shown - 1 ? ' class="new"' : ''}>${s}</li>`).join('')}${more && w.mode === 'last' ? '<li class="wk-mine">🙋 Your turn: what is the last step?</li>' : ''}</ol>
+      ${more ? `<button class="btn ${w.mode === 'last' ? 'warn' : 'alt'} sm" data-act="wkmore" id="wkMore">${w.mode === 'last' ? '✔ Check my thinking' : `Next step ▸ <span class="muted">(${w.shown} of ${n})</span>`}</button>` : ''}</section>`;
+  }
+  function sayWorked() {
+    const w = Z && Z.wk; if (!w) return;
+    speak([w.say || w.q].concat(w.steps.slice(0, w.shown)));
+  }
   function nextQ() {
     if (Z.i < Z.n - 1) { Z.i++; if (!Z.review && Z.qs.length <= Z.i) Z.qs.push(Z.place ? placeQ() : drawQ()); renderQ(); }
     else if (Z.place) finishPlace();
     else if (Z.review) finishReview();
+    else if (Z.story) finishStory();
+    else if (Z.facts) finishFacts();
     else finishQuiz();
   }
   function finishReview() {
@@ -793,6 +915,84 @@
       <div class="row" style="justify-content:center">${up ? `<a class="btn warn" href="#/q/${id}?l=${up}">Try ${LV[up].name} ${LV[up].ic}</a>` : ''}${down ? `<a class="btn warn" href="#/q/${id}?l=${down}">Try ${LV[down].name} ${LV[down].ic} first</a>` : ''}<a class="btn go" href="#/q/${id}?l=${Z.l}" data-redo="1">↻ Practice again</a>${revDue().length ? '<a class="btn alt" href="#/r">🔁 Review</a>' : ''}${nx ? `<a class="btn" href="#/t/${nx.id}">Next topic →</a>` : ''}<a class="btn alt" href="#/w?t=${id}">🖨️ Worksheet</a><a class="btn alt" href="#/g/${Z.t.g}">All topics</a></div></div>`;
     if (stars) burst();
     window.scrollTo(0, 0);
+  }
+
+  /* ---------- play modes (MPA-15): story adventure and "beat your own best" (play.js) ---------- */
+  const lastStory = () => (me().modes && me().modes.story) || null;
+  function startStory(id, l) {
+    const t = topic(id); if (!t || !PLAY || gradeOf(t.g).contest) return go('/play');
+    l = LV[l] ? l : myLv();
+    const sd = seedNow(), st = PLAY.story(sd, lastStory()), qs = makeSet([id], PLAY.STORY_N, sd, l, recentSet(id));
+    PLAY.count(me(), 's', 'start', Date.now()); me().modes.story = st.id; save();
+    Z = { story: st, t, l, n: qs.length, qs, res: [], i: 0, score: 0, tries: 0, max: LV[l].tries, input: '', locked: false, fix: 0, mis: [], t0: Date.now() };
+    renderQ();
+  }
+  function startFacts(fid, l) {
+    const fs = PLAY && PLAY.FACTS[fid]; if (!fs) return go('/play');
+    l = LV[l] ? l : myLv();
+    const qs = PLAY.factRound(fid, l, seedNow()); if (!qs.length) return go('/play');
+    PLAY.count(me(), 'f', 'start', Date.now()); save();
+    Z = { facts: fs, fid, t: topic(qs[0].topic), l, n: qs.length, qs, res: [], i: 0, score: 0, tries: 0, max: LV[l].tries, input: '', locked: false, fix: 0, mis: [], t0: Date.now(), best: PLAY.best(me(), fid, l) };
+    renderQ();
+  }
+  /* the hero walks along a trail of the five scenes; scenes already passed are ticked */
+  function storyHead() {
+    const st = Z.story, ch = st.ch[Z.i];
+    const trail = st.ch.map((c, i) => `<span class="${i < Z.i ? 'done' : i === Z.i ? 'here' : ''}">${i === Z.i ? st.hero : i < Z.i ? '✔' : c.em}</span>`).join('<i></i>') + `<i></i><span>${st.end.em}</span>`;
+    return `<div class="card scene"><div class="row" style="gap:8px"><b>📖 ${esc(st.title)}</b><span class="muted">Part ${Z.i + 1} of ${Z.n}</span></div>
+      <div class="trail" aria-hidden="true">${trail}</div>${Z.i ? '' : `<p class="sintro">${esc(st.intro)}</p>`}<p class="ssay"><span class="sem" aria-hidden="true">${ch.em}</span> ${esc(ch.say)}</p></div>`;
+  }
+  const storyFb = ok => Z.story ? `<div class="fb story">${Z.story.hero} ${esc(ok ? Z.story.ch[Z.i].win : Z.story.ch[Z.i].miss)}</div>` : '';
+  function factHead() {
+    const b = Z.best;
+    return `<div class="fhead card"><b>${Z.facts.ic} ${esc(Z.facts.name)}</b><span>Right first try: <b>${Z.score}</b></span>${b ? `<span>Your best: <b>${b.ok}</b> of ${b.n}</span>` : '<span class="muted">First try at this one!</span>'}<span class="muted">No clock. Take your time.</span></div>`;
+  }
+  function finishStory() {
+    const hit = logRound('s', Z.qs, Z.res, (Date.now() - Z.t0) / 1000); PLAY.count(me(), 's', 'done', Date.now()); save();
+    const ok = Z.res.filter(Boolean).length, st = Z.story, gr = growRound(Z.fix);
+    app.innerHTML = `<div class="card result stack"><div style="font-size:3rem">${st.end.em}</div><h1>The end!</h1><p class="story-end"><b>${esc(st.title)}:</b> ${esc(st.end.say)}</p>
+      <div class="stats"><div class="stat"><b>${ok}/${Z.n}</b>right on the first try</div>${Z.fix ? `<div class="stat"><b>${Z.fix}</b>mistake${Z.fix > 1 ? 's' : ''} fixed 💪</div>` : ''}<div class="stat"><b>${lvTag(Z.l)}</b>level</div></div>
+      <p class="muted" style="margin:0">Story rounds don’t change your stars. Any missed questions come back in Review.</p>${misList(Z.mis)}${goalHtml(hit)}${growHtml(gr)}
+      <div class="row" style="justify-content:center"><a class="btn go" href="#/s/${Z.t.id}?l=${Z.l}" data-replay="1">📖 Another story</a><a class="btn alt" href="#/t/${Z.t.id}">${Z.t.icon} ${esc(Z.t.name)}</a><a class="btn alt" href="#/play">🎮 Play</a><a class="btn" href="#/">🏠 Home</a></div></div>`;
+    if (readOn(Z.t)) speak([st.end.say]);
+    burst(); window.scrollTo(0, 0);
+  }
+  function finishFacts() {
+    const sec = (Date.now() - Z.t0) / 1000, ok = Z.score, hit = logRound('f', Z.qs, Z.res, sec);
+    const r = PLAY.record(me(), Z.fid, Z.l, ok, sec, Date.now()); PLAY.count(me(), 'f', 'done', Date.now()); save();
+    const gr = growRound(Z.fix), msg = PLAY.factMsg(r, ok);
+    app.innerHTML = `<div class="card result stack"><div style="font-size:3rem">${r.isNew ? '🏅' : '⚡'}</div><h1>${ok} right on the first try!</h1><p class="fmsg">${esc(msg)}</p>
+      <div class="stats"><div class="stat"><b>${ok}/${Z.n}</b>this round</div><div class="stat"><b>${r.best.ok}/${r.best.n}</b>your best on ${LV[Z.l].name}</div>${Z.fix ? `<div class="stat"><b>${Z.fix}</b>fixed 💪</div>` : ''}</div>
+      ${misList(Z.mis)}${goalHtml(hit)}${growHtml(gr)}
+      <div class="row" style="justify-content:center"><a class="btn go" href="#/f/${Z.fid}?l=${Z.l}" data-replay="1">⚡ Try again</a>${Z.l < 3 && ok >= 9 ? `<a class="btn warn" href="#/f/${Z.fid}?l=${Z.l + 1}">Try ${LV[Z.l + 1].name} ${LV[Z.l + 1].ic}</a>` : ''}<a class="btn alt" href="#/play">🎮 Play</a><a class="btn" href="#/">🏠 Home</a></div></div>`;
+    if (readOn(Z.t)) speak([msg]);
+    if (ok) burst(); window.scrollTo(0, 0);
+  }
+  /* topics for "start a story": the 3 most recently practised, then the placement topics, then the first topics of K–2 */
+  function storyTopics() {
+    const p = me(), ids = Object.entries(p.prog || {}).filter(([id]) => topic(id) && !gradeOf(topic(id).g).contest).sort((a, b) => (b[1].date || 0) - (a[1].date || 0)).map(x => x[0]);
+    ((p.place && p.place.topics) || []).concat(['k1', 'g1_1', 'g2_1']).forEach(id => { if (topic(id) && !ids.includes(id)) ids.push(id); });
+    return ids.slice(0, 3).map(topic);
+  }
+  function viewPlay() {
+    if (!PLAY) return go('/');
+    const l = myLv();
+    app.innerHTML = `<a class="crumb" href="#/">← Home</a><div class="stack"><h1 style="margin:0">🎮 Play</h1>
+      <p class="muted" style="margin:0">Two more ways to practise, with the same questions and levels. No timers, no leaderboards.</p>
+      <div class="card stack"><h3 style="margin:0">Level</h3><div class="lvpick" role="group" aria-label="Difficulty level">${[1, 2, 3].map(n => `<button data-act="plvl" data-l="${n}" class="l${n}${n === l ? ' on' : ''}" aria-pressed="${n === l}"><span>${LV[n].ic} ${LV[n].name}</span></button>`).join('')}</div></div>
+      <div class="card stack"><h2 style="margin:0">📖 Story adventure</h2><p style="margin:0">Answer ${PLAY.STORY_N} questions to move a short story along. A miss never stops the story.</p>
+        <div class="row">${storyTopics().map(t => `<a class="btn go" href="#/s/${t.id}?l=${l}">${t.icon} ${esc(t.name)}</a>`).join('')}</div>
+        <p class="muted" style="margin:0">Or open any topic and press <b>📖 Story adventure</b>.</p></div>
+      <div class="card stack"><h2 style="margin:0">⚡ Beat your own best</h2><p style="margin:0">${PLAY.FACT_N} quick facts. There is no clock: just try to get more right on the first try than last time.</p>
+        <div class="fsets">${Object.entries(PLAY.FACTS).map(([id, f]) => { const b = PLAY.best(me(), id, l); return `<a class="fset" href="#/f/${id}?l=${l}"><span class="ic" aria-hidden="true">${f.ic}</span><b>${esc(f.name)}</b><small>${f.grade}</small><small class="fbest">${b ? `Best: ${b.ok}/${b.n}` : 'No score yet'}</small></a>`; }).join('')}</div></div></div>`;
+  }
+  /* Grown-ups: how often each mode is started and finished (the MPA-15 experiment), plus "Show me how" use (MPA-12) */
+  function modesHtml() {
+    if (!PLAY || !me()) return '';
+    const rows = PLAY.stats(me()), wk = me().wk || { n: 0, t: {} }, top = Object.entries(wk.t || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, n]) => topic(id) ? `${topic(id).icon} ${esc(topic(id).name)} (${n})` : '').filter(Boolean);
+    return `<div class="card stack"><h3 style="margin:0">🎮 Play modes (trial)</h3><p class="muted" style="margin:0">New ways to practise that we are trying out. These counts stay on this device.</p>
+      <table class="prog"><tr><th>Mode</th><th>Started</th><th>Finished</th><th>Finished %</th><th>Last played</th></tr>${rows.map(r => `<tr><td>${r.name}</td><td>${r.start}</td><td>${r.done}</td><td>${r.rate == null ? '–' : r.rate + '%'}</td><td>${r.last ? new Date(r.last).toLocaleDateString() : '–'}</td></tr>`).join('')}</table>
+      <p class="muted" style="margin:0">📖 “Show me how” worked examples opened: ${wk.n || 0}${top.length ? ` · most in ${top.join(', ')}` : ''}.</p></div>`;
   }
 
   /* ---------- mock contests ---------- */
@@ -1122,6 +1322,79 @@
       <p class="muted" style="margin:0;font-size:.85rem">Time counts finished rounds (practice, review and mocks), up to 20 minutes per round. Rounds played before this update are not included.</p></div>`;
   }
 
+  /* ---------- back up and restore (MPA-32) ----------
+     Home shows a one-time notice that progress lives in this browser only, then a reminder 14 days after the last backup (or
+     first use). The Grown-ups page downloads a backup file (or shares it where the browser can share files), restores one with a
+     preview first (a merge that never lowers or deletes, see backup.js), asks the browser to keep the data (persistent storage),
+     and deletes everything on the device only after typing DELETE. */
+  let bkPend = null, bkMsg = '';
+  function backupNote() {
+    const k = BK && BK.notice(store, Date.now()); if (!k) return '';
+    const body = k === 'first'
+      ? '<b>Your stars are saved in this browser, on this device only.</b><div class="muted">Clearing the browser or changing devices would lose them. A grown-up can back them up on the Grown-ups page.</div>'
+      : `<b>Time for a backup?</b><div class="muted">${store.bkAt ? `The last backup was ${Math.floor((Date.now() - store.bkAt) / 864e5)} days ago.` : 'Progress has never been backed up.'} A grown-up can save a backup file on the Grown-ups page.</div>`;
+    return `<div class="card row bknote" style="margin-bottom:16px"><span style="font-size:2rem" aria-hidden="true">💾</span><div style="flex:1;min-width:200px">${body}</div><a class="btn alt sm" href="#/grownups">👩‍🏫 Grown-ups</a><button class="btn alt sm" data-act="${k === 'first' ? 'bkseen' : 'bklater'}">${k === 'first' ? 'Got it' : 'Later'}</button></div>`;
+  }
+  function askPersist() {
+    if (store.persistAsked || !(navigator.storage && navigator.storage.persist)) return;
+    store.persistAsked = Date.now(); save();
+    navigator.storage.persist().then(() => { if (location.hash === '#/grownups') persistState(); }, () => { });
+  }
+  function persistState() {
+    const el = document.getElementById('persistState'); if (!el) return;
+    if (!(navigator.storage && navigator.storage.persisted)) { el.textContent = 'This browser does not say whether it keeps site data, so back up now and then.'; return; }
+    navigator.storage.persisted().then(on => { el.textContent = on ? '✅ The browser has agreed to keep MathPath’s data (it will not clear it to save space).' : 'The browser may clear MathPath’s data if the device runs low on space, or after a long time unused (Safari). A backup file keeps it safe.'; }, () => { });
+  }
+  const canShareFiles = () => { try { return !!(navigator.canShare && window.File && navigator.canShare({ files: [new File(['{}'], 'x.json', { type: 'application/json' })] })); } catch (e) { return false; } };
+  function bkBlob() { const now = Date.now(); return { now, name: BK.fileName(now), text: JSON.stringify(BK.pack(store, now)) }; }
+  function bkDone(now) { store.bkAt = now; store.bkSeen = 1; delete store.bkSnooze; save(); bkMsg = '✅ Backup saved. Keep the file somewhere safe (for example email it to yourself or save it to cloud storage).'; viewGrown(); }
+  function bkDownload() {
+    const b = bkBlob(), a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([b.text], { type: 'application/json' })); a.download = b.name; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    bkDone(b.now);
+  }
+  function bkShare() {
+    const b = bkBlob(), f = new File([b.text], b.name, { type: 'application/json' });
+    navigator.share({ files: [f], title: 'MathPath backup' }).then(() => bkDone(b.now), e => { if (e && e.name !== 'AbortError') { bkMsg = 'Sharing did not work here. Use “Back up progress” to download the file instead.'; viewGrown(); } });
+  }
+  function bkRead(file) {
+    if (!file) return;
+    if (file.size > BK.MAX_BYTES) { bkPend = null; bkMsg = '❌ That file is too big to be a MathPath backup.'; return viewGrown(); }
+    const r = new FileReader();
+    r.onload = () => { const res = BK.parse(String(r.result || '')); bkPend = res.ok ? res : null; bkMsg = res.ok ? '' : '❌ ' + res.err; viewGrown(); };
+    r.onerror = () => { bkPend = null; bkMsg = '❌ The file could not be read.'; viewGrown(); };
+    r.readAsText(file);
+  }
+  function bkRestore() {
+    if (!bkPend) return;
+    const { store: next, res } = BK.merge(store, bkPend);
+    store = next; save(); bkPend = null; setChip();
+    const nm = a => a.map(esc).join(', ');
+    bkMsg = `✅ Restored. ${res.added.length ? `Added: ${nm(res.added)}. ` : ''}${res.merged.length ? `Combined with this device: ${nm(res.merged)}. ` : ''}${res.skipped.length ? `Not changed (reset on this device after the backup was made): ${nm(res.skipped)}. ` : ''}Nothing on this device was lowered or deleted.`;
+    viewGrown();
+  }
+  function bkHtml() {
+    if (!BK) return '';
+    const when = store.bkAt ? new Date(store.bkAt).toLocaleDateString() : 'never';
+    const prev = bkPend ? BK.preview(store, bkPend) : null;
+    const ACT = { add: 'New learner: added', merge: 'Combined (higher stars kept)', skip: 'Not changed: reset here after this backup' };
+    const pv = prev ? `<div class="bkprev" role="region" aria-label="Restore preview"><p style="margin:0"><b>Backup from ${new Date(bkPend.at).toLocaleString()}</b>. Restoring adds to what is on this device. It never lowers stars or deletes anything.</p>
+      <table class="prog"><tr><th>Learner</th><th>Stars in the file</th><th>On this device</th><th>After restoring</th><th></th></tr>${prev.map(r => `<tr><td>${esc(r.av)} ${esc(r.name)}</td><td>★ ${r.inFile}</td><td>${r.onDevice == null ? '–' : '★ ' + r.onDevice}</td><td>★ ${r.after}</td><td class="muted">${ACT[r.act]}</td></tr>`).join('')}</table>
+      <div class="row"><button class="btn go sm" data-act="bkrestore">📥 Restore</button><button class="btn alt sm" data-act="bkcancel">Cancel</button></div></div>` : '';
+    return `<div class="card stack bkcard"><h3 style="margin:0">💾 Back up and restore</h3>
+      <p style="margin:0">Progress, stars, review lists and mock results are stored <b>only in this browser on this device</b>. Clearing browsing data, a private window or a new device starts empty. A backup file brings everything back on any device.</p>
+      <p class="muted" style="margin:0">Last backup: <b>${when}</b>. <span id="persistState"></span></p>
+      ${bkMsg ? `<div class="fb ${/^❌/.test(bkMsg) ? 'no' : 'ok'}" role="status" style="margin:0">${bkMsg}</div>` : ''}
+      <div class="row"><button class="btn go sm" data-act="bkdown">⬇️ Back up progress</button>${canShareFiles() ? '<button class="btn alt sm" data-act="bkshare">📤 Share a backup</button>' : ''}
+        <label class="btn alt sm bkpick">📥 Restore from backup<input type="file" id="bkFile" accept=".json,application/json" class="sr"></label></div>
+      ${pv}
+      <p class="muted" style="margin:0;font-size:.85rem">The backup holds every learner’s progress on this device. It does not hold the grown-up PIN or device settings. Cloud sync across devices will come with parent accounts.</p>
+      <details class="bkdel"><summary>🗑️ Delete all MathPath data on this device</summary>
+        <p style="margin:6px 0">This removes every learner, all stars and settings from this browser. It cannot be undone, so back up first if you might want them again. Type <b>DELETE</b> to confirm.</p>
+        <div class="row"><input class="txt" id="delConfirm" autocomplete="off" aria-label="Type DELETE to confirm" style="max-width:180px"><button class="btn warn sm" data-act="bkwipe">Delete everything</button></div></details></div>`;
+  }
+
   /* ---------- grown-ups ---------- */
   let installEv = null;
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; if (location.hash === '#/grownups') viewGrown(); });
@@ -1129,6 +1402,8 @@
     const rows = GRADES.map(g => `<h3>${g.name}</h3>${g.contest ? mockBest(g) : ''}<table class="prog"><tr><th>Topic</th><th>🟢</th><th>🟡</th><th>🔴</th><th>Rounds</th></tr>${topicsOf(g.id).map(t => `<tr><td>${t.icon} ${esc(t.name)}</td>${[1, 2, 3].map(l => `<td>${starsHtml(lvStars(t.id, l))}</td>`).join('')}<td>${prog(t.id).att}</td></tr>`).join('')}</table>`).join('');
     app.innerHTML = `<a class="crumb" href="#/">← Home</a><div class="stack"><div class="row"><h1 style="margin:0">Grown-ups</h1><div class="spacer"></div><button class="btn alt sm" data-act="lock">🔒 Lock</button><button class="btn alt sm" data-act="pinchange">Change PIN</button></div>
       ${dashHtml()}
+      ${bkHtml()}
+      ${modesHtml()}
       ${goalSettings()}
       ${planSettings()}
       <div class="card stack"><h3>Settings for ${me() ? esc(me().name) : 'this learner'}</h3>
@@ -1139,6 +1414,7 @@
         <p class="muted" style="margin:-4px 0 0;font-size:.9rem">When reading is on, each question and its answer choices are read out, and every choice has its own 🔊 button. Uses the best voice on this device; voices stored on the device also work offline.${'speechSynthesis' in window ? '' : ' <b>This browser has no speech voices.</b>'}</p>
         <label class="row"><input type="checkbox" id="notesToggle" ${store.notes ? 'checked' : ''} style="width:22px;height:22px"> Show teacher/parent notes on lesson pages</label>
         <p class="muted" style="margin:-4px 0 0;font-size:.9rem">Background, common misconceptions and discussion questions, folded away at the bottom of the lesson. Available so far for: ${Object.keys(NOTES).filter(topic).map(id => { const t = topic(id); return `<a href="#/t/${id}">${gradeOf(t.g).short === 'K' ? 'K' : 'Gr ' + gradeOf(t.g).short} · ${esc(t.name)}</a>`; }).join(', ')}.</p>
+        ${lessonsHtml()}
         <p class="muted" style="margin:0;font-size:.9rem">🏠 “Try it at home” activities (everyday objects, about 15 minutes) are on the lesson page and print with worksheets for: ${Object.keys(ACTS).filter(topic).map(id => { const t = topic(id); return `<a href="#/t/${id}">${gradeOf(t.g).short === 'K' ? 'K' : 'Gr ' + gradeOf(t.g).short} · ${esc(t.name)}</a>`; }).join(', ')}.</p>
         ${installEv ? '<button class="btn" data-act="install">⬇️ Install MathPath on this device</button>' : '<p class="muted" style="margin:0">To install: in Chrome/Edge use the install icon in the address bar; on iPhone/iPad tap Share → Add to Home Screen. After the first visit the app works offline.</p>'}
         ${me() ? `<p class="muted" style="margin:0">🔁 Review list: ${revAll().length} question type${revAll().length === 1 ? '' : 's'} to revisit (${revDue().length} due today). Missed questions come back after 1 and 3 days and leave the list after two correct reviews in a row.</p>` : ''}
@@ -1149,7 +1425,8 @@
       <div class="card stack"><h3 style="margin:0">🚩 Reported questions (${(store.reports || []).length})</h3>${repRows()}</div>
       ${me() ? `<div class="card stack"><h3 style="margin:0">🤔 Common mix-ups</h3><p class="muted" style="margin:0">Wrong answers that match a typical mistake. Useful for choosing what to practice together.</p>${misRows()}</div>` : ''}
       <div class="card">${rows}<button class="btn alt sm" data-act="reset" style="margin-top:14px">Reset progress for this learner</button></div>
-      <p class="muted" style="font-size:.85rem">Progress is stored only on this device. Grade 1, 2, 3 and 5 topic titles and order follow enVisionMath Common Core (Pearson, 2012–2015). Kindergarten and Grade 4 use the 14- and 16-topic Common Core lists from secondary sources and may differ slightly from your edition. Questions are original practice items, not copied from the books. MathPath is an independent project and is not affiliated with or endorsed by Pearson or Savvas Learning Company.</p></div>`;
+      <p class="muted" style="font-size:.85rem">Progress is stored only on this device (see Back up and restore above). Grade 1, 2, 3 and 5 topic titles and order follow enVisionMath Common Core (Pearson, 2012–2015). Kindergarten and Grade 4 use the 14- and 16-topic Common Core lists from secondary sources and may differ slightly from your edition. Questions are original practice items, not copied from the books. MathPath is an independent project and is not affiliated with or endorsed by Pearson or Savvas Learning Company.</p></div>`;
+    persistState(); askPersist();
   }
 
   /* read-only hooks for the browser test (scripts/ui_test.js, MPA-31): the question on screen and the running mock */
@@ -1161,6 +1438,7 @@
   function route() {
     window.speechSynthesis && window.speechSynthesis.cancel();
     if (M && M.timer) { clearInterval(M.timer); M.timer = null; }
+    if (LS) { lsStop(); LS = null; }
     setChip();
     const h = location.hash.slice(1) || '/', [path, qs] = h.split('?'), p = path.split('/').filter(Boolean), qp = new URLSearchParams(qs || '');
     if (p[0] === 'who') return viewWho();
@@ -1169,6 +1447,7 @@
     if (!p.length) return viewHome();
     if (p[0] === 'g') return viewGrade(p[1]);
     if (p[0] === 't') return viewTopic(p[1]);
+    if (p[0] === 'lesson') return startLesson(p[1]);
     if (p[0] === 'q') return startQuiz(p[1], +qp.get('l'));
     if (p[0] === 'r') return startReview();
     if (p[0] === 'place') return qp.get('go') ? startPlace() : viewPlace();
@@ -1176,6 +1455,9 @@
     if (p[0] === 'w') return viewWS(qp);
     if (p[0] === 'grownups') return adultOk() ? viewGrown() : viewGate();
     if (p[0] === 'garden') return viewGarden();
+    if (p[0] === 'play') return viewPlay();
+    if (p[0] === 's') return startStory(p[1], +qp.get('l'));
+    if (p[0] === 'f') return startFacts(p[1], +qp.get('l'));
     viewHome();
   }
   window.addEventListener('hashchange', route);
@@ -1190,6 +1472,8 @@
     if (rr && location.hash === rr.getAttribute('href')) { e.preventDefault(); startReview(); return; }
     const rm = e.target.closest('[data-remock]');
     if (rm && location.hash === rm.getAttribute('href')) { e.preventDefault(); startMock(M.g.id, M.kind); return; }
+    const rpl = e.target.closest('[data-replay]');
+    if (rpl && location.hash === rpl.getAttribute('href')) { e.preventDefault(); route(); return; }
     const el = e.target.closest('[data-act]'); if (!el) return;
     const a = el.dataset.act;
     if (a === 'profile' || a === 'who') return go('/who');
@@ -1198,7 +1482,7 @@
       const n = (document.getElementById('newName').value || '').trim().slice(0, 16);
       if (!n) { document.getElementById('newName').focus(); return; }
       store.profiles[n] = store.profiles[n] || { name: n, av: viewWho.sel || AVS[0], prog: {} };
-      store.current = n; save(); return go('/');
+      store.current = n; save(); askPersist(); return go('/');
     }
     if (a === 'pick') { store.current = el.dataset.n; save(); return go('/'); }
     if (a === 'ch') return submit(el.dataset.v);
@@ -1218,7 +1502,11 @@
       return showBlank();
     }
     if (a === 'lvl') { me().lv = +el.dataset.l; save(); return viewTopic(el.dataset.id); }
+    if (a === 'plvl') { me().lv = +el.dataset.l; save(); return viewPlay(); }
     if (a === 'hint') return showHint();
+    if (a === 'wk') return showWorked();
+    if (a === 'wkmore') { if (Z && Z.wk) { Z.wk.shown = Math.min(Z.wk.steps.length, Z.wk.shown + 1); drawWorked(true); if (readOn(Z.t)) speak([Z.wk.steps[Z.wk.shown - 1]]); const b = document.getElementById('wkMore') || document.getElementById('nextBtn'); if (b) b.focus({ preventScroll: true }); } return; }
+    if (a === 'wksay') return sayWorked();
     if (a === 'report') return repForm();
     if (a === 'repwhy') { document.querySelectorAll('[data-act="repwhy"]').forEach(b => { b.classList.toggle('on', b === el); b.setAttribute('aria-pressed', b === el); }); const s = document.querySelector('[data-act="repsend"]'); if (s) s.disabled = false; return; }
     if (a === 'repsend') return repSend();
@@ -1254,9 +1542,29 @@
     if (a === 'planics') return planIcs();
     if (a === 'planrebuild') { const c = cplan(); if (c) { me().cplan = PLAN.rebuild(c, today(), contestIds(c.g), planWeak(c.g)); save(); } return viewGrown(); }
     if (a === 'plancancel') { if (confirm('Remove the contest plan for ' + me().name + '? Stars and mock results stay.')) { delete me().cplan; planDr = null; save(); viewGrown(); } return; }
+    /* MPA-20: lesson player */
+    if (a === 'lsnext') { if (LS) lsGo(LS.i + 1); return; }
+    if (a === 'lsback') { if (LS) lsGo(LS.i - 1); return; }
+    if (a === 'lsplay') { if (!LS) return; LS.play = !LS.play; if (LS.play) { drawLesson(); lsRun(); } else { lsStop(); drawLesson(); } return; }
+    if (a === 'lssound') { if (!LS) return; LS.sound = !LS.sound; if (!LS.sound) { lsStop(); drawLesson(); if (LS.play) lsRun(); } else { drawLesson(); lsRun(); } return; }
+    if (a === 'lsreplay') { if (LS) { LS.i = 0; LS.end = false; LS.play = true; const r = me().lessons && me().lessons[LS.id]; if (r) { r.n++; save(); } drawLesson(); lsRun(); } return; }
+    /* MPA-32: back up, restore, delete everything, Home notices */
+    if (a === 'bkdown') return bkDownload();
+    if (a === 'bkshare') return bkShare();
+    if (a === 'bkrestore') return bkRestore();
+    if (a === 'bkcancel') { bkPend = null; bkMsg = ''; return viewGrown(); }
+    if (a === 'bkseen') { store.bkSeen = 1; save(); return viewHome(); }
+    if (a === 'bklater') { store.bkSnooze = Date.now() + 3 * 864e5; save(); return viewHome(); }
+    if (a === 'warnok') { loadWarn = ''; return warnBar(); }
+    if (a === 'bkwipe') {
+      const f = document.getElementById('delConfirm');
+      if (!f || f.value.trim() !== 'DELETE') { bkMsg = '❌ Type DELETE (in capital letters) to delete everything.'; return viewGrown(); }
+      try { Object.keys(localStorage).filter(k => k === KEY || k.indexOf(KEY + ':') === 0).forEach(k => localStorage.removeItem(k)); } catch (e) { }
+      store = { profiles: {}, current: null, read: false, v: 2, since: Date.now() }; save(); bkPend = null; bkMsg = ''; adultUntil = 0; setChip(); return go('/who');
+    }
     if (a === 'install' && installEv) { installEv.prompt(); installEv = null; return; }
     if (/^(pin|lock$)/.test(a)) return gateAct(a);
-    if (a === 'reset') { if (confirm('Reset all stars, stickers, review questions, mix-up counts, mock history, the streak and the garden for ' + me().name + '?')) { me().prog = {}; me().rev = {}; me().mis = {}; me().seen = {}; me().garden = { pts: 0, day: 0 }; me().log = []; me().mocks = []; me().goal = { n: HABIT ? HABIT.goalN(me()) : 1, met: [] }; save(); viewGrown(); } return; }
+    if (a === 'reset') { if (confirm('Reset all stars, stickers, review questions, mix-up counts, mock history, the streak, the garden and fact-game best scores for ' + me().name + '?')) { me().fbest = {}; me().prog = {}; me().rev = {}; me().mis = {}; me().seen = {}; me().garden = { pts: 0, day: 0 }; me().log = []; me().mocks = []; me().goal = { n: HABIT ? HABIT.goalN(me()) : 1, met: [] }; me().resetAt = Date.now(); save(); viewGrown(); } return; }
   });
   document.addEventListener('input', e => {
     if (e.target.id === 'planOther') { const d = planDraft(), was = !!d.other.trim(); d.other = e.target.value; if (was !== !!d.other.trim()) { const b = document.querySelector('[data-act="planmake"]'); if (b) b.disabled = !(d.ok && d.date && d.other.trim() && !PLAN.dateProblem(PLAN.dayOf(d.date), today())); } return; }
@@ -1272,6 +1580,7 @@
     if (el.id === 'readMode') { store.readMode = el.value; delete store.read; save(); return; }
     if (el.id === 'readRate') { store.rate = el.value; save(); speak(['This is how fast I will read.']); return; }
     if (el.id === 'notesToggle') { store.notes = el.checked; save(); return; }
+    if (el.id === 'bkFile') { bkMsg = ''; return bkRead(el.files && el.files[0]); }
     /* MPA-14: daily goal (per learner) and reminders (per device) */
     if (el.id === 'goalN') { const p = me(); p.goal = p.goal || { met: [] }; p.goal.n = Math.max(1, Math.min(3, +el.value || 1)); HABIT.mark(p, today()); save(); return viewGrown(); }
     if (el.id === 'remindOn') { remind().on = el.checked; save(); return viewGrown(); }
@@ -1311,8 +1620,9 @@
   });
   document.addEventListener('keydown', e => {
     if (e.key === 'Enter' && /^(pin1|pin2|pinq)$/.test(e.target.id)) { e.preventDefault(); const b = document.querySelector('.gate .btn.go'); if (b) b.click(); return; }
+    if (LS && /^#\/lesson\//.test(location.hash) && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); if (!LS.end) lsGo(LS.i + (e.key === 'ArrowRight' ? 1 : -1)); return; }
     if (e.target.id === 'codeIn' && e.key === 'Enter') { e.preventDefault(); const b = document.querySelector('[data-act="wscode"]'); if (b) b.click(); return; }
-    if (!Z || !/^#\/(q\/|r\b|place\b)/.test(location.hash) || Z.locked && e.key !== 'Enter') return;
+    if (!Z || !/^#\/(q\/|r\b|place\b|s\/|f\/)/.test(location.hash) || Z.locked && e.key !== 'Enter') return;
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
     const q = Z.qs[Z.i];
     if (Z.locked && e.key === 'Enter') { const nb = document.getElementById('nextBtn'); if (nb) { e.preventDefault(); nextQ(); } return; }
@@ -1325,6 +1635,8 @@
   });
 
   applyA11y();
+  warnBar();
+  if (!saveErr) save();
   route();
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));

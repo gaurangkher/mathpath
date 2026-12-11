@@ -21,7 +21,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 
 # Top-level files shipped to the site.
 FILES = ['index.html', 'styles.css', 'app.js', 'curriculum.js', 'curriculum35.js',
-         'qtypes.js', 'variety.js', 'interact.js', 'contest.js', 'notes.js', 'activities.js', 'dashboard.js', 'mockstats.js', 'habit.js', 'plan.js', 'speech.js', 'sw.js', 'manifest.webmanifest']
+         'qtypes.js', 'variety.js', 'interact.js', 'contest.js', 'notes.js', 'activities.js', 'dashboard.js', 'mockstats.js', 'habit.js', 'plan.js', 'speech.js', 'worked.js', 'play.js', 'lessons.js', 'backup.js', 'sw.js', 'manifest.webmanifest']
 # Directories copied recursively (png only).
 DIRS = {'icons': ('.png',)}
 # Netlify config that must sit at the site root for drag-and-drop deploys.
