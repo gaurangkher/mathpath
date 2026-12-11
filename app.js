@@ -7,6 +7,7 @@
   const DASH = window.MP.DASH;
   const MSTAT = window.MP.MSTAT, HABIT = window.MP.HABIT, PLAN = window.MP.PLAN, IA = window.MP.IA, WK = window.MP.WK, PLAY = window.MP.PLAY;
   const BK = window.MP.BACKUP, LESSON = window.MP.LESSON;
+  const AN = window.MP.AN, INST = window.MP.INSTALL;
   const app = document.getElementById('app');
   const KEY = 'mathpath:v1';
   const AVS = ['🦊', '🐼', '🐯', '🐸', '🦄', '🐙', '🚀', '🦖'];
@@ -117,10 +118,33 @@
   /* MPA-16: one entry per finished round for the parent dashboard (time, topics, first-try results by level) */
   function logRound(kind, qs, res, sec) {
     const p = me(); if (!p || !DASH) return false;
+    anFinish(kind);
     p.log = DASH.push(p.log || [], DASH.entry(kind, qs, res, sec, today()));
     /* MPA-14: true when this round finished today's goal */
     return HABIT ? HABIT.mark(p, today()) : false;
   }
+
+  /* ---------- usage counts (MPA-33) ----------
+     Off unless a grown-up opts in (Grown-ups → Help improve MathPath). Weekly counts only, on this device (store.an); nothing
+     is sent. RUN is the round in progress, so leaving it before the end counts as a drop-off at that question. */
+  let RUN = null;
+  function anEv(name, d) { if (AN && AN.on(store.an) && AN.ev(store.an, today(), name, d)) save(); }
+  function anStart(k, l) { RUN = { k }; anEv('start', { k, l }); }
+  function anQuit() {
+    if (!RUN) return;
+    const r = RUN; RUN = null;
+    anEv('quit', { k: r.k, i: r.k === 'm' ? (M ? M.i : 0) : (Z ? Z.i : 0) });
+  }
+  /* a finished round: also the learner's first round ever, and first of the week / returning from last week */
+  function anFinish(kind) {
+    RUN = null;
+    const p = me(); if (!p || !AN) return;
+    const first = !p.anFirst && !(p.log && p.log.length) && !Object.keys(p.prog || {}).length;
+    p.anFirst = 1;
+    const s = AN.seen(p, today());
+    anEv('finish', { k: kind, first, act: s.act, ret: s.ret });
+  }
+  window.addEventListener('pagehide', () => { if (RUN) { anQuit(); } });
 
   /* ---------- daily goal and streak (MPA-14) ----------
      A grown-up sets 1–3 short rounds a day (default 1). Any finished round counts (practice, review, mock). The streak
@@ -411,11 +435,14 @@
   }
   function viewHome() {
     const p = me();
+    if (AN && standalone() && p.anAppWk !== AN.week(today())) { p.anAppWk = AN.week(today()); anEv('inst', { what: 'app' }); save(); }
     const total = g => topicsOf(g).length * 3, got = g => topicsOf(g).reduce((s, t) => s + prog(t.id).best, 0);
     const earned = T.filter(t => prog(t.id).best > 0);
     const card = g => `<a class="gcard" style="background:${g.color}" href="#/g/${g.id}"><span class="big">${g.emoji}</span><h2>${g.name}</h2><div>${topicsOf(g.id).length} topics</div><div class="meter"><i style="width:${Math.round(100 * got(g.id) / total(g.id))}%"></i></div><small>★ ${got(g.id)} / ${total(g.id)}</small></a>`;
     app.innerHTML = `<div class="hello"><div class="avatar">${p.av}</div><div><h1>Hi, ${esc(p.name)}!</h1><div class="muted">Pick a grade and start learning.</div></div></div>
+      ${instWelcome()}
       ${backupNote()}
+      ${instCard()}
       ${goalCard()}
       ${planCard()}
       ${reviewCard()}
@@ -625,6 +652,7 @@
     const starred = PG.map((g, i) => topicsOf(g).some(t => prog(t.id).best > 0) ? i : -1).filter(i => i >= 0);
     const gi = starred.length ? Math.max(...starred) : 2;
     Z = { place: true, P: { gi, res: {}, asked: {} }, used: new Set(), t: topic(PROBE[PG[gi]][0]), l: 2, n: 3, qs: [], res: [], i: 0, score: 0, tries: 0, max: 1, input: '', locked: false, fix: 0, mis: [] };
+    anStart('pl');
     Z.qs.push(placeQ());
     renderQ();
   }
@@ -653,6 +681,7 @@
   function finishPlace() {
     const P = Z.P, r = placeResult(P), p = me(), right = Z.res.filter(Boolean).length;
     p.place = { date: Date.now(), grade: PG[r.gi], topics: r.topics, n: Z.n, right, log: Z.qs.map((q, k) => [q.topic, Z.res[k] ? 1 : 0]) };
+    anFinish('pl');
     save();
     app.innerHTML = `<div class="card result stack"><div style="font-size:3rem">🧭</div><h1>All done, ${esc(p.name)}!</h1>${placeCard(true)}
       <div class="row" style="justify-content:center"><a class="btn alt" href="#/place">↻ Take the check again</a><a class="btn" href="#/">🏠 Home</a></div></div>`;
@@ -705,6 +734,7 @@
        round so the round can still avoid repeats when it moves between levels */
     const sd = seedNow(), avoid = recentSet(id), pools = { 1: makeSet([id], POOL, sd, 1, avoid), 2: makeSet([id], POOL, sd + 1, 2, avoid), 3: makeSet([id], POOL, sd + 2, 3, avoid) };
     Z = { t, l, cur: l, up: 0, down: 0, pools, used: new Set(), ans: {}, n: 10, qs: [], res: [], i: 0, score: 0, tries: 0, max: LV[l].tries, input: '', locked: false, fix: 0, mis: [], t0: Date.now() };
+    anStart('p', l);
     Z.qs.push(drawQ());
     renderQ();
   }
@@ -739,6 +769,7 @@
     const sd = seedNow(), used = new Set(), qs = due.map((r, k) => { const q = makeOne(r.topic, r.gen, sd + k, r.lv, used); if (q) (q.fk || []).forEach(x => used.add(x)); return q; }).filter(Boolean);
     if (!qs.length) return go('/');
     Z = { review: true, t: topic(qs[0].topic), l: qs[0].lv, n: qs.length, qs, res: [], retired: 0, i: 0, score: 0, tries: 0, max: LV[qs[0].lv].tries, input: '', locked: false, fix: 0, mis: [], t0: Date.now() };
+    anStart('r');
     renderQ();
   }
   /* called once per question when it locks (right, or out of tries) */
@@ -898,6 +929,10 @@
     lvs[Z.l] = Math.max(lvs[Z.l] || 0, stars);
     const endL = Z.qs[Z.n - 1].lv, path = Z.qs.map(q => q.lv).filter((l, i, a) => i === 0 || l !== a[i - 1]);
     p.prog[id] = { best: Math.max(old.best, stars), att: old.att + 1, last: s, lastL: Z.l, endL, lvs, date: Date.now() };
+    /* MPA-33: day of the first round on the topic (for "time to 3★"), accuracy by how often the topic was played, completion */
+    const d0 = old.d0 != null ? old.d0 : !old.att ? today() : null; if (d0 != null) p.prog[id].d0 = d0;
+    anEv('outcome', { l: Z.l, n: old.att + 1, ok: Z.res.filter(r => r === true).length, q: Z.n });
+    if (old.best < 3 && stars === 3) anEv('done', { t: id, r: old.att + 1, days: d0 != null ? today() - d0 : -1 });
     remember(id, Z.qs);
     const hit = logRound('p', Z.qs, Z.res, (Date.now() - Z.t0) / 1000);
     save();
@@ -925,6 +960,7 @@
     const sd = seedNow(), st = PLAY.story(sd, lastStory()), qs = makeSet([id], PLAY.STORY_N, sd, l, recentSet(id));
     PLAY.count(me(), 's', 'start', Date.now()); me().modes.story = st.id; save();
     Z = { story: st, t, l, n: qs.length, qs, res: [], i: 0, score: 0, tries: 0, max: LV[l].tries, input: '', locked: false, fix: 0, mis: [], t0: Date.now() };
+    anStart('s');
     renderQ();
   }
   function startFacts(fid, l) {
@@ -933,6 +969,7 @@
     const qs = PLAY.factRound(fid, l, seedNow()); if (!qs.length) return go('/play');
     PLAY.count(me(), 'f', 'start', Date.now()); save();
     Z = { facts: fs, fid, t: topic(qs[0].topic), l, n: qs.length, qs, res: [], i: 0, score: 0, tries: 0, max: LV[l].tries, input: '', locked: false, fix: 0, mis: [], t0: Date.now(), best: PLAY.best(me(), fid, l) };
+    anStart('f');
     renderQ();
   }
   /* the hero walks along a trail of the five scenes; scenes already passed are ticked */
@@ -1008,6 +1045,7 @@
     const cfg = g.mock[kind] || g.mock.full, ids = topicsOf(gid).map(t => t.id);
     M = { g, kind: g.mock[kind] ? kind : 'full', cfg, qs: makeSet(ids, cfg.n, seedNow(), 4), i: 0, t0: Date.now(), limit: cfg.min * 60, confirm: false, timer: null };
     M.ans = M.qs.map(() => ''); M.tq = M.qs.map(() => 0); M.on = null;
+    anStart('m');
     M.timer = setInterval(() => {
       const el = document.getElementById('mtimer'); if (!el) return;
       const left = M.limit - (Date.now() - M.t0) / 1000;
@@ -1395,9 +1433,80 @@
         <div class="row"><input class="txt" id="delConfirm" autocomplete="off" aria-label="Type DELETE to confirm" style="max-width:180px"><button class="btn warn sm" data-act="bkwipe">Delete everything</button></div></details></div>`;
   }
 
-  /* ---------- grown-ups ---------- */
+  /* ---------- install the app (MPA-36) ----------
+     #/install explains how to put MathPath on the home screen for this browser (install.js picks the way), with a one-tap button
+     where the browser offers an install prompt. Home shows a small card after the learner finished a round (until installed,
+     "Don't show again", or for 14 days after "Not now"). The first launch from the home screen shows a welcome card, and on
+     iPhone / iPad (where the app keeps its own storage, separate from Safari) it says how to bring progress across. */
   let installEv = null;
-  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; if (location.hash === '#/grownups') viewGrown(); });
+  const standalone = () => !!((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone || /MathPathApp\b/.test(navigator.userAgent));
+  const instWay = () => INST ? INST.way({ ua: navigator.userAgent, standalone: standalone(), prompt: !!installEv, touch: navigator.maxTouchPoints > 1 }) : 'none';
+  const inst = () => (store.inst = store.inst || {});
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; if (/^#\/(grownups|install)$/.test(location.hash)) route(); });
+  window.addEventListener('appinstalled', () => { installEv = null; inst().at = inst().at || Date.now(); save(); });
+  function instPrompt() {
+    if (!installEv) return;
+    const ev = installEv; installEv = null;
+    ev.prompt();
+    (ev.userChoice || Promise.resolve({})).then(c => { if (c && c.outcome === 'accepted') { inst().at = Date.now(); anEv('inst', { what: 'ok' }); save(); } route(); }, () => route());
+  }
+  function instCard() {
+    if (!INST || !me()) return '';
+    const w = instWay(), rounds = ((me().log || []).length) + Object.values(me().prog || {}).reduce((n, p) => n + (p.att || 0), 0);
+    if (!INST.offer(store.inst, Date.now(), rounds, w)) return '';
+    return `<div class="card row instnote" style="margin-bottom:16px"><span style="font-size:2rem" aria-hidden="true">📲</span><div style="flex:1;min-width:200px"><b>Put MathPath on the home screen</b><div class="muted">For grown-ups: it opens like an app, full screen, and works offline.</div></div>
+      <a class="btn go sm" href="#/install">How to install</a><button class="btn alt sm" data-act="instlater">Not now</button><button class="btn alt sm" data-act="instnever">Don’t show again</button></div>`;
+  }
+  /* first launch from the home screen: a one-time welcome */
+  function instWelcome() {
+    if (!standalone() || inst().welcomed) return '';
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    return `<div class="card stack instnote" style="margin-bottom:16px"><div class="row"><span style="font-size:2rem" aria-hidden="true">🎉</span><div style="flex:1;min-width:200px"><b>MathPath is on your home screen!</b><div class="muted">It opens full screen and works without the internet. New questions and lessons arrive by themselves when you are online.</div></div></div>
+      ${ios ? '<p style="margin:0"><b>Stars missing?</b> On iPhone and iPad the home-screen app keeps its own progress, separate from Safari. A grown-up can back up in Safari (Grown-ups → Back up progress) and restore the file here.</p>' : ''}
+      <div class="row"><a class="btn alt sm" href="#/install">About the app</a><button class="btn go sm" data-act="instok">Got it</button></div></div>`;
+  }
+  function viewInstall() {
+    const w = instWay(), steps = INST ? INST.steps(w) : [];
+    if (!viewInstall.counted) { viewInstall.counted = 1; anEv('inst', { what: 'ask' }); }
+    app.innerHTML = `<a class="crumb" href="#/">← Home</a><div class="stack"><h1>📲 Put MathPath on the home screen</h1>
+      <div class="card stack"><h2 style="margin:0">${w === 'installed' ? 'You are using the app' : 'How to install on this device'}</h2>
+        <ol class="isteps">${steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+        ${w === 'prompt' ? '<div class="row"><button class="btn go" data-act="install">⬇️ Install MathPath</button></div>' : ''}
+        ${INST && INST.ownStorage(w) ? '<p class="fb hint" style="margin:0"><b>Before you install on iPhone, iPad or Mac Safari:</b> the installed app keeps its own progress, separate from the browser. Back up first (Grown-ups → Back up progress), then open the app and restore the file there.</p>' : ''}</div>
+      <div class="card stack"><h2 style="margin:0">Why install?</h2><ul style="margin:0">
+        <li>Opens from its own icon, full screen, without the browser’s address bar or tabs.</li>
+        <li>Works offline: after the first visit every topic, lesson, worksheet and mock contest is stored on the device.</li>
+        <li>No account, no ads and nothing to buy. Progress stays on the device (back it up on the Grown-ups page).</li>
+        <li>Updates arrive by themselves the next time the app is opened online.</li></ul></div>
+      <p class="muted" style="margin:0;font-size:.9rem">MathPath is a web app, so installing takes a few seconds and very little space, and it can be removed like any other app.</p></div>`;
+  }
+
+  /* ---------- usage counts card (MPA-33) ---------- */
+  let anMsg = '';
+  function anHtml() {
+    if (!AN) return '';
+    const a = store.an, onNow = AN.on(a), sum = onNow ? AN.summary(a, today(), Object.keys(store.profiles).length) : null;
+    const nW = sum ? Object.keys(sum.weeks).length : 0;
+    return `<div class="card stack ancard"><h3 style="margin:0">📊 Help improve MathPath (optional)</h3>
+      <p style="margin:0">If you turn this on, MathPath counts how it is used on this device (rounds started and finished, levels chosen, topics completed, where rounds are left early, and whether accuracy improves when a topic is practised again). The counts help decide what to build next. It is off unless you turn it on.</p>
+      <label class="row"><input type="checkbox" id="anToggle" ${onNow ? 'checked' : ''} style="width:22px;height:22px"> Count usage on this device</label>
+      <details><summary><b>What is counted, and what is not</b></summary><ul style="margin:6px 0">
+        <li>Only weekly totals for this whole device. No list of what happened when, no times of day.</li>
+        <li>No names, no typed text, no answers, no device or learner ID.</li>
+        <li><b>Nothing is sent anywhere.</b> MathPath has no server. You can look at the exact summary below and, if you want, download it and share it with the MathPath team yourself.</li>
+        <li>Turning this off deletes the counts. “Delete all MathPath data” also deletes them.</li></ul></details>
+      ${anMsg ? `<div class="fb ok" role="status" style="margin:0">${anMsg}</div>` : ''}
+      ${onNow ? `<p class="muted" style="margin:0">Counting since ${new Date((a.since || today()) * 864e5).toLocaleDateString(undefined, { timeZone: 'UTC' })} · ${nW} week${nW === 1 ? '' : 's'} so far (the last ${AN.KEEP_WEEKS} weeks are kept).</p>
+      <details><summary><b>See the exact summary</b></summary><pre class="ansum" tabindex="0" aria-label="Usage summary">${esc(JSON.stringify(sum, null, 1))}</pre></details>
+      <div class="row"><button class="btn alt sm" data-act="andown">⬇️ Download the summary</button><button class="btn alt sm" data-act="ancopy">📋 Copy it</button></div>` : ''}</div>`;
+  }
+  function anDownload() {
+    const sum = AN.summary(store.an, today(), Object.keys(store.profiles).length), a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(sum, null, 1)], { type: 'application/json' })); a.download = `mathpath-usage-${sum.week}.json`; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+
+  /* ---------- grown-ups ---------- */
   function viewGrown() {
     const rows = GRADES.map(g => `<h3>${g.name}</h3>${g.contest ? mockBest(g) : ''}<table class="prog"><tr><th>Topic</th><th>🟢</th><th>🟡</th><th>🔴</th><th>Rounds</th></tr>${topicsOf(g.id).map(t => `<tr><td>${t.icon} ${esc(t.name)}</td>${[1, 2, 3].map(l => `<td>${starsHtml(lvStars(t.id, l))}</td>`).join('')}<td>${prog(t.id).att}</td></tr>`).join('')}</table>`).join('');
     app.innerHTML = `<a class="crumb" href="#/">← Home</a><div class="stack"><div class="row"><h1 style="margin:0">Grown-ups</h1><div class="spacer"></div><button class="btn alt sm" data-act="lock">🔒 Lock</button><button class="btn alt sm" data-act="pinchange">Change PIN</button></div>
@@ -1406,6 +1515,7 @@
       ${modesHtml()}
       ${goalSettings()}
       ${planSettings()}
+      ${anHtml()}
       <div class="card stack"><h3>Settings for ${me() ? esc(me().name) : 'this learner'}</h3>
         <p style="margin:0"><a href="#/display">Aa Display options</a>: larger text, an easy-read font, reduced motion and high contrast (for this device).</p>
         <div class="row readset"><label>🔊 Read questions aloud <select id="readMode">${[['auto', 'Kindergarten and Grade 1 (default)'], ['on', 'Every grade'], ['off', 'Off (🔊 button only)']].map(o => `<option value="${o[0]}" ${o[0] === readMode() ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label>
@@ -1416,7 +1526,7 @@
         <p class="muted" style="margin:-4px 0 0;font-size:.9rem">Background, common misconceptions and discussion questions, folded away at the bottom of the lesson. Available so far for: ${Object.keys(NOTES).filter(topic).map(id => { const t = topic(id); return `<a href="#/t/${id}">${gradeOf(t.g).short === 'K' ? 'K' : 'Gr ' + gradeOf(t.g).short} · ${esc(t.name)}</a>`; }).join(', ')}.</p>
         ${lessonsHtml()}
         <p class="muted" style="margin:0;font-size:.9rem">🏠 “Try it at home” activities (everyday objects, about 15 minutes) are on the lesson page and print with worksheets for: ${Object.keys(ACTS).filter(topic).map(id => { const t = topic(id); return `<a href="#/t/${id}">${gradeOf(t.g).short === 'K' ? 'K' : 'Gr ' + gradeOf(t.g).short} · ${esc(t.name)}</a>`; }).join(', ')}.</p>
-        ${installEv ? '<button class="btn" data-act="install">⬇️ Install MathPath on this device</button>' : '<p class="muted" style="margin:0">To install: in Chrome/Edge use the install icon in the address bar; on iPhone/iPad tap Share → Add to Home Screen. After the first visit the app works offline.</p>'}
+        ${installEv ? '<div class="row"><button class="btn" data-act="install">⬇️ Install MathPath on this device</button><a class="btn alt sm" href="#/install">More about installing</a></div>' : `<p class="muted" style="margin:0">${standalone() ? '📲 MathPath is installed on this device.' : '📲 <a href="#/install">Put MathPath on the home screen</a>: step-by-step for this device. After the first visit the app works offline.'}</p>`}
         ${me() ? `<p class="muted" style="margin:0">🔁 Review list: ${revAll().length} question type${revAll().length === 1 ? '' : 's'} to revisit (${revDue().length} due today). Missed questions come back after 1 and 3 days and leave the list after two correct reviews in a row.</p>` : ''}
         ${me() ? `<p class="muted" style="margin:0">🏡 Garden: ${gardenOf(me()).pts} growth points, ${gardenItems(gardenOf(me()).pts).length} plants and animals. Points come from effort (finishing rounds, fixing mistakes, coming back on a new day), never from speed or perfect scores, and are never taken away.</p>` : ''}
         <div class="row"><a class="btn warn" href="#/w">🖨️ Make a worksheet</a>${me() && listMisses().length ? `<a class="btn warn" href="${missLink(listMisses(), 4)}">🎯 Worksheet from mistakes</a>` : ''}<button class="btn alt" data-act="who">Switch learner</button></div>
@@ -1436,6 +1546,7 @@
 
   /* ---------- router ---------- */
   function route() {
+    anQuit();
     window.speechSynthesis && window.speechSynthesis.cancel();
     if (M && M.timer) { clearInterval(M.timer); M.timer = null; }
     if (LS) { lsStop(); LS = null; }
@@ -1443,6 +1554,7 @@
     const h = location.hash.slice(1) || '/', [path, qs] = h.split('?'), p = path.split('/').filter(Boolean), qp = new URLSearchParams(qs || '');
     if (p[0] === 'who') return viewWho();
     if (p[0] === 'display') return viewDisplay();
+    if (p[0] === 'install') return viewInstall();
     if (!me()) return viewWho();
     if (!p.length) return viewHome();
     if (p[0] === 'g') return viewGrade(p[1]);
@@ -1562,7 +1674,18 @@
       try { Object.keys(localStorage).filter(k => k === KEY || k.indexOf(KEY + ':') === 0).forEach(k => localStorage.removeItem(k)); } catch (e) { }
       store = { profiles: {}, current: null, read: false, v: 2, since: Date.now() }; save(); bkPend = null; bkMsg = ''; adultUntil = 0; setChip(); return go('/who');
     }
-    if (a === 'install' && installEv) { installEv.prompt(); installEv = null; return; }
+    if (a === 'install' && installEv) return instPrompt();
+    /* MPA-36: install card and welcome */
+    if (a === 'instlater') { store.inst = INST.snooze(inst(), Date.now()); save(); return viewHome(); }
+    if (a === 'instnever') { inst().never = 1; save(); return viewHome(); }
+    if (a === 'instok') { inst().welcomed = Date.now(); if (!inst().at) inst().at = Date.now(); save(); return viewHome(); }
+    /* MPA-33: usage summary */
+    if (a === 'andown') return anDownload();
+    if (a === 'ancopy') {
+      const txt = JSON.stringify(AN.summary(store.an, today(), Object.keys(store.profiles).length), null, 1), done = () => { anMsg = '✅ Copied. Paste it into an email or message to share it.'; viewGrown(); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, () => { const d = document.querySelector('.ancard details:last-of-type'); if (d) d.open = true; });
+      return;
+    }
     if (/^(pin|lock$)/.test(a)) return gateAct(a);
     if (a === 'reset') { if (confirm('Reset all stars, stickers, review questions, mix-up counts, mock history, the streak, the garden and fact-game best scores for ' + me().name + '?')) { me().fbest = {}; me().prog = {}; me().rev = {}; me().mis = {}; me().seen = {}; me().garden = { pts: 0, day: 0 }; me().log = []; me().mocks = []; me().goal = { n: HABIT ? HABIT.goalN(me()) : 1, met: [] }; me().resetAt = Date.now(); save(); viewGrown(); } return; }
   });
@@ -1580,6 +1703,12 @@
     if (el.id === 'readMode') { store.readMode = el.value; delete store.read; save(); return; }
     if (el.id === 'readRate') { store.rate = el.value; save(); speak(['This is how fast I will read.']); return; }
     if (el.id === 'notesToggle') { store.notes = el.checked; save(); return; }
+    if (el.id === 'anToggle') {
+      if (el.checked) { store.an = AN.start(true, today()); anMsg = '✅ Counting is on. Thank you!'; }
+      else if (!store.an || !Object.keys(store.an.wk || {}).length || confirm('Turn off counting and delete the usage counts on this device?')) { delete store.an; anMsg = ''; }
+      else el.checked = true;
+      save(); return viewGrown();
+    }
     if (el.id === 'bkFile') { bkMsg = ''; return bkRead(el.files && el.files[0]); }
     /* MPA-14: daily goal (per learner) and reminders (per device) */
     if (el.id === 'goalN') { const p = me(); p.goal = p.goal || { met: [] }; p.goal.n = Math.max(1, Math.min(3, +el.value || 1)); HABIT.mark(p, today()); save(); return viewGrown(); }

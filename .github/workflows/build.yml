@@ -98,10 +98,27 @@ jobs:
       - name: Play every question through the UI
         run: node scripts/ui_test.js --grade "${{ matrix.grade }}" --quiet
 
+  offline-test:
+    # MPA-36: builds the site as shipped and checks it offline after a first visit (installed web app / Google Play Trusted Web
+    # Activity), with no service worker and no other sites allowed (App Store wrapper), and checks the manifest icons and
+    # screenshots (scripts/offline_test.js).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright@1.49.1
+          npx playwright install --with-deps chromium
+      - name: Offline and wrapper test
+        run: node scripts/offline_test.js
+
   deploy:
     # Uploads the zip built above to Netlify. Runs only for pushes to main (not PRs or tags)
     # and only after the build job succeeded.
-    needs: [build, content-audit, ui-test, a11y-audit]
+    needs: [build, content-audit, ui-test, a11y-audit, offline-test]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency:

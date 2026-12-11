@@ -247,6 +247,24 @@ label)` in `curriculum.js` renders `role="img"` + `aria-label`; only unlabelled,
 4.5 : 1, focus is always visible, and the **Aa** button opens Display options (text size, easy-read font, reduced motion, high
 contrast; `store.a11y`, applied as `a11y-*` classes on `<html>`).
 
+Install the app (MPA-36): `install.js` picks how this browser installs a web app (Chrome/Edge prompt, iPhone/iPad Share → Add to
+Home Screen, Mac Safari File → Add to Dock, Android menu, or not possible in Firefox on a computer). `#/install` shows those steps,
+with a one-tap button where the browser offers its prompt. Home shows a small install card after the first finished round ("Not
+now" hides it for 14 days, "Don't show again" for good; `store.inst`), and the first launch from the home screen shows a welcome
+card. On iPhone/iPad the installed app has its own storage, so both explain backing up in Safari and restoring in the app. Store
+wrappers add `MathPathApp` to the user agent so the install card never shows inside them. The manifest has an `id`, shortcuts and
+five screenshots (`icons/screen-*.png`). Store packaging (Google Play TWA, App Store via Capacitor), kids-category requirements and
+the publishing steps are in `docs/store-distribution.md`; listing text in `store/listing.md`; templates in `store/twa/` and
+`store/ios/`. `node scripts/store_screenshots.js [--manifest]` makes the App Store and Google Play screenshot sets and the Play
+feature graphic in `dist/store/` (and refreshes the manifest screenshots).
+
+Usage counts (MPA-33): `analytics.js`. Off by default; a grown-up opts in on the Grown-ups page ("Help improve MathPath"). Weekly
+counts only, on the device (`store.an`): rounds started/finished and left early (by question) per kind, level chosen, first rounds,
+weekly active and returning learners, topics completed, accuracy by attempt number per level, time to 3★, install steps. No names,
+free text or identifiers, and nothing is sent: the grown-up can view, download or copy the summary to share it by hand. The team
+reviews shared files in `tools/analytics-dashboard.html` (open the file in a browser; each file is checked by `MP.AN.validate()`).
+Event plan and privacy notes: `docs/analytics.md`.
+
 ## Tests
 
 ```sh
@@ -256,6 +274,8 @@ node scripts/ui_test.js                 # every topic × Easy/Medium/Hard throug
 node scripts/ui_test.js --grade 2       # one grade; also --topics g2_8,g3_9, --levels 1,3, --quiet
 npm i --no-save axe-core
 node scripts/a11y_audit.js              # WCAG 2.2 AA audit: axe-core rules, picture text alternatives, keyboard, target size, display options
+node scripts/offline_test.js            # builds the site; offline after a first visit, no service worker + no other sites (store wrapper), manifest icons and screenshots
+node scripts/store_screenshots.js       # store screenshot sets and feature graphic in dist/store/ (--manifest also refreshes icons/screen-*.png)
 ```
 
 The browser test (MPA-31) plays a full practice round per topic and level in headless Chromium: it checks each question renders

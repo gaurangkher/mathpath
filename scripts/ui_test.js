@@ -19,7 +19,9 @@
    Short lessons (MPA-20): a lesson opens from its topic page, steps forward and back with buttons and arrow keys, pauses, finishes
    and is counted (Kindergarten shard). Back up and restore (MPA-32): the Home notice, a backup download that parses, a restore
    with preview that adds a learner and never lowers stars, a hostile file refused, delete-all behind typed DELETE, and unreadable
-   saved data kept aside with a warning.
+   saved data kept aside with a warning. Usage counts (MPA-33): off by default, opt in, a drop-off and a finished round are counted,
+   the summary has no names and validates, turning off deletes it. Install (MPA-36): the Home card, "Not now", the install page and
+   the welcome when run from the home screen.
    Any JavaScript error or console error fails the run.
 
    Usage:  node scripts/ui_test.js [--grade 2] [--levels 1,3] [--topics g2_8,g3_9] [--quiet]
@@ -167,13 +169,17 @@ const plain = s => String(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(
   }
 
   /* MPA-21: each hands-on kind once with real input (keyboard, and mouse/pointer taps and drags) */
+  /* a round has one hands-on question; a topic with two hands-on kinds (g5_1: order and number line) may show either, so try a
+     few rounds before giving up */
   async function toIa(topicId, kind) {
-    await page.goto(`${base}#/q/${topicId}?l=2`); await page.waitForSelector('.qcard', { timeout: 5000 });
-    for (let i = 0; i < 10; i++) {
-      const q = await page.evaluate(() => { const q = MP._cur(); return q && { a: q.a, c: q.c, ia: q.ia || null }; });
-      if (q && q.ia && q.ia.k === kind) return q;
-      if (q.ia) await answer({ ia: 1 }, q.a); else if (q.c) await answer(q, q.a); else await answer(q, q.a);
-      await page.click('#nextBtn'); await page.waitForTimeout(15);
+    for (let round = 0; round < 6; round++) {
+      await page.goto(`${base}#/q/${topicId}?l=2`); await page.reload(); await page.waitForSelector('.qcard', { timeout: 5000 });
+      for (let i = 0; i < 10; i++) {
+        const q = await page.evaluate(() => { const q = MP._cur(); return q && { a: q.a, c: q.c, ia: q.ia || null }; });
+        if (q && q.ia && q.ia.k === kind) return q;
+        if (q.ia) await answer({ ia: 1 }, q.a); else if (q.c) await answer(q, q.a); else await answer(q, q.a);
+        await page.click('#nextBtn'); await page.waitForTimeout(15);
+      }
     }
     return null;
   }
@@ -415,6 +421,65 @@ const plain = s => String(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(
     }
     const pc2 = await page.$eval('.planc', e => e.innerText).catch(() => '');
     if (!/(Mini|Full) mock[^]*\(done\)/.test(pc2)) fail(ctx, 'this week\'s mock step not counted as done after a mock was handed in: ' + plain(pc2).slice(0, 200));
+
+    /* MPA-33: usage counts are off until a grown-up opts in; a round left early is a drop-off, a finished round is counted with
+       its accuracy; the summary shown and downloaded has no names; turning off deletes the counts.
+       MPA-36: install card on Home after a round (Not now hides it), the install page, and the welcome when run from the home screen */
+    ctx = 'usage counts';
+    const stA = () => page.evaluate(() => JSON.parse(localStorage.getItem('mathpath:v1')));
+    const an0 = (await stA()).an;
+    if (an0 && an0.on) fail(ctx, 'counting is on before a grown-up opted in');
+    await page.goto(`${base}#/grownups`);
+    if (await page.$('[data-act="pinok"]')) { await page.fill('#pin1', '2468'); await page.click('[data-act="pinok"]'); }
+    await page.waitForSelector('#anToggle', { timeout: 3000 }).catch(() => fail(ctx, 'opt-in switch missing on the Grown-ups page'));
+    if (await page.$eval('#anToggle', e => e.checked).catch(() => true)) fail(ctx, 'opt-in switch is on by default');
+    await page.check('#anToggle'); await page.waitForTimeout(40);
+    if (!((await stA()).an || {}).on) fail(ctx, 'opting in was not saved');
+    await page.goto(`${base}#/q/k1?l=2`); await page.waitForSelector('.qcard', { timeout: 5000 });
+    await page.goto(base); await page.waitForTimeout(30);
+    await page.goto(`${base}#/q/k1?l=1`); await page.waitForSelector('.qcard', { timeout: 5000 });
+    for (let i = 0; i < 10; i++) {
+      const q = await page.evaluate(() => { const q = MP._cur(); return q && { a: q.a, c: q.c, ia: q.ia ? 1 : null }; });
+      if (!q) break;
+      if (!(await page.$('#nextBtn'))) await answer(q, q.a);
+      await page.waitForTimeout(15); const nb = await page.$('#nextBtn'); if (!nb) break; await nb.click(); await page.waitForTimeout(15);
+    }
+    const anW = Object.values((await stA()).an.wk || {})[0] || {};
+    if (!(anW.st && anW.st.p === 2 && anW.fin && anW.fin.p === 1)) fail(ctx, 'practice rounds started/finished not counted: ' + JSON.stringify([anW.st, anW.fin]));
+    if (!(anW.quit && anW.quit.p && anW.quit.p[0] === 1)) fail(ctx, 'a round left at question 1 was not counted as a drop-off: ' + JSON.stringify(anW.quit));
+    if (!(anW.lv && anW.lv[1] === 1 && anW.lv[2] === 1)) fail(ctx, 'levels chosen not counted: ' + JSON.stringify(anW.lv));
+    if (!(anW.oc && anW.oc[1] && Object.values(anW.oc[1])[0][1] === 10)) fail(ctx, 'round accuracy not counted: ' + JSON.stringify(anW.oc));
+    await page.goto(`${base}#/grownups`);
+    if (await page.$('[data-act="pinok"]')) { await page.fill('#pin1', '2468'); await page.click('[data-act="pinok"]'); }
+    await page.waitForSelector('.ansum', { timeout: 3000, state: 'attached' }).catch(() => fail(ctx, 'summary not shown to the grown-up'));
+    const shownSum = await page.$eval('.ansum', e => e.textContent).catch(() => '');
+    if (!/mathpath-usage/.test(shownSum) || /Test|🦊/.test(shownSum)) fail(ctx, 'summary shown looks wrong or has a name in it');
+    const [adl] = await Promise.all([page.waitForEvent('download', { timeout: 3000 }).catch(() => null), page.click('[data-act="andown"]')]);
+    if (!adl || !/^mathpath-usage-\d{4}-\d{2}-\d{2}\.json$/.test(adl.suggestedFilename())) fail(ctx, 'summary file was not offered');
+    else {
+      const txt = fs.readFileSync(await adl.path(), 'utf8');
+      if (/Test|🦊/.test(txt) || !(await page.evaluate(t => MP.AN.validate(t).ok, txt))) fail(ctx, 'downloaded summary has a name in it or does not validate');
+    }
+    page.once('dialog', d => d.accept());
+    await page.uncheck('#anToggle'); await page.waitForTimeout(60);
+    if ((await stA()).an) fail(ctx, 'turning counting off did not delete the counts');
+
+    ctx = 'install';
+    await page.goto(base); await page.waitForSelector('.instnote', { timeout: 3000 }).catch(() => fail(ctx, 'no install card on Home after a finished round'));
+    const ic = await page.$eval('.instnote', e => e.innerText).catch(() => '');
+    if (!/home screen/.test(ic) || !(await page.$('.instnote a[href="#/install"]'))) fail(ctx, 'install card text or link wrong: ' + plain(ic).slice(0, 120));
+    await page.click('.instnote [data-act="instlater"]').catch(() => { }); await page.waitForTimeout(30);
+    if (await page.$('.instnote')) fail(ctx, 'install card still shown after "Not now"');
+    if (!((await stA()).inst || {}).snooze) fail(ctx, '"Not now" not saved');
+    await page.goto(`${base}#/install`); await page.waitForSelector('.isteps li', { timeout: 3000 }).catch(() => fail(ctx, 'install page has no steps'));
+    const ip = await page.$eval('#app', e => e.innerText).catch(() => '');
+    if (!/Why install/.test(ip) || /undefined|NaN/.test(ip)) fail(ctx, 'install page text looks wrong: ' + plain(ip).slice(0, 160));
+    await page.evaluate(() => { Object.defineProperty(navigator, 'standalone', { value: true, configurable: true }); location.hash = '#/'; });
+    await page.waitForSelector('.instnote', { timeout: 3000 }).catch(() => fail(ctx, 'no welcome when run from the home screen'));
+    if (!/on your home screen/.test(await page.$eval('.instnote', e => e.innerText).catch(() => ''))) fail(ctx, 'welcome text wrong');
+    await page.click('[data-act="instok"]').catch(() => { }); await page.waitForTimeout(30);
+    if (await page.$('.instnote')) fail(ctx, 'welcome still shown after "Got it"');
+    await page.reload(); await page.waitForTimeout(40);
 
     /* MPA-32: Home notice, back up, restore with preview (merge only), hostile file, delete all, unreadable data kept aside */
     ctx = 'backup';

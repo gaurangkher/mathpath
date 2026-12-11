@@ -72,7 +72,7 @@ function altCheck() {
   /* 1. main screens in both themes */
   for (const [tn, o] of themes) {
     await setA11y(o);
-    for (const [name, hash] of [['home', ''], ['grade 1', '#/g/1'], ['topic page', '#/t/g1_1'], ['contest page', '#/g/KA34'], ['contest topic', '#/t/ka34_3'], ['worksheet maker', '#/w?t=g2_8&l=2'], ['garden', '#/garden'], ['play', '#/play'], ['story adventure', '#/s/g1_5?l=1'], ['fact game', '#/f/add20?l=2'], ['placement', '#/place'], ['short lesson', '#/lesson/g3_9']]) {
+    for (const [name, hash] of [['home', ''], ['grade 1', '#/g/1'], ['topic page', '#/t/g1_1'], ['contest page', '#/g/KA34'], ['contest topic', '#/t/ka34_3'], ['worksheet maker', '#/w?t=g2_8&l=2'], ['garden', '#/garden'], ['play', '#/play'], ['story adventure', '#/s/g1_5?l=1'], ['fact game', '#/f/add20?l=2'], ['placement', '#/place'], ['short lesson', '#/lesson/g3_9'], ['install page', '#/install']]) {
       await page.goto(base + hash); await page.reload(); await page.waitForTimeout(80);
       await axe(`${name} [${tn}]`);
     }
