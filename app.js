@@ -73,7 +73,9 @@
      A question missed in a practice round (not right on the first try) is logged per learner by topic + question type
      (generator index) and comes back in a Review round. Each correct review moves it up the gap ladder; two correct
      reviews in a row retire it, so the usual path is: miss → 1 day → 3 days → retired. A wrong review starts the
-     ladder again. Stored in the learner profile in localStorage, so it works offline and survives app updates. */
+     ladder again. Stored in the learner profile in localStorage, so it works offline and survives app updates.
+     Mock contests log their wrong answers the same way (by contest topic + problem type), so a missed puzzle comes back as a
+     fresh puzzle of that kind. A question left blank is not logged: skipping is part of contest strategy. */
   const GAPS = [1, 3, 7], RETIRE_AFTER = 2, REVIEW_N = 10;
   const today = () => { const d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); };
   const revKey = q => q.topic + '#' + q.gen;
@@ -1110,6 +1112,9 @@
     const p = me(); p.mock = p.mock || {}; const key = g.id + ':' + M.kind, prev = p.mock[key];
     if (!prev || score / max >= prev.score / prev.max) p.mock[key] = { score, max, correct, n: res.length, secs, date: Date.now() };
     res.forEach(r => { r.hit = r.ok ? null : misOf(r.q, r.a); if (r.hit) logMis(r.q, r.hit); });
+    /* MPA-10: wrong answers (not blanks) go to the review list */
+    const missed = res.filter(r => !r.ok && r.a !== ''); missed.forEach(r => logMiss(r.q));
+    const rvN = new Set(missed.filter(r => r.q.gen >= 0 && topic(r.q.topic)).map(r => revKey(r.q))).size;
     const hit = logRound('m', res.map(r => r.q), res.map(r => r.ok), secs);
     const me1 = MSTAT ? MSTAT.entry(g.id, M.kind, res, secs, M.limit, M.tq) : null;
     if (me1) p.mocks = MSTAT.push(p.mocks || [], me1);
@@ -1118,7 +1123,7 @@
     const pct = score / max, msg = pct >= .85 ? 'Contest star! 🌟' : pct >= .6 ? 'Strong work! 💪' : pct >= .35 ? 'Good start. Review and try again.' : 'Tough contest! Every puzzle you review makes the next one easier.';
     app.innerHTML = `<div class="card result stack"><div style="font-size:3rem">${pct >= .6 ? '🏅' : '🧩'}</div><h1>${msg}</h1>
       <div class="stats"><div class="stat"><b>${score}/${max}</b>${max === correct ? 'points' : 'points'}</div><div class="stat"><b>${correct}/${res.length}</b>correct</div><div class="stat"><b>${mmss(secs)}</b>of ${M.cfg.min}:00 used</div></div>
-      ${goalHtml(hit)}${growHtml(gr)}<div class="row" style="justify-content:center"><a class="btn go" href="#/m/${g.id}?k=${M.kind}" data-remock="1">↻ New mock</a><a class="btn alt" href="#/g/${g.id}">Back to topics</a><a class="btn alt" href="#/w?g=${g.id}&l=4">🖨️ Print a mock</a></div></div>
+      ${rvN ? `<p class="muted mrev" style="margin:0">🔁 ${rvN === 1 ? 'A puzzle like the one you missed comes' : `Puzzles like the ${rvN} kinds you missed come`} back in Review tomorrow.</p>` : ''}${goalHtml(hit)}${growHtml(gr)}<div class="row" style="justify-content:center"><a class="btn go" href="#/m/${g.id}?k=${M.kind}" data-remock="1">↻ New mock</a><a class="btn alt" href="#/g/${g.id}">Back to topics</a><a class="btn alt" href="#/w?g=${g.id}&l=4">🖨️ Print a mock</a></div></div>
       ${me1 ? mockInsight(me1, g) : ''}
       <h2 style="margin-top:20px">Review</h2>
       <div class="review">${res.map((r, i) => `<details class="rv ${r.ok ? 'ok' : 'no'}"${r.ok ? '' : ' open'}><summary>${r.ok ? '✅' : r.a === '' ? '⬜' : '❌'} <b>${i + 1}.</b> ${r.ok ? 'Correct' : r.a === '' ? 'Not answered' : 'Your answer: ' + esc(r.a)} <span class="muted">· ${r.pts} pt${r.pts > 1 ? 's' : ''}</span>${r.ok ? '' : ` · Answer: <b>${esc(r.q.a)}</b>`}</summary><div class="qprompt" style="font-size:1.05rem">${r.q.t}</div><div class="qvis">${r.q.v}</div>${r.hit ? `<div class="fb no">🤔 ${r.hit.msg}</div>` : ''}<div class="fb ${r.ok ? 'ok' : 'hint'}">${r.q.e}</div></details>`).join('')}</div>`;

@@ -182,6 +182,15 @@ Their generators are appended to the topic and listed in `topic.i`; question 6 o
 is a hands-on one. The audit fails (`no-hands-on`) if a pilot round has none or a hands-on answer key does not score as right; the unit
 tests generate every type at every level, and the browser test plays each kind once with real keyboard and pointer input.
 
+Contest mistakes and review (MPA-43, MPA-10): Contest Prep problems tag their typical wrong answers the same way as the grade
+topics. A generator returns `m: [[wrongValue, id, message], …]`: counting the gaps instead of the posts (or pieces instead of cuts,
+floors instead of flights), doing the steps forward when working backwards, halving when the parts are not equal, answering for the other
+person, counting only the smallest squares or triangles, counting an overlap twice, giving the total instead of the average, stopping
+after step 1, and more (ids in `MIS`, `curriculum.js`). `finish()` keeps up to 3 tagged values among the multiple-choice options, and
+`tagMis()` puts them on `q.m`, so practice feedback, the mock-contest review and the Grown-ups "Common mix-ups" table name the mistake.
+Mock contests now also put each wrongly answered problem type on the spaced-review list (blanks are not logged, since skipping is part of
+contest strategy), and the result says those puzzles come back in Review.
+
 Contest hints and new problem families (MPA-27): every Contest Prep practice question has a three-step hint ladder on the 💡
 button at every level: a **nudge**, then the **strategy** to use, then (after a warning) the **full solution**. Opening the full solution
 before answering means the question does not count toward stars. A wrong try opens the next hint, never the solution. Mocks have no
@@ -279,7 +288,7 @@ Details, numbers per locale and the review steps: `docs/i18n.md`.
 
 ```sh
 node scripts/i18n_audit.js              # translated share per grade band and the most common untranslated text (--check, --release, --band G35)
-node scripts/unit_test.js               # pure helpers: translation engine and Spanish read-aloud, daily goal/streak, quiet hours, contest skills map, contest plan, hands-on questions, worked examples, play modes, contest hint ladder and new families, backup/restore merge, short lessons (no browser)
+node scripts/unit_test.js               # pure helpers: translation engine and Spanish read-aloud, daily goal/streak, quiet hours, contest skills map, contest plan, hands-on questions, worked examples, play modes, contest hint ladder, new families and misconception tags, backup/restore merge, short lessons (no browser)
 npm i --no-save playwright && npx playwright install chromium
 node scripts/ui_test.js                 # every topic × Easy/Medium/Hard through the real UI (about 10 minutes)
 node scripts/ui_test.js --grade 2       # one grade; also --topics g2_8,g3_9, --levels 1,3, --quiet

@@ -7,7 +7,8 @@
      - keypad: the answer can be typed on the keypad (digits, and a decimal point only when the keypad has one)
      - answers right (one question per round is first answered wrong, to exercise the retry and feedback path) and
        checks the app marks it right; then checks the round ends on the results card
-   It also plays one mini mock per contest grade (all answers right must score full marks), renders a worksheet with an
+   It also plays one mini mock per contest grade (all answers right must score full marks), and one with typical wrong answers
+   whose review names each mistake and whose missed problem types join the review list (MPA-43, MPA-10), renders a worksheet with an
    answer key for every topic, opens the review round, the Grown-ups PIN gate and the parent dashboard, checks the contest
    skills map and mock trends (MPA-26) and the daily goal setting and Home goal card (MPA-14).
    Hands-on questions (MPA-21) are answered through the widget's test hook in the topic rounds, and each kind is also played once
@@ -167,6 +168,36 @@ const plain = s => String(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(
     await page.goto(`${base}#/g/${g.id}`); await page.waitForSelector('.mtrends', { timeout: 3000 }).catch(() => fail(ctx, 'mock trends missing on the contest page'));
     const tr = await page.$eval('.mtrends', e => e.innerText).catch(() => '');
     if (/undefined|NaN/.test(tr)) fail(ctx, 'mock trends text looks wrong: ' + plain(tr).slice(0, 120));
+  }
+  /* MPA-43 / MPA-10: a mock with typical wrong answers names each mistake in the review, counts it in the mix-ups and puts the
+     missed problem types on the review list (blanks are not logged) */
+  for (const g of grades.filter(g => g.contest && (!ONLY_G || ONLY_G === g.id) && !ONLY_T).slice(0, 1)) {
+    ctx = `mock mistakes ${g.id}`;
+    const before = await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('mathpath:v1')).profiles.Test; return { mis: Object.values(p.mis || {}).reduce((a, r) => a + r.n, 0), rev: Object.keys(p.rev || {}), misses: Object.values(p.rev || {}).reduce((a, r) => a + (r.misses || 0), 0) }; });
+    await page.goto(`${base}#/m/${g.id}?k=mini`); await page.waitForSelector('.qcard', { timeout: 5000 }).catch(() => fail(ctx, 'mock did not start'));
+    const n = await page.evaluate(() => MP._mock() && MP._mock().n); let tagged = 0, wrong = 0;
+    for (let i = 0; i < n; i++) {
+      const q = await page.evaluate(() => { const q = MP._mock().q; return { a: q.a, c: q.c, m: q.m ? Object.keys(q.m) : [] }; });
+      const tv = q.c ? q.c.find(c => q.m.includes(String(Number(String(c).replace(/,/g, ''))))) : q.m[0];
+      if (tv !== undefined && q.c) { tagged++; wrong++; await page.click(`.choice[data-v="${tv.replace(/"/g, '\\"')}"]`); }
+      else if (tv !== undefined) { tagged++; wrong++; await page.fill('#mAns', tv); await page.dispatchEvent('#mAns', 'input'); }
+      else if (i === n - 1) { /* leave the last one blank */ }
+      else if (q.c) await page.click(`.choice[data-v="${q.a.replace(/"/g, '\\"')}"]`);
+      else { await page.fill('#mAns', String(q.a)); await page.dispatchEvent('#mAns', 'input'); }
+      const next = await page.$('[data-act=mnext]'); if (next) await next.click();
+      await page.waitForTimeout(15);
+    }
+    await page.click('[data-act=mfinish]'); await page.click('[data-act=msubmit]');
+    await page.waitForSelector('.result', { timeout: 3000 }).catch(() => fail(ctx, 'mock results did not open'));
+    if (!tagged) fail(ctx, 'no contest problem offered a tagged typical mistake');
+    const msgs = await page.$$eval('.rv .fb.no', x => x.length);
+    if (msgs !== tagged) fail(ctx, `review shows ${msgs} mistake messages for ${tagged} typical mistakes`);
+    const st = await page.evaluate(() => JSON.parse(localStorage.getItem('mathpath:v1')).profiles.Test);
+    if (Object.values(st.mis || {}).reduce((a, r) => a + r.n, 0) - before.mis !== tagged) fail(ctx, 'mix-up tallies do not match the typical mistakes');
+    const added = Object.keys(st.rev || {}).filter(k => !before.rev.includes(k)), misses = Object.values(st.rev || {}).reduce((a, r) => a + (r.misses || 0), 0);
+    if (misses - before.misses !== wrong) fail(ctx, `${wrong} wrong mock answers but ${misses - before.misses} misses logged for review (blanks must not count)`);
+    if (added.some(k => !k.startsWith(g.id.toLowerCase()))) fail(ctx, 'review list got a problem from another topic');
+    if (wrong && !(await page.$('.mrev'))) fail(ctx, 'the result does not say the missed problems come back in Review');
   }
 
   /* MPA-21: each hands-on kind once with real input (keyboard, and mouse/pointer taps and drags) */

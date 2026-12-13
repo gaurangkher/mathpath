@@ -6,7 +6,8 @@
      worked.js    worked examples: every topic × question type × level gives one, fading by level, never the missed question (MPA-12)
      play.js      story adventure and fact game: stories, fact rounds of bare facts, personal best, mode counters (MPA-15)
      contest.js   hint ladder and named strategy on every contest question; truth-teller, cryptarithm, folding, figure-counting
-                  and two-step families, each re-solved a second way with MP.debug on (MPA-27)
+                  and two-step families, each re-solved a second way with MP.debug on (MPA-27); typical wrong answers tagged
+                  with a misconception and offered as choices (MPA-43)
      backup.js    back up / restore: a backup round-trips, restore never lowers stars or deletes, is idempotent, respects a later
                   reset, and rejects damaged or hostile files (MPA-32)
      analytics.js usage counts (MPA-33): nothing counted unless opted in, weekly buckets, 26 weeks kept, no names or free text in the
@@ -225,6 +226,22 @@ ok(kq.length === 30 && kq.every(q => /Only one way works/.test(q.e)), 'knights p
 /* cryptarithm: rebuild the sum from the solution printed in the explanation */
 const cq = []; for (let s = 0; s < 200 && cq.length < 40; s++) { const q = MP.makeOne('ka56_6', 5, s, 3); if (/letter stands/.test(q.t)) cq.push(q); }
 ok(cq.length === 40 && cq.every(q => { const m = q.e.match(/Check: ([\d + ]+) = (\d+)\./); return m && m[1].split(' + ').reduce((a, x) => a + +x, 0) === +m[2]; }), 'cryptarithm checks add up');
+/* MPA-43: contest problems tag typical wrong answers (posts vs gaps, steps done forward, halving unequal parts, …): every tag is a
+   known misconception id with a message, never the answer, and in multiple choice the tagged value is one of the choices */
+let mBad = [], mTag = 0; const mIds = new Set();
+CT.forEach(t => t.gens.forEach((_, gi) => [1, 2, 3].forEach(lv => { for (let s = 0; s < 20; s++) {
+  const q = MP.makeOne(t.id, gi, 5100 + s * 29 + lv, lv), where = `${t.id} type ${gi} L${lv}`;
+  Object.entries(q.m || {}).forEach(([v, h]) => {
+    mTag++; mIds.add(h.id);
+    if (!MP.MIS[h.id] || !h.msg || /undefined|NaN/.test(h.msg)) mBad.push(where + ' bad tag ' + h.id);
+    if (v === MP.mkey(q.a)) mBad.push(where + ' tag is the answer');
+    if (q.c && !q.c.map(MP.mkey).includes(v)) mBad.push(where + ' tagged mistake is not a choice');
+  });
+}})));
+eq(mBad.slice(0, 5), [], 'contest misconception tags are valid and offered as choices');
+ok(mTag > 3000 && mIds.size >= 15, `contest problems tag many kinds of typical mistakes (${mTag} tags, ${mIds.size} kinds)`);
+const fq = []; for (let s = 0; s < 400 && fq.length < 10; s++) { const q = MP.makeOne('ka12_7', 1, s, 2); if (/post is put at both ends/.test(q.t)) fq.push(q); }
+ok(fq.length === 10 && fq.every(q => Object.values(q.m || {}).some(h => h.id === 'fence-post') && q.m[MP.mkey(q.a - 1)]), 'fence posts: counting the gaps is tagged as the fence-post mistake');
 
 /* ---------- worked.js (MPA-12) ---------- */
 require(path.join(__dirname, '..', 'worked.js'));
