@@ -201,7 +201,9 @@ picture (counters, blocks, fraction strips) and every step; Medium shows the dra
 step for the child (“Your turn”, then **Check my thinking**); Hard shows numbers only, one step at a time. Examples come from
 `MP.WORKED` when the content team has written one for that topic and question type (plain data: question, answer, picture parts such
 as `{ objs: ['🍎', 3] }`, `{ bar: ['?', 3, 2] }`, `{ frac: [8, 3] }`, and 2–6 steps; the format is documented at the top of
-`worked.js`; authored so far for K Topics 6–7, G1 Topic 6, G2 Topic 7, G3 Topic 4, G4 Topics 5 and 9, G5 Topics 2 and 9). Every other
+`worked.js`). Authored examples cover 51 topics in every grade (115 of the 448 K–5 question types), first the ones without staged
+hints such as counting, 10 more / 10 less, place value, 3- and 5-digit regrouping, multiplication and division facts, area, perimeter,
+elapsed time, multi-digit multiplication and division, decimals, mixed numbers, unit conversion and volume. Every other
 question type gets a generated example: a fresh question from the same generator, its staged hints (`q.h`) for the pictures and its
 explanation (`q.e`) as the steps. Not shown in the placement check or for contest questions (they have the full-solution ladder). Uses
 are counted per learner (`profile.wk`) and shown on the Grown-ups page. Number lines now appear in every grade: number-line placement
@@ -265,10 +267,19 @@ free text or identifiers, and nothing is sent: the grown-up can view, download o
 reviews shared files in `tools/analytics-dashboard.html` (open the file in a browser; each file is checked by `MP.AN.validate()`).
 Event plan and privacy notes: `docs/analytics.md`.
 
+Languages (MPA-25): `i18n.js` translates each screen as it is drawn from tables such as `i18n_es.js` (Spanish, US), so the app
+and the question generators stay in English and answers, progress and worksheet codes never depend on the language. Each learner
+has a language (Grown-ups → Settings, or the picker on "Who's learning today?"), and the Grown-ups pages can use their own. Text
+the table cannot translate yet stays in English as a whole and is read aloud with an English voice; Spanish text is read with a
+Spanish voice. Spanish is labelled beta until a native speaker has reviewed it; a version tag fails the release check until then.
+`node scripts/i18n_audit.js` shows coverage per grade band and the most common missing text (CI fails below 85% of K–2 prompts).
+Details, numbers per locale and the review steps: `docs/i18n.md`.
+
 ## Tests
 
 ```sh
-node scripts/unit_test.js               # pure helpers: daily goal/streak, quiet hours, contest skills map, contest plan, hands-on questions, worked examples, play modes, contest hint ladder and new families, backup/restore merge, short lessons (no browser)
+node scripts/i18n_audit.js              # translated share per grade band and the most common untranslated text (--check, --release, --band G35)
+node scripts/unit_test.js               # pure helpers: translation engine and Spanish read-aloud, daily goal/streak, quiet hours, contest skills map, contest plan, hands-on questions, worked examples, play modes, contest hint ladder and new families, backup/restore merge, short lessons (no browser)
 npm i --no-save playwright && npx playwright install chromium
 node scripts/ui_test.js                 # every topic × Easy/Medium/Hard through the real UI (about 10 minutes)
 node scripts/ui_test.js --grade 2       # one grade; also --topics g2_8,g3_9, --levels 1,3, --quiet
@@ -284,7 +295,7 @@ right answer is accepted (one question per round is first answered wrong), and t
 mini mock per contest grade (all right must give full marks), renders a worksheet per topic (answer key matches), and opens the
 grown-up PIN and dashboard. It also opens “Show me how” after a missed question at each level in one topic per grade (MPA-12) and plays
 the play page, a story adventure and a fact game (MPA-15). It opens every short lesson and steps through it (MPA-20), and backs up,
-restores (with a lowered-stars file and a hostile file), deletes all data and reloads with unreadable saved data (MPA-32). Any JavaScript or console error fails it. CI runs it as the `ui-test` job, one shard per grade, next to
+restores (with a lowered-stars file and a hostile file), deletes all data and reloads with unreadable saved data (MPA-32). It plays a Kindergarten round with a Spanish learner (MPA-25). Any JavaScript or console error fails it. CI runs it as the `ui-test` job, one shard per grade, next to
 `content-audit`; the Netlify deploy on `main` now waits for both.
 
 ## Notes

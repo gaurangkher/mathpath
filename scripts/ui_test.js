@@ -21,7 +21,8 @@
    with preview that adds a learner and never lowers stars, a hostile file refused, delete-all behind typed DELETE, and unreadable
    saved data kept aside with a warning. Usage counts (MPA-33): off by default, opt in, a drop-off and a finished round are counted,
    the summary has no names and validates, turning off deletes it. Install (MPA-36): the Home card, "Not now", the install page and
-   the welcome when run from the home screen.
+   the welcome when run from the home screen. Spanish (MPA-25): Home, a topic page and a Kindergarten round in Spanish, scored the same,
+   read aloud in Spanish, then back to English (Kindergarten shard).
    Any JavaScript error or console error fails the run.
 
    Usage:  node scripts/ui_test.js [--grade 2] [--levels 1,3] [--topics g2_8,g3_9] [--quiet]
@@ -362,6 +363,40 @@ const plain = s => String(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(
       }
       if (!(await page.$('.ls-end'))) fail(ctx, id + ' did not finish');
     }
+  }
+
+  /* MPA-25: Spanish. Home, a topic and a Kindergarten round in Spanish (prompts translated, answers still scored), read-aloud in
+     Spanish, the page language set for screen readers, and back to English. */
+  if (!ONLY_T && (!ONLY_G || ONLY_G === 'K')) {
+    ctx = 'spanish';
+    await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('mathpath:v1')); s.profiles.Test.lang = 'es'; localStorage.setItem('mathpath:v1', JSON.stringify(s)); });
+    await page.addInitScript(() => { window._said = []; const ss = window.speechSynthesis; if (ss) ss.speak = u => window._said.push([u.lang, u.text]); });
+    await page.goto(base); await page.reload(); await page.waitForTimeout(80);
+    if ((await page.evaluate(() => document.documentElement.lang)) !== 'es') fail(ctx, 'page language is not es');
+    const home = await page.$eval('#app', e => e.innerText).catch(() => '');
+    if (!/Hola, Test/.test(home) || !/Kínder/.test(home) || /Pick a grade/.test(home)) fail(ctx, 'Home is not in Spanish: ' + plain(home).slice(0, 120));
+    await page.goto(`${base}#/t/k6`); await page.waitForTimeout(50);
+    if (!/Entender la suma/.test(await page.$eval('#app', e => e.innerText))) fail(ctx, 'topic page is not in Spanish');
+    await page.goto(`${base}#/q/k6?l=2`); await page.waitForTimeout(80);
+    let es = 0;
+    for (let i = 0; i < 10; i++) {
+      const q = await page.evaluate(() => MP._cur()); if (!q) break;
+      const shown = await page.$eval('.qprompt', e => e.innerText).catch(() => '');
+      if (!/\b(How|What|Which|many|There|has|the|and|more|are)\b/.test(shown)) es++;
+      if (/undefined|NaN/.test(shown)) fail(ctx, 'broken prompt: ' + shown);
+      if (q.ia) { await page.evaluate(() => MP._iaSolve(false)); await page.click('#iaCheck'); }
+      else if (q.c) await page.click(`[data-act="ch"][data-v="${String(q.a).replace(/"/g, '&quot;')}"]`);
+      else { for (const ch of String(q.a)) await page.click(`[data-act="k"][data-v="${ch}"]`); await page.click('[data-act="k"][data-v="enter"]'); }
+      await page.waitForTimeout(40);
+      if (!(await page.$('.fb.ok'))) { fail(ctx, `right answer ${q.a} not marked right in Spanish`); break; }
+      await page.click('[data-act="next"]'); await page.waitForTimeout(40);
+    }
+    if (es < 8) fail(ctx, `only ${es} of 10 Kindergarten prompts were shown without English`);
+    const said = await page.evaluate(() => window._said || []);
+    if (!said.some(([l, t]) => /^es/.test(l) && /[áéíóúñ¿]|cuánto|más|menos/i.test(t))) fail(ctx, 'nothing was read aloud in Spanish');
+    await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('mathpath:v1')); s.profiles.Test.lang = 'en'; localStorage.setItem('mathpath:v1', JSON.stringify(s)); });
+    await page.goto(base); await page.reload(); await page.waitForTimeout(50);
+    if ((await page.evaluate(() => document.documentElement.lang)) !== 'en' || !/Pick a grade/.test(await page.$eval('#app', e => e.innerText))) fail(ctx, 'did not switch back to English');
   }
 
   /* review, grown-up PIN gate and dashboard */

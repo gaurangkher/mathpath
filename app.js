@@ -318,15 +318,41 @@
      store.readMode: 'auto' (default: on for Kindergarten and Grade 1 topics), 'on' (every grade) or 'off'.
      store.rate: 'slow' | 'normal' | 'fast'. Text goes through MP.SAY.text so fractions and symbols are read as words. */
   const SAY = window.MP.SAY;
+  /* ---------- language (MPA-25) ----------
+     Each learner has a language (profile.lang); store.lang is the device default, used before a learner is picked and for new
+     learners. store.plang is the language of the Grown-ups pages ('' = same as the learner). Screens are written in English and
+     translated as they are drawn (i18n.js); answers, progress and worksheets' answer keys do not depend on the language. */
+  const I18N = window.MP.I18N;
+  const kidLang = () => (me() && me().lang) || store.lang || 'en';
+  const grownLang = () => store.plang || kidLang();
+  function setLang(page) { if (I18N) I18N.keep(Object.keys(store.profiles).concat(Object.values(store.profiles).map(p => `${p.av} ${p.name}`))); if (I18N) I18N.set(/^(grownups|install)$/.test(page || '') ? grownLang() : kidLang()); }
+  const langSel = (id, sel, same) => I18N && I18N.list().length > 1 ? `<select id="${id}" class="langsel" translate="no">${same ? `<option value=""${sel ? '' : ' selected'}>${esc(I18N.t(same))}</option>` : ''}${I18N.options(sel)}</select>` : '';
   const RATES = { slow: .7, normal: .9, fast: 1.1 };
   const readMode = () => store.readMode || (store.read ? 'on' : 'auto');
   const readOn = t => { const m = readMode(); return m === 'on' || (m === 'auto' && !!t && (t.g === 'K' || t.g === '1')); };
   /* parts: HTML or text strings, spoken one after another */
-  function speak(parts, done) { return SAY ? SAY.speak([].concat(parts).filter(Boolean).map(SAY.text), RATES[store.rate] || .9, done) : false; }
-  const sayQ = q => speak([q.say || q.t, SAY ? SAY.choices(q) : '']);
+  /* MPA-25: in another language each part is translated first (MP.I18N.html) and read in that language; a part the table cannot
+     translate yet is read in English with an English voice rather than half translated. Parts can also be { text, lang } already. */
+  function speak(parts, done) {
+    if (!SAY) return false;
+    const L = I18N ? I18N.lang : 'en';
+    const list = [].concat(parts).filter(Boolean).map(p => {
+      if (typeof p === 'object') return p;
+      if (L === 'en') return SAY.text(p);
+      const r = I18N.html(p, L);
+      return { text: SAY.text(r.html, r.lang), lang: r.lang };
+    });
+    return SAY.speak(list, RATES[store.rate] || .9, done);
+  }
+  const sayChoices = q => !SAY ? '' : I18N && I18N.lang !== 'en' ? { text: SAY.choices(q, I18N.lang, I18N.t), lang: I18N.lang } : SAY.choices(q);
+  /* the spoken version of a question (q.say) when it can be read in the current language, else the prompt itself */
+  const sayText = q => q.say && (!I18N || I18N.lang === 'en' || I18N.html(q.say).ok) ? q.say : q.t;
+  const sayQ = q => speak([sayText(q), sayChoices(q)]);
   function setChip() {
     const c = document.getElementById('profileChip');
     c.textContent = me() ? `${me().av} ${me().name}` : '👋 Who’s playing?';
+    /* the accessible name starts with the visible text (WCAG 2.5.3 Label in Name) */
+    c.setAttribute('aria-label', me() ? `${me().av} ${me().name}, switch learner` : '👋 Who’s playing? Switch learner');
   }
   const go = h => { location.hash = h; };
 
@@ -426,7 +452,7 @@
   function viewWho() {
     const names = Object.keys(store.profiles);
     let sel = AVS[0];
-    app.innerHTML = `<div class="stack"><h1>Who’s learning today?</h1>
+    app.innerHTML = `<div class="stack">${I18N && I18N.list().length > 1 ? `<div class="row langrow"><span class="spacer"></span><label>🌐 Language ${langSel('devLang', store.lang || 'en')}</label></div>` : ''}<h1>Who’s learning today?</h1>
       ${names.length ? `<div class="profiles">${names.map(n => `<button data-act="pick" data-n="${esc(n)}"><span>${store.profiles[n].av}</span>${esc(n)}</button>`).join('')}</div><p class="muted">or add someone new:</p>` : '<p class="muted">Create a learner so progress and stars are saved on this device.</p>'}
       <div class="card"><input class="txt" id="newName" maxlength="16" placeholder="Name" autocomplete="off">
       <div class="avs" id="avs">${AVS.map((a, i) => `<button data-act="av" data-a="${a}" class="${i ? '' : 'on'}" aria-label="avatar ${a}">${a}</button>`).join('')}</div>
@@ -560,7 +586,7 @@
       ${LS.end ? '' : `<div class="row ls-ctl"><button class="btn alt sm" data-act="lsback" ${LS.i ? '' : 'disabled'} aria-label="Back">◀ Back</button>
         <button class="btn ${LS.play ? 'alt' : 'go'} sm" data-act="lsplay" aria-label="${LS.play ? 'Pause' : 'Play'}">${LS.play ? '⏸ Pause' : '▶ Play'}</button>
         <button class="btn alt sm" data-act="lsnext" aria-label="${LS.i === n - 1 ? 'Finish' : 'Next'}">${LS.i === n - 1 ? 'Finish ▶' : 'Next ▶'}</button>
-        <button class="btn alt sm" data-act="lssound" aria-pressed="${LS.sound}" aria-label="Read the captions aloud">${LS.sound ? '🔊 Sound on' : '🔇 Sound off'}</button></div>`}
+        <button class="btn alt sm" data-act="lssound" aria-pressed="${LS.sound}" aria-label="${LS.sound ? 'Sound on' : 'Sound off'}: read the captions aloud">${LS.sound ? '🔊 Sound on' : '🔇 Sound off'}</button></div>`}
       <p class="muted" style="margin:0;font-size:.85rem">${esc(t.name)} · ${t.std}</p></section>`;
     const f = fa && document.querySelector(`.lsplay [data-act="${fa}"]:not([disabled])`); if (f) f.focus({ preventScroll: true });
   }
@@ -796,14 +822,14 @@
       ? `<div class="choices${chCls(q)}${readOn(Z.t) ? ' say' : ''}">${q.c.map(c => { const b = `<button class="choice" data-act="ch" data-v="${esc(c)}"${q.cv ? ` aria-label="Picture ${esc(c)}"` : ''}>${chBody(q, c)}</button>`;
           return readOn(Z.t) ? `<div class="chw">${b}<button class="chsay" data-act="saych" data-v="${esc(c)}" aria-label="Read answer ${esc(c)} aloud">🔊</button></div>` : b; }).join('')}</div>`
       : `${hasTok ? '' : `<div class="ansbox" id="blank"></div>${q.u ? ' ' + q.u : ''}`}
-         <div class="pad${q.k === 'dec' ? ' dec' : ''}">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-act="k" data-v="${n}">${n}</button>`).join('')}${q.k === 'dec' ? '<button data-act="k" data-v="." aria-label="Decimal point">.</button>' : '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>'}<button data-act="k" data-v="0">0</button>${q.k === 'dec' ? '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>' : ''}<button class="enter${q.k === 'dec' ? ' wide' : ''}" data-act="k" data-v="enter" aria-label="Check">✔</button></div>`;
+         <div class="pad${q.k === 'dec' ? ' dec' : ''}">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-act="k" data-v="${n}">${n}</button>`).join('')}${q.k === 'dec' ? `<button data-act="k" data-v="." aria-label="Decimal point">${decMark()}</button>` : '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>'}<button data-act="k" data-v="0">0</button>${q.k === 'dec' ? '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>' : ''}<button class="enter${q.k === 'dec' ? ' wide' : ''}" data-act="k" data-v="enter" aria-label="Check">✔</button></div>`;
     const bar = Z.place ? Math.round(Z.i * 100 / PLACE_MAX) : Math.round(Z.i * 100 / Z.n);
     app.innerHTML = `<a class="crumb" href="${Z.story || Z.facts ? '#/play' : Z.review || Z.place ? '#/' : '#/t/' + Z.t.id}">✕ Quit</a>
       <div class="qtop"><div class="bar"><i style="width:${bar}%;background:${g.color}"></i></div><b>${Z.place ? `Question ${Z.i + 1}` : `${Z.i + 1}/${Z.n}`}</b>${Z.place ? '<span class="lvb l2">🧭 Placement</span>' : `<span class="lvb l${ql}">${Z.review ? '🔁 ' : ''}${LV[ql].ic} ${LV[ql].name}</span>`}${(ql === 1 || q.cl) && !Z.place ? `<button class="speak" data-act="hint" id="hintBtn" aria-label="Hint${q.cl ? ', step 1 of 3' : q.h ? `, step 1 of ${q.h.length}` : ''}">💡</button>` : ''}<button class="speak" data-act="speak" aria-label="Read aloud">🔊</button><button class="speak rep" data-act="report" aria-label="Report this question" title="Report a confusing question">🚩</button></div>
       ${Z.review ? `<div class="muted" style="margin:-4px 0 8px">Review · ${Z.t.icon} ${esc(Z.t.name)}</div>` : ''}${Z.place ? `<div class="muted" style="margin:-4px 0 8px">${Z.t.icon} ${esc(Z.t.name)}</div>` : ''}${Z.story ? storyHead() : ''}${Z.facts ? factHead() : ''}<div class="card qcard"><div class="qprompt">${q.t.replace('{_}', blank)}</div><div class="qvis">${q.ia && IA ? IA.html(q) : q.v}</div>${ans}<div id="hintbox"></div><div id="fb"></div><div id="wkbox"></div><div id="repbox"></div></div>`;
     Z.tries = 0; Z.locked = false; Z.input = ''; Z.max = Z.place ? 1 : LV[ql].tries; Z.hit = null; Z.hs = 0; Z.sol = false; Z.wk = null;
     if (q.ia && IA) IA.mount(app.querySelector('.qvis'), q);
-    if (readOn(Z.t)) { if (Z.story) speak([Z.i ? '' : Z.story.intro, Z.story.ch[Z.i].say, q.say || q.t, SAY ? SAY.choices(q) : '']); else sayQ(q); }
+    if (readOn(Z.t)) { if (Z.story) speak([Z.i ? '' : Z.story.intro, Z.story.ch[Z.i].say, sayText(q), sayChoices(q)]); else sayQ(q); }
     window.scrollTo(0, 0);
   }
   /* MPA-39 staged hints: each 💡 press shows the next stage, from objects to a drawn model to the number sentence.
@@ -831,7 +857,9 @@
     if (btn) { const done = Z.hs >= q.h.length; btn.disabled = done; btn.setAttribute('aria-label', done ? 'All hints shown' : `Hint, step ${Z.hs + 1} of ${q.h.length}`); }
     const nw = hb.querySelector('.hstage.new'); if (nw && nw.scrollIntoView) nw.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
   }
-  function showBlank() { const b = document.getElementById('blank'); if (b) b.innerHTML = Z.input || '&nbsp;&nbsp;'; }
+  /* MPA-25: the decimal mark of the language's locale (answers are always stored with a point) */
+  const decMark = () => (I18N && I18N.LANGS[I18N.lang] && I18N.LANGS[I18N.lang].dec) || '.';
+  function showBlank() { const b = document.getElementById('blank'); if (b) b.innerHTML = Z.input ? (decMark() === '.' ? Z.input : Z.input.replace('.', decMark())) : '&nbsp;&nbsp;'; }
   function submit(val) {
     if (!Z || Z.locked) return;
     const q = Z.qs[Z.i], fb = document.getElementById('fb'), ok = q.ia && IA ? IA.check(q, val) : q.c ? String(val) === q.a : (val !== '' && Number(val) === Number(q.a));
@@ -1517,6 +1545,8 @@
       ${planSettings()}
       ${anHtml()}
       <div class="card stack"><h3>Settings for ${me() ? esc(me().name) : 'this learner'}</h3>
+        ${I18N && I18N.list().length > 1 ? `<div class="row readset"><label>🌐 Language for ${me() ? esc(me().name) : 'this learner'} ${langSel('kidLang', kidLang())}</label><label>Grown-ups pages ${langSel('parentLang', store.plang || '', 'Same as the learner')}</label></div>
+        <p class="muted" style="margin:-4px 0 0;font-size:.9rem">Spanish is a beta translation that a native speaker has not checked yet. Questions it cannot translate yet stay in English, and read-aloud uses an English voice for them. Answers and stars are the same in every language.</p>` : ''}
         <p style="margin:0"><a href="#/display">Aa Display options</a>: larger text, an easy-read font, reduced motion and high contrast (for this device).</p>
         <div class="row readset"><label>🔊 Read questions aloud <select id="readMode">${[['auto', 'Kindergarten and Grade 1 (default)'], ['on', 'Every grade'], ['off', 'Off (🔊 button only)']].map(o => `<option value="${o[0]}" ${o[0] === readMode() ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label>
           <label>Speed <select id="readRate">${[['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']].map(o => `<option value="${o[0]}" ${o[0] === (store.rate || 'normal') ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label>
@@ -1550,8 +1580,9 @@
     window.speechSynthesis && window.speechSynthesis.cancel();
     if (M && M.timer) { clearInterval(M.timer); M.timer = null; }
     if (LS) { lsStop(); LS = null; }
-    setChip();
     const h = location.hash.slice(1) || '/', [path, qs] = h.split('?'), p = path.split('/').filter(Boolean), qp = new URLSearchParams(qs || '');
+    setLang(me() ? p[0] : 'who');
+    setChip();
     if (p[0] === 'who') return viewWho();
     if (p[0] === 'display') return viewDisplay();
     if (p[0] === 'install') return viewInstall();
@@ -1593,7 +1624,7 @@
     if (a === 'create') {
       const n = (document.getElementById('newName').value || '').trim().slice(0, 16);
       if (!n) { document.getElementById('newName').focus(); return; }
-      store.profiles[n] = store.profiles[n] || { name: n, av: viewWho.sel || AVS[0], prog: {} };
+      store.profiles[n] = store.profiles[n] || { name: n, av: viewWho.sel || AVS[0], prog: {}, lang: store.lang || 'en' };
       store.current = n; save(); askPersist(); return go('/');
     }
     if (a === 'pick') { store.current = el.dataset.n; save(); return go('/'); }
@@ -1640,7 +1671,7 @@
     if (a === 'msubmit') return gradeMock();
     if (a === 'next') return nextQ();
     if (a === 'speak') return sayQ(Z.qs[Z.i]);
-    if (a === 'saych') { const q = Z && Z.qs[Z.i]; return q && speak(SAY.choices({ c: [el.dataset.v], cv: q.cv })); }
+    if (a === 'saych') { const q = Z && Z.qs[Z.i]; return q && speak(sayChoices({ c: [el.dataset.v], cv: q.cv })); }
     if (a === 'testvoice') return speak(['Hi! 3/4 + 1/4 = 1. 12 − 5 = {_}']);
     if (a === 'wsall') { W.ids = topicsOf(W.g).map(t => t.id); return drawWS(); }
     if (a === 'wsnone') { W.ids = []; return drawWS(); }
@@ -1700,6 +1731,9 @@
   document.addEventListener('change', e => {
     const el = e.target;
     if (el.name && el.name.startsWith('a11y-')) { const o = Object.assign({}, a11y()); o[el.name.slice(5)] = el.value; Object.keys(o).forEach(k => { if (!o[k]) delete o[k]; }); store.a11y = o; save(); applyA11y(); return; }
+    if (el.id === 'devLang') { store.lang = el.value; save(); return route(); }
+    if (el.id === 'kidLang') { if (me()) { me().lang = el.value; save(); } return route(); }
+    if (el.id === 'parentLang') { store.plang = el.value; if (!el.value) delete store.plang; save(); return route(); }
     if (el.id === 'readMode') { store.readMode = el.value; delete store.read; save(); return; }
     if (el.id === 'readRate') { store.rate = el.value; save(); speak(['This is how fast I will read.']); return; }
     if (el.id === 'notesToggle') { store.notes = el.checked; save(); return; }

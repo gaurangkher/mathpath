@@ -29,6 +29,11 @@ jobs:
           name: mathpath-netlify-zip
           path: dist/*.zip
           if-no-files-found: error
+      - name: Native-speaker review done for every shipped language (tags only, MPA-25)
+        # A release needs each language reviewed (docs/i18n.md). Until then the language is labelled beta in the app,
+        # and pushes to main still build and deploy as usual.
+        if: github.ref_type == 'tag'
+        run: node scripts/i18n_audit.js --release --top 0
       - name: Attach zip to GitHub release (tags only)
         if: github.ref_type == 'tag'
         env:
@@ -50,6 +55,11 @@ jobs:
         run: node scripts/unit_test.js
       - name: Audit question content
         run: node scripts/content_audit.js --check --md --json content-audit.json
+      - name: Translation audit (MPA-25)
+        # Fails if a language falls below its floor (Spanish: 85% of K-2 prompts) or a table entry is broken.
+        run: |
+          node scripts/i18n_audit.js --check --md > i18n-audit.md || { cat i18n-audit.md; exit 1; }
+          cat i18n-audit.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

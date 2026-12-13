@@ -15,6 +15,9 @@
                   offers the install card
      lessons.js   short lessons: 20 lessons, each for a real topic, 4–8 scenes, 30–90 seconds, every picture renders with a text
                   alternative and no broken values (MPA-20)
+     i18n.js      translation engine (MPA-25): exact and pattern entries, noun gender, sentence-by-sentence with no half-translated
+                  text, HTML segments and the blank, previous-word context, learner names kept, comma-decimal locales; Spanish
+                  read-aloud maths (speech.js); every topic name has a Spanish title
    Run: node scripts/unit_test.js   (exit 1 on any failure; CI runs it in the content-audit job) */
 'use strict';
 const path = require('path');
@@ -258,6 +261,10 @@ Object.entries(MP.WORKED).forEach(([id, list]) => {
   });
 });
 ok(!waBad.length, 'authored worked examples are well formed: ' + waBad.join('; '));
+/* MPA-12 follow-up: authored examples in every grade K–5, and for at least 100 question types (most of them have no staged hint) */
+ok(['K', '1', '2', '3', '4', '5'].every(g => Object.keys(MP.WORKED).some(id => (MP.T.find(t => t.id === id) || {}).g === g)), 'authored worked examples in every grade');
+{ let na = 0; MP.T.filter(t => /^[K1-5]$/.test(t.g)).forEach(t => t.gens.forEach((g, i) => { const q = MP.makeOne(t.id, i, 11, 2); if (q && (WKM.build(q, 5, 1) || {}).src === 'authored') na++; }));
+  ok(na >= 100, `authored worked examples cover at least 100 question types (${na})`); }
 /* fading: Easy shows every step with a picture where there is one, Medium all but the last, Hard one at a time */
 const wq = MP.makeOne('k6', 0, 11, 1);
 eq([1, 2, 3].map(l => WKM.build(wq, 5, l).mode), ['all', 'last', 'step'], 'fading mode by level');
@@ -494,6 +501,48 @@ require(path.join(__dirname, '..', 'install.js'));
   ok(!I.offer({ never: 1 }, now, 5, 'ios') && !I.offer({ at: now }, now, 5, 'ios'), 'no card after "Don’t show again" or once installed');
   const sn = I.snooze({}, now);
   ok(!I.offer(sn, now + 13 * 864e5, 5, 'ios') && I.offer(sn, now + 15 * 864e5, 5, 'ios'), '"Not now" hides the card for 14 days');
+}
+
+/* ---------- i18n.js + i18n_es.js + speech.js Spanish (MPA-25) ---------- */
+{
+  globalThis.window = globalThis;
+  require(path.join(__dirname, '..', 'curriculum.js')); require(path.join(__dirname, '..', 'curriculum35.js')); require(path.join(__dirname, '..', 'contest.js'));
+  require(path.join(__dirname, '..', 'i18n.js')); require(path.join(__dirname, '..', 'i18n_es.js')); require(path.join(__dirname, '..', 'speech.js'));
+  const I = globalThis.MP.I18N, S = globalThis.MP.SAY;
+  eq(I.list().slice(0, 2), ['en', 'es'], 'English and Spanish are offered');
+  eq(I.tr('Count Numbers to 20', 'es'), 'Contar números hasta 20', 'exact entry');
+  eq(I.tr('  Count Numbers to 20 ', 'es'), ' Contar números hasta 20 ', 'leading and trailing spaces kept');
+  eq(I.tr('Count Numbers to 20', 'en'), 'Count Numbers to 20', 'English is the source');
+  eq(I.tr('How many dogs?', 'es'), '¿Cuántos perros hay?', 'noun, masculine');
+  eq(I.tr('How many frogs?', 'es'), '¿Cuántas ranas hay?', 'noun, feminine');
+  eq(I.tr('There are 5 frogs in the pond. Some frogs swim away. Now there are 2 frogs in the pond. How many frogs swam away?', 'es'),
+    'Hay 5 ranas en el estanque. Se van nadando algunas ranas. Ahora hay 2 ranas en el estanque. ¿Cuántas ranas se fueron nadando?', 'word problem, sentence by sentence');
+  eq(I.tr('Eli has 23 beads. Eli puts them in bags of 10. How many full bags can Eli make?', 'es'), 'Eli tiene 23 cuentas. Eli las pone en bolsas de 10. ¿Cuántas bolsas llenas puede hacer Eli?',
+    'gender carried from an earlier sentence ([los|las])');
+  eq(I.tr('1,000 + 250 = 1,250 so 1,250 − 250 = 1,000', 'es'), '1,000 + 250 = 1,250, así que 1,250 − 250 = 1,000', 'numbers with thousands separators');
+  eq(I.tr('There are 5 frogs in the pond. Zork blorp the frogs.', 'es'), null, 'never half translated: one unknown sentence keeps it all in English');
+  ok(I.missing.has('There are 5 frogs in the pond. Zork blorp the frogs.'), 'untranslated text is listed for the audit');
+  eq(I.tr('12 + 5 = 17', 'es'), '12 + 5 = 17', 'no words: left as it is');
+  eq(I.tr('K.CC.A.3, K.CC.B.4–5', 'es'), 'K.CC.A.3, K.CC.B.4–5', 'standard codes are left as they are');
+  eq(I.tr('square?', 'es', '?'), '?', 'previous-word context (hundred chart "? square?")');
+  eq(I.tr('square?', 'es', 'every'), 'cuadrado?', 'same word without that context');
+  I.keep(['Zork']); eq(I.tr('Zork', 'es'), 'Zork', 'learner names are kept');
+  eq(I.tr('¿Cuántos perros hay?', 'es'), '¿Cuántos perros hay?', 'a translation seen again is not translated twice');
+  const h = I.html('Which number is <b>greater</b>? {_}', 'es');
+  eq([h.ok, h.html], [true, '¿Qué número es <b>mayor</b>? {_}'], 'HTML: each piece between tags, the blank kept');
+  const h2 = I.html('Zork <b>blorp</b>', 'es'); eq([h2.ok, h2.html, h2.lang], [false, 'Zork <b>blorp</b>', 'en'], 'HTML that cannot be translated stays English');
+  I.add('xx', { exact: { 'Price': 'Prix' }, rules: [['{n} cents', '$1 c']] }, { name: 'Test', loc: 'fr-FR', dec: ',', group: '.', review: { status: 'pending' } });
+  eq(I.tr('3.5 cents', 'xx'), '3,5 c', 'comma-decimal locale rewrites numbers in translated text');
+  eq(I.tr('1,250.75 cents', 'xx'), '1.250,75 c', 'and the thousands separator');
+  eq(I.label('es'), 'Español (beta)', 'an unreviewed language is labelled beta');
+  delete I.LANGS.xx; delete I._tables.xx;
+  const T = globalThis.MP.T, noName = T.filter(t => I.tr(t.name, 'es') == null).map(t => t.id);
+  eq(noName, [], 'every topic has a Spanish title');
+  eq(S.text('3/4 + 1/4 = {_}', 'es'), '3 cuartos más 1 cuarto es igual a cuánto?', 'Spanish read-aloud: fractions and symbols');
+  eq(S.text('2 1/2 − 1 × 6 ÷ 3', 'es'), '2 y 1 medio menos 1 por 6 dividido entre 3', 'Spanish read-aloud: mixed number, ×, ÷');
+  eq(S.choices({ c: ['5', '6', '7'] }, 'es'), '¿Es 5, 6 o 7?', 'Spanish choices sentence');
+  eq(S.choices({ c: ['even', 'odd'] }, 'es', x => I.t(x, 'es')), '¿Es par o impar?', 'word choices are translated');
+  eq(S.text('12 − 5 = {_}'), '12 minus 5 equals?', 'English read-aloud unchanged');
 }
 
 console.log(`${n - fails}/${n} checks passed`);
