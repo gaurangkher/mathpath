@@ -516,6 +516,16 @@
     return `<details class="card homeact"><summary>🏠 Try it at home: ${esc(a.name)}</summary>${homeBody(a)}
       <div class="row"><a class="btn alt sm" href="#/w?t=${t.id}&l=${l}&home=1">🖨️ Print the activity card</a></div></details>`;
   }
+  /* MPA-41/42: which topics have a home activity / grown-up notes, grouped by grade in curriculum order. A grade that has them for
+     every topic is named once ("Kindergarten (all 14 topics)"); otherwise each topic is linked. plain = text only (for a title). */
+  function coverage(map, plain) {
+    return GRADES.filter(g => !g.contest).map(g => {
+      const ts = topicsOf(g.id), has = ts.filter(t => map[t.id]), tag = g.short === 'K' ? 'K' : 'Gr ' + g.short;
+      if (!has.length) return '';
+      if (has.length === ts.length) return plain ? `${g.name} (all ${ts.length} topics)` : `<a href="#/g/${g.id}">${esc(g.name)}</a> (all ${ts.length} topics)`;
+      return has.map(t => plain ? `${tag} · ${t.name}` : `<a href="#/t/${t.id}">${tag} · ${esc(t.name)}</a>`).join(', ');
+    }).filter(Boolean).join('; ');
+  }
   const homeCard = t => { const a = ACTS[t.id]; return a ? `<section class="sheet homecard"><header><h2>🏠 Try it at home: ${esc(a.name)}</h2><div>${esc(t.name)} · ${esc(gradeOf(t.g).name)} · ${t.std}</div></header>${homeBody(a)}<div class="footer-note">MathPath activity card · for a grown-up and a child together</div></section>` : ''; };
   /* MPA-46: one Learn card per named strategy the topic practises (name, how it works, a worked example) */
   function stratHtml(t) {
@@ -1307,7 +1317,7 @@
       <label>Paper<select data-ws="paper">${Object.keys(PAPER).map(k => `<option value="${k}" ${k === paper() ? 'selected' : ''}>${PAPER[k].name}</option>`).join('')}</select></label>
       <label><input type="checkbox" data-ws="head" ${W.head ? 'checked' : ''}> Name / date / score line</label>
       <label><input type="checkbox" data-ws="key" ${W.key ? 'checked' : ''}> Answer key on a separate page</label>
-      <label title="Available for: ${Object.keys(ACTS).filter(topic).map(id => esc(topic(id).name)).join(', ')}"><input type="checkbox" data-ws="home" ${W.home ? 'checked' : ''}> 🏠 “Try it at home” card when a topic has one</label>
+      <label title="Available for: ${esc(coverage(ACTS, true))}"><input type="checkbox" data-ws="home" ${W.home ? 'checked' : ''}> 🏠 “Try it at home” card when a topic has one</label>
       <button class="btn alt" data-act="wsnew">🔀 New questions</button>
       <button class="btn warn" data-act="print">🖨️ Print worksheet</button>
       <p class="muted" style="font-size:.85rem;margin:0">Tip: choose “Save as PDF” in the print dialog to keep a copy. Print answer key pages only for grown-ups.</p>
@@ -1558,9 +1568,9 @@
           <button class="btn alt sm" data-act="testvoice">▶ Test the voice</button></div>
         <p class="muted" style="margin:-4px 0 0;font-size:.9rem">When reading is on, each question and its answer choices are read out, and every choice has its own 🔊 button. Uses the best voice on this device; voices stored on the device also work offline.${'speechSynthesis' in window ? '' : ' <b>This browser has no speech voices.</b>'}</p>
         <label class="row"><input type="checkbox" id="notesToggle" ${store.notes ? 'checked' : ''} style="width:22px;height:22px"> Show teacher/parent notes on lesson pages</label>
-        <p class="muted" style="margin:-4px 0 0;font-size:.9rem">Background, common misconceptions and discussion questions, folded away at the bottom of the lesson. Available so far for: ${Object.keys(NOTES).filter(topic).map(id => { const t = topic(id); return `<a href="#/t/${id}">${gradeOf(t.g).short === 'K' ? 'K' : 'Gr ' + gradeOf(t.g).short} · ${esc(t.name)}</a>`; }).join(', ')}.</p>
+        <p class="muted" style="margin:-4px 0 0;font-size:.9rem">Background, common misconceptions and discussion questions, folded away at the bottom of the lesson. Available for: ${coverage(NOTES)}.</p>
         ${lessonsHtml()}
-        <p class="muted" style="margin:0;font-size:.9rem">🏠 “Try it at home” activities (everyday objects, about 15 minutes) are on the lesson page and print with worksheets for: ${Object.keys(ACTS).filter(topic).map(id => { const t = topic(id); return `<a href="#/t/${id}">${gradeOf(t.g).short === 'K' ? 'K' : 'Gr ' + gradeOf(t.g).short} · ${esc(t.name)}</a>`; }).join(', ')}.</p>
+        <p class="muted" style="margin:0;font-size:.9rem">🏠 “Try it at home” activities (everyday objects, about 15 minutes) are on the lesson page and print with worksheets for: ${coverage(ACTS)}.</p>
         ${installEv ? '<div class="row"><button class="btn" data-act="install">⬇️ Install MathPath on this device</button><a class="btn alt sm" href="#/install">More about installing</a></div>' : `<p class="muted" style="margin:0">${standalone() ? '📲 MathPath is installed on this device.' : '📲 <a href="#/install">Put MathPath on the home screen</a>: step-by-step for this device. After the first visit the app works offline.'}</p>`}
         ${me() ? `<p class="muted" style="margin:0">🔁 Review list: ${revAll().length} question type${revAll().length === 1 ? '' : 's'} to revisit (${revDue().length} due today). Missed questions come back after 1 and 3 days and leave the list after two correct reviews in a row.</p>` : ''}
         ${me() ? `<p class="muted" style="margin:0">🏡 Garden: ${gardenOf(me()).pts} growth points, ${gardenItems(gardenOf(me()).pts).length} plants and animals. Points come from effort (finishing rounds, fixing mistakes, coming back on a new day), never from speed or perfect scores, and are never taken away.</p>` : ''}

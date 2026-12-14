@@ -19,6 +19,7 @@
      i18n.js      translation engine (MPA-25): exact and pattern entries, noun gender, sentence-by-sentence with no half-translated
                   text, HTML segments and the blank, previous-word context, learner names kept, comma-decimal locales; Spanish
                   read-aloud maths (speech.js); every topic name has a Spanish title
+                  notes.js / activities.js: entry shape, real topic ids, no raw HTML characters in notes, every K–2 topic covered
    Run: node scripts/unit_test.js   (exit 1 on any failure; CI runs it in the content-audit job) */
 'use strict';
 const path = require('path');
@@ -560,6 +561,35 @@ require(path.join(__dirname, '..', 'install.js'));
   eq(S.choices({ c: ['5', '6', '7'] }, 'es'), '¿Es 5, 6 o 7?', 'Spanish choices sentence');
   eq(S.choices({ c: ['even', 'odd'] }, 'es', x => I.t(x, 'es')), '¿Es par o impar?', 'word choices are translated');
   eq(S.text('12 − 5 = {_}'), '12 minus 5 equals?', 'English read-aloud unchanged');
+}
+
+/* ---------- notes.js and activities.js (MPA-41, MPA-42) ---------- */
+{
+  for (const f of ['curriculum.js', 'curriculum35.js', 'notes.js', 'activities.js']) require(path.join(__dirname, '..', f));
+  const { T, GRADES, NOTES, ACTS } = globalThis.MP, ids = new Set(T.map(t => t.id));
+  const str = x => typeof x === 'string' && x.trim().length > 3;
+  Object.entries(ACTS).forEach(([id, a]) => {
+    ok(ids.has(id), `activity ${id}: no such topic`);
+    ok(str(a.name) && str(a.time) && str(a.talk), `activity ${id}: name, time and talk question are required`);
+    ok(Array.isArray(a.mat) && a.mat.length >= 1 && a.mat.every(str), `activity ${id}: needs at least one material`);
+    ok(Array.isArray(a.steps) && a.steps.length >= 3 && a.steps.length <= 5 && a.steps.every(str), `activity ${id}: 3 to 5 steps`);
+    ok(a.more === undefined || str(a.more), `activity ${id}: empty easier/harder tip`);
+  });
+  Object.entries(NOTES).forEach(([id, x]) => {
+    ok(ids.has(id), `notes ${id}: no such topic`);
+    ok(str(x.why), `notes ${id}: why it matters is required`);
+    ok(Array.isArray(x.mis) && x.mis.length >= 2 && x.mis.length <= 4 && x.mis.every(m => str(m.m) && str(m.fix)), `notes ${id}: 2 to 4 misconceptions, each with a fix`);
+    ok(Array.isArray(x.ask) && x.ask.length >= 2 && x.ask.length <= 3 && x.ask.every(str), `notes ${id}: 2 or 3 talk-about-it questions`);
+    const all = [x.why, ...x.mis.flatMap(m => [m.m, m.fix]), ...x.ask].join(' ');
+    ok(!/[<>&]/.test(all), `notes ${id}: notes are inserted as HTML, so < > & are not allowed`);
+  });
+  /* roll-out 1: every K–2 topic has both a home activity and grown-up notes */
+  const k2 = T.filter(t => ['K', '1', '2'].includes(t.g));
+  eq(k2.filter(t => !ACTS[t.id]).map(t => t.id), [], 'every K–2 topic has a Try it at home card');
+  eq(k2.filter(t => !NOTES[t.id]).map(t => t.id), [], 'every K–2 topic has grown-up notes');
+  const names = Object.values(ACTS).map(a => a.name);
+  eq(names.filter((x, i) => names.indexOf(x) !== i), [], 'activity names are unique');
+  ok(GRADES.length > 0, 'grades loaded');
 }
 
 console.log(`${n - fails}/${n} checks passed`);
