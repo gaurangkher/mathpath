@@ -19,7 +19,7 @@
      i18n.js      translation engine (MPA-25): exact and pattern entries, noun gender, sentence-by-sentence with no half-translated
                   text, HTML segments and the blank, previous-word context, learner names kept, comma-decimal locales; Spanish
                   read-aloud maths (speech.js); every topic name has a Spanish title
-                  notes.js / activities.js: entry shape, real topic ids, no raw HTML characters in notes, every K–2 topic covered
+                  notes.js / activities.js: entry shape, real topic ids, no raw HTML characters in notes, every K–5 topic covered
    Run: node scripts/unit_test.js   (exit 1 on any failure; CI runs it in the content-audit job) */
 'use strict';
 const path = require('path');
@@ -583,10 +583,11 @@ require(path.join(__dirname, '..', 'install.js'));
     const all = [x.why, ...x.mis.flatMap(m => [m.m, m.fix]), ...x.ask].join(' ');
     ok(!/[<>&]/.test(all), `notes ${id}: notes are inserted as HTML, so < > & are not allowed`);
   });
-  /* roll-out 1: every K–2 topic has both a home activity and grown-up notes */
-  const k2 = T.filter(t => ['K', '1', '2'].includes(t.g));
-  eq(k2.filter(t => !ACTS[t.id]).map(t => t.id), [], 'every K–2 topic has a Try it at home card');
-  eq(k2.filter(t => !NOTES[t.id]).map(t => t.id), [], 'every K–2 topic has grown-up notes');
+  /* roll-outs 1 and 2: every K–5 topic has both a home activity and grown-up notes */
+  const k5 = T.filter(t => ['K', '1', '2', '3', '4', '5'].includes(t.g));
+  ok(k5.length >= 90, 'K–5 topics loaded');
+  eq(k5.filter(t => !ACTS[t.id]).map(t => t.id), [], 'every K–5 topic has a Try it at home card');
+  eq(k5.filter(t => !NOTES[t.id]).map(t => t.id), [], 'every K–5 topic has grown-up notes');
   const names = Object.values(ACTS).map(a => a.name);
   eq(names.filter((x, i) => names.indexOf(x) !== i), [], 'activity names are unique');
   ok(GRADES.length > 0, 'grades loaded');

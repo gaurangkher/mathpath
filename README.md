@@ -105,13 +105,13 @@ Try it at home (MPA-41): `activities.js` holds one short hands-on activity per t
 easier/harder), written in our own words. It folds open at the bottom of the lesson page and prints as its own page after the
 worksheet (worksheet maker option “Try it at home card”, on by default; `#/w?t=<topic>&home=1`). Pilot: one topic per grade from
 the standards the coverage map marks as thin: K Topic 8, G1 Topic 12, G2 Topic 15, G3 Topic 14, G4 Topic 12, G5 Topic 12.
-Roll-out 1 covers every Kindergarten–Grade 2 topic (46 cards); Grades 3–5 still have only their pilot card.
+After two roll-outs every K–5 topic has a card (94 cards: 46 for K–2, 48 for Grades 3–5).
 
 Grown-up notes (MPA-42): `notes.js` holds, per topic, why the skill matters, common misconceptions with a “Try:” fix, and 2–3
 talk-about-it questions, in our own words. They are hidden until a grown-up turns on “Show teacher/parent notes” on the Grown-ups
-page, then fold open at the bottom of the lesson. Every K–2 topic has notes; Grades 3–5 have one pilot topic each. The text is
+page, then fold open at the bottom of the lesson. Every K–5 topic has notes. The text is
 inserted as HTML, so it must not contain `<`, `>` or `&`. `scripts/unit_test.js` checks the shape of every card and note and that
-all K–2 topics have both.
+all K–5 topics have both, so a new topic needs a card and a note.
 
 Level variety (MPA-22): `variety.js` replaces the generators of ten small-pool topics (K Topics 12–13, G1 Topics 13, 15, 16,
 G2 Topics 12–14, G3 Topic 11, G5 Topic 15: shapes, clocks, money and fractions of shapes) with level-aware ones. Easy is the

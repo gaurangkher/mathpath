@@ -4,7 +4,8 @@
      K Topic 8 (K.OA.A.3–5), G1 Topic 12 (1.MD.A.1–2), G2 Topic 15 (2.MD.A.1–4), G3 Topic 14 (3.MD.C.5–7),
      G4 Topic 12 (4.NF.C.5–7), G5 Topic 12 (5.MD.C.3–5).
    Roll-out 1 (2026-12-14): every Kindergarten, Grade 1 and Grade 2 topic (46 cards). In the standards map every K–2 standard is
-     either thin (one app topic) or covered only by practice screens, so K–2 came first. Grades 3–5 are next.
+     either thin (one app topic) or covered only by practice screens, so K–2 came first.
+   Roll-out 2 (2026-12-14): every Grade 3, 4 and 5 topic (45 more cards), so all K–5 topics (94 cards) have one.
    scripts/unit_test.js checks every card: a real topic id, 3–5 steps, at least one material, a talk question.
    All text is original to MathPath, written in our own words. It is not copied or adapted from the research books (see MPA-35).
 
@@ -421,6 +422,366 @@
         'Guess how many cubes would fill the real box. Fill one layer, count it, then work out how many layers fit.'],
       talk: 'Why can we multiply the cubes in one layer by the number of layers instead of counting every cube?',
       more: 'Harder: find every box you can build with exactly 24 cubes.'
+    },
+    g3_1: {
+      name: 'Three-card numbers', time: '10–15 minutes',
+      mat: ['Playing cards from ace to 9 (ace means 1)', 'Paper and a pencil'],
+      steps: ['Each player turns over 3 cards and puts them in any order to make the greatest three-digit number they can.', 'Read both numbers out loud. Decide which is greater by looking at the hundreds first, then the tens, then the ones.',
+        'Write your number in expanded form: 742 = 700 + 40 + 2.', 'Round your number to the nearest ten and to the nearest hundred. The player with the greater number wins a point.'],
+      talk: 'How did you decide where to put the biggest card?',
+      more: 'Easier: use 2 cards. Harder: turn over 4 cards and make a number in the thousands.'
+    },
+    g3_2: {
+      name: 'About how much?', time: '15 minutes',
+      mat: ['A grocery flyer, a receipt or books with page numbers', 'Paper and a pencil', 'A calculator to check'],
+      steps: ['Find two numbers with 3 digits, like the page counts of two books: 218 and 391.', 'Round each one to the nearest hundred and add in your head: 200 + 400 = 600.',
+        'Work out the exact total or check it with the calculator: 609. How close was the estimate?', 'Try rounding to the nearest ten: 220 + 390 = 610. Which estimate was closer?'],
+      talk: 'When is an estimate good enough, and when do you need the exact number?',
+      more: 'Harder: estimate the difference between the two numbers too.'
+    },
+    g3_3: {
+      name: 'Race to 1,000', time: '15 minutes',
+      mat: ['A die', 'Paper and a pencil for each player'],
+      steps: ['Each player rolls the die 3 times and uses the digits to make a three-digit number.', 'Roll 3 more times, make another number and add it to the first. Show any regrouping.',
+        'Keep adding a new number each turn. Choose the order of your digits carefully.', 'The player closest to 1,000 without going over wins. Subtract to find out how far away you are.'],
+      talk: 'When did you have to regroup? How could you tell before you started adding?',
+      more: 'Easier: make two-digit numbers and race to 200. Harder: start at 1,000 and subtract down toward 0.'
+    },
+    g3_4: {
+      name: 'Array hunt', time: '15 minutes',
+      mat: ['Things around the house in rows: egg cartons, muffin tins, window panes, tiles', '24 small things, like beans or buttons', 'Paper and a pencil'],
+      steps: ['Walk around and find things set out in equal rows.', 'For each one, say the rows and how many are in each row, then write it: 2 rows of 6 is 2 × 6 = 12.',
+        'Turn your drawing sideways. Now it is 6 rows of 2. Is the total the same?', 'Use 12 beans to build as many different arrays as you can.'],
+      talk: 'How is 3 rows of 4 different from 4 rows of 3? How is it the same?',
+      more: 'Harder: build every array you can with all 24 beans.'
+    },
+    g3_5: {
+      name: 'Finger nines and number patterns', time: '10 minutes',
+      mat: ['Your ten fingers', 'A calendar page or a hundred chart', 'A crayon'],
+      steps: ['Hold up ten fingers. For 4 × 9, fold down the fourth finger from the left. There are 3 fingers before it and 6 after it: 36.', 'Try it for other nines facts up to 10 × 9.',
+        'On the chart, color the numbers you say when you count by 5s. What do you notice about the last digits?', 'Count by 2s and by 10s and look for patterns there too.'],
+      talk: 'Add the two digits of 18, 27, 36 and 45. What do you notice?',
+      more: 'Harder: which numbers are in both the 2s pattern and the 5s pattern? Why?'
+    },
+    g3_6: {
+      name: 'Break-apart arrays', time: '15 minutes',
+      mat: ['Grid paper (or paper with squares drawn on it)', 'Scissors', 'A pencil'],
+      steps: ['Draw a rectangle 6 squares tall and 7 squares wide and cut it out. This is 6 × 7.', 'Cut it into two smaller rectangles: 6 × 5 and 6 × 2.',
+        'Write the number of squares on each piece: 30 and 12. Add them: 42.', 'Put the pieces back together and cut a new 6 × 7 in a different place. Do you still get 42?'],
+      talk: 'Which place to cut makes the facts easiest for you? Why?',
+      more: 'Harder: use the same idea for 7 × 8, then for 8 × 9.'
+    },
+    g3_7: {
+      name: 'Fair shares and full bags', time: '15 minutes',
+      mat: ['24 small things: beans, cereal pieces or coins', '6 cups or small bowls'],
+      steps: ['Share 12 beans equally among 3 cups, one at a time. How many are in each cup? Write 12 ÷ 3 = 4.', 'Now put 12 beans into groups of 3. How many groups do you get? Write 12 ÷ 3 = 4.',
+        'Talk about how the two stories are different even though the number sentence is the same.', 'Try 24 beans both ways, with 4 and with 6.'],
+      talk: 'Tell a story for 20 ÷ 5 about sharing, then one about making groups of 5.',
+      more: 'Easier: start with 6 or 8 beans. Harder: try 13 beans in 3 cups. What happens to the extra one?'
+    },
+    g3_8: {
+      name: 'Fact triangles', time: '15 minutes',
+      mat: ['Paper cut into 10 triangles', 'A pencil'],
+      steps: ['On each triangle write a product in the top corner and its two factors in the bottom corners, like 54, 6 and 9.', 'One player covers one corner with a thumb and shows the card.',
+        'The other says the hidden number and a fact that proves it: “6 × 9 = 54, so 54 ÷ 6 = 9.”', 'Swap jobs. Put tricky cards back in the pile to try again.'],
+      talk: 'How does knowing 7 × 8 help you with 56 ÷ 7?',
+      more: 'Easier: use only 2s, 5s and 10s. Harder: say all four facts in the family each time.'
+    },
+    g3_9: {
+      name: 'Paper-strip fractions', time: '15 minutes',
+      mat: ['5 strips of paper cut to the same length', 'A pencil or crayon'],
+      steps: ['Keep one strip whole. Fold the others into 2, 4 and 8 equal parts, and one into 3 equal parts.', 'Open them up and label each part: 1/2, 1/4, 1/8 and 1/3.',
+        'Color 3 of the 4 parts on the fourths strip and say it: three fourths.', 'Draw a line as long as the strip. Write 0 at one end and 1 at the other, then use the folds to mark 1/4, 2/4 and 3/4.'],
+      talk: 'Why is one eighth smaller than one fourth, even though 8 is more than 4?',
+      more: 'Harder: add a second strip end to end and mark 5/4 on a longer line.'
+    },
+    g3_10: {
+      name: 'Measuring-cup match', time: '15 minutes',
+      mat: ['Measuring cups: 1 cup, 1/2 cup, 1/3 cup and 1/4 cup', 'Rice, dry beans or water', 'A tray to catch spills'],
+      steps: ['Guess how many 1/4 cups fill the 1/2 cup. Pour and check: 2/4 = 1/2.', 'Find how many 1/4 cups and how many 1/3 cups fill 1 whole cup.',
+        'Fill the 1/3 cup and pour it into the 1/2 cup. Is there room left? Which is greater?', 'Draw two bars the same length and shade them to show one thing you found.'],
+      talk: 'Which is more, 2/3 of a cup or 2/4 of a cup? How can you tell without pouring?',
+      more: 'Harder: put 1/4, 1/3, 1/2, 2/3 and 3/4 in order and check by pouring.'
+    },
+    g3_11: {
+      name: 'Four-sided shape hunt', time: '15 minutes',
+      mat: ['Paper, a pencil and a ruler', 'Drinking straws, craft sticks or pencils: some the same length, some not'],
+      steps: ['Find 5 things around you with four straight sides. Draw each one.', 'Use the corner of a sheet of paper to check which corners are square corners.',
+        'Build a square with 4 straws the same length. Push gently on one corner so it leans. The sides are still equal, so it is a rhombus.', 'Build a rectangle that is not a square, then a four-sided shape that is not a rectangle.'],
+      talk: 'A square is a special kind of rectangle. What makes it special?',
+      more: 'Harder: give clues about a hidden shape, like “4 equal sides and no square corners”, and let the other person name it.'
+    },
+    g3_12: {
+      name: 'How long did it take?', time: '10 minutes, spread over a day',
+      mat: ['A clock or watch with hands', 'Paper and a pencil'],
+      steps: ['Pick 3 activities, like a meal, a walk and a bath. Write the start time of each to the minute.', 'Guess how many minutes each one will take.',
+        'Write the end time when you finish.', 'Draw a line with the start and end times. Jump to the next hour or the next 5 minutes and add your jumps to find how long it took.'],
+      talk: 'An activity starts at 4:45 and ends at 5:10. How do you work out how long it lasted?',
+      more: 'Harder: you need 35 minutes to get ready and must leave at 8:15. When should you start?'
+    },
+    g3_13: {
+      name: 'Walk the edge', time: '15 minutes',
+      mat: ['String or yarn', 'A ruler or tape measure', 'Books, a placemat, a picture frame'],
+      steps: ['Wrap string once around the edge of a book and cut it to fit. Measure the string in inches.', 'Now measure the 4 sides of the book and add them. Is the total close to the string?',
+        'Do the same for a placemat or a frame, measuring only one long side and one short side.', 'Make a loop of string 24 inches long. Shape it into two different rectangles.'],
+      talk: 'Why do you need to measure only two sides of a rectangle to find its perimeter?',
+      more: 'Harder: a rectangle has a perimeter of 24 inches and one side is 7 inches. How long are the other sides?'
+    },
+    g3_15: {
+      name: 'Kitchen liters and grams', time: '15–20 minutes',
+      mat: ['A 1-liter bottle or a measuring jug with milliliters', 'A few cups and bowls', 'Food packets with grams or kilograms on the label'],
+      steps: ['Fill a cup with water and guess how many milliliters it holds. Pour it into the jug to check.', 'Find out how many of those cups fill 1 liter.',
+        'Read the mass on 5 food packets. Line them up from lightest to heaviest.', 'Find two packets that together have a mass of about 1 kilogram (1,000 grams).'],
+      talk: 'Would you use grams or kilograms for a feather? For a dog? Why?',
+      more: 'Harder: a jug holds 2 liters. How many 250-milliliter cups can you pour from it?'
+    },
+    g3_16: {
+      name: 'Kitchen drawer graph', time: '20 minutes',
+      mat: ['A kitchen drawer with forks, spoons and other tools, or a box of toys', 'Paper, a ruler and crayons'],
+      steps: ['Sort the things into 4 kinds and count each kind.', 'Choose a key: one picture stands for 2 things. Draw a picture graph. Use half a picture for 1 thing.',
+        'Draw a bar graph of the same counts with a scale that goes up by 2s.', 'Ask each other questions: How many more spoons than forks? How many in all?'],
+      talk: 'What would change on the graph if each picture stood for 5 things?',
+      more: 'Harder: measure 8 pencils or crayons to the nearest 1/4 inch and show the lengths on a line plot.'
+    },
+    g4_1: {
+      name: 'Big number builder', time: '15 minutes',
+      mat: ['Playing cards from ace to 9 (ace means 1)', 'Paper with 6 boxes drawn in a row for each player, and a comma after the third box'],
+      steps: ['Take turns drawing a card. Write its digit in any empty box before you draw the next one. You cannot move it later.', 'When all 6 boxes are full, read your number out loud.',
+        'Compare the numbers from the left, place by place. The greater number wins.', 'Round both numbers to the nearest thousand and to the nearest hundred thousand.'],
+      talk: 'What is the value of the digit 5 in 52,000? In 5,200? How many times as great is the first one?',
+      more: 'Easier: use 4 boxes. Harder: play for the number closest to 500,000.'
+    },
+    g4_2: {
+      name: 'Road trip totals', time: '15–20 minutes',
+      mat: ['A map or a phone to look up distances between cities', 'Paper and a pencil'],
+      steps: ['Choose 3 faraway places to visit. Look up the distance for each part of the trip.', 'Round each distance and estimate the total first.',
+        'Line up the places and add to find the exact total.', 'Subtract to find how much longer the longest part is than the shortest part. Add back to check.'],
+      talk: 'How did your estimate help you know your answer made sense?',
+      more: 'Harder: a traveler has 10,000 miles to use. How many are left after your trip?'
+    },
+    g4_3: {
+      name: 'Times-as-many towers', time: '15 minutes',
+      mat: ['Building blocks or coins to stack', 'A die', 'Paper and a pencil'],
+      steps: ['Build a tower 3 blocks tall. Roll the die. Build a second tower that many times as tall, and write it: 4 times as many as 3 is 12.', 'Now think bigger: roll the die for a one-digit number and choose a two-digit number, like 6 × 47.',
+        'Draw a rectangle and split it into tens and ones: 6 × 40 and 6 × 7.', 'Work out each part and add: 240 + 42 = 282.'],
+      talk: 'Why can you break 47 into 40 and 7 and still get the right answer?',
+      more: 'Harder: try 6 × 49 as 6 × 50 minus one group of 6.'
+    },
+    g4_4: {
+      name: 'Four-part rectangle', time: '20 minutes',
+      mat: ['Grid paper (or plain paper for a sketch)', 'Two colors of pencil', 'A calculator to check'],
+      steps: ['Outline a rectangle 14 squares by 23 squares on the grid paper.', 'Draw one line to split 14 into 10 and 4, and another to split 23 into 20 and 3. Now there are 4 parts.',
+        'Find the squares in each part: 200, 30, 80 and 12.', 'Add them: 322. Check with the calculator, then try your own two-digit numbers with a sketch.'],
+      talk: 'What goes wrong if you only do 10 × 20 and 4 × 3?',
+      more: 'Easier: use 12 × 13. Harder: estimate 38 × 52 first, then draw the 4 parts.'
+    },
+    g4_5: {
+      name: 'Leftover detectives', time: '15 minutes',
+      mat: ['About 50 small things: dry pasta, beans or coins', 'A die', 'Paper and a pencil'],
+      steps: ['Grab a big handful and count it. Roll the die for the number of groups. Roll again if you get a 1.', 'Share the pasta equally into that many groups. Write the division with any remainder, like 38 ÷ 4 = 9 R 2.',
+        'Check with multiplication: 9 × 4 + 2 = 38.', 'The player with the bigger remainder scores that many points. Play 5 rounds.'],
+      talk: 'When you divide by 4, what remainders are possible? Why can’t the remainder be 4?',
+      more: 'Harder: do not count out the groups. Work out the answer first, then check with the pasta.'
+    },
+    g4_6: {
+      name: 'Plan a party', time: '20 minutes',
+      mat: ['A store flyer, or made-up prices', 'Paper and a pencil'],
+      steps: ['Choose how many guests will come, like 14. Each gets 2 drinks. Drinks come in packs of 6. How many packs do you need?', 'Work out the step that comes first (14 × 2 = 28), then the next (28 ÷ 6 = 4 R 4). Decide what to do with the leftover.',
+        'Write an equation with a letter for the number you do not know.', 'Make up two more party problems that need two steps and trade.'],
+      talk: 'Why do you need 5 packs when 28 ÷ 6 is 4 with 4 left over?',
+      more: 'Harder: set a budget, work out the total cost and find out how much money is left.'
+    },
+    g4_7: {
+      name: 'Rectangle numbers', time: '15 minutes',
+      mat: ['24 small square things or coins', 'Paper and a pencil'],
+      steps: ['Take 12 coins. Make every full rectangle you can: 1 row of 12, 2 rows of 6, 3 rows of 4.', 'List the factors of 12 from your rectangles: 1, 2, 3, 4, 6, 12.',
+        'Try 7 coins. You can make only one rectangle: 1 row of 7. That makes 7 a prime number.', 'Test each number from 2 to 20 and sort them into prime and composite.'],
+      talk: 'Why is 2 the only even prime number?',
+      more: 'Harder: which number up to 24 makes the most rectangles?'
+    },
+    g4_8: {
+      name: 'Fraction card war', time: '15 minutes',
+      mat: ['Playing cards from ace to 10 (ace means 1)', 'A pencil for each player to use as the fraction line', 'Paper'],
+      steps: ['Each player turns over 2 cards and puts the smaller number above the pencil and the bigger one below it. If they match, the fraction is 1.', 'Compare each fraction with 1/2: is it less, equal or greater?',
+        'If you still cannot tell, draw two bars the same length or find a common denominator.', 'The greater fraction wins all 4 cards.'],
+      talk: 'How can you tell that 3/7 is less than 5/9 without drawing?',
+      more: 'Harder: write two more fractions that are equal to yours before you take the cards.'
+    },
+    g4_9: {
+      name: 'Pizza eighths', time: '15 minutes',
+      mat: ['2 paper circles or paper plates', 'Scissors and a pencil'],
+      steps: ['Fold each circle in half three times and cut it into 8 equal slices. Label each slice 1/8.', 'Put 5 slices on a plate. Split them into two groups and write it: 5/8 = 2/8 + 3/8. Find another way.',
+        'Add: 3/8 + 4/8. Count the slices. The slices are still eighths.', 'Make 1 and 3/8 pizzas, then take away 5/8. How much is left?'],
+      talk: 'When you add 3/8 and 4/8, why does the 8 stay the same?',
+      more: 'Harder: write 11/8 as a mixed number and show it with the slices.'
+    },
+    g4_10: {
+      name: 'Scoop it again', time: '15 minutes',
+      mat: ['A 1/4 cup and a 1/3 cup measure', 'A 1-cup measure', 'Rice, dry beans or water'],
+      steps: ['Pour 3 scoops of 1/4 cup into the big cup. Write it as adding and as multiplying: 1/4 + 1/4 + 1/4 = 3 × 1/4 = 3/4.', 'A recipe needs 2/3 cup of rice for one batch. Measure out 4 batches with the 1/3 cup. How many scoops did you use?',
+        'Write 4 × 2/3 = 8/3. Count how many full cups that is and what is left: 2 and 2/3.', 'Pick a recipe from your kitchen and triple one of its fractions.'],
+      talk: 'Why is 4 × 2/3 the same as 8 × 1/3?',
+      more: 'Harder: before you scoop, say which two whole numbers the answer is between.'
+    },
+    g4_11: {
+      name: 'Pencil line plot', time: '20 minutes',
+      mat: ['8 to 12 pencils, crayons or markers of different lengths', 'A ruler marked in eighths of an inch', 'Paper and a pencil'],
+      steps: ['Measure each one to the nearest 1/8 inch and write the length.', 'Draw a number line that fits your data and mark every 1/8 inch.',
+        'Put one X above the line for each length. Stack the X marks when lengths match.', 'Use the plot to find the longest, the shortest and the difference between them.'],
+      talk: 'What does a tall stack of X marks tell you? What does a gap tell you?',
+      more: 'Easier: measure to the nearest 1/4 inch. Harder: add up the lengths of all the pencils in one stack.'
+    },
+    g4_13: {
+      name: 'Same size, new units', time: '20 minutes',
+      mat: ['A tape measure with feet, inches and centimeters', 'Paper and a pencil', 'A room to measure'],
+      steps: ['Measure a door’s height in feet and inches. Write it all in inches. Remember 1 foot = 12 inches.', 'Measure a table’s length in meters and centimeters. Write it all in centimeters.',
+        'Measure the length and width of a rug or a table in whole feet. Find the perimeter and the area.', 'Make a small table that shows 1, 2, 3 and 4 feet in inches.'],
+      talk: 'When you change feet to inches, why does the number get bigger if the door stays the same?',
+      more: 'Harder: how many minutes are in 2 hours 45 minutes? How many ounces are in 3 pounds?'
+    },
+    g4_14: {
+      name: 'Secret rule', time: '15 minutes',
+      mat: ['Paper and a pencil', 'Toothpicks or craft sticks'],
+      steps: ['One player thinks of a starting number and a rule, like “start at 3, add 4”, and writes the first 4 numbers.', 'The other player says the next 2 numbers and the rule. Swap jobs.',
+        'Build a row of squares from toothpicks that share sides. 1 square uses 4, 2 squares use 7. How many do 3 squares use?', 'Write the toothpick pattern and find the rule. Predict 6 squares, then build it to check.'],
+      talk: 'Look at “start at 3, add 4”. All the numbers are odd. Why does that happen?',
+      more: 'Harder: use a rule that multiplies, like “start at 2, multiply by 3”.'
+    },
+    g4_15: {
+      name: 'Angle hunt', time: '15–20 minutes',
+      mat: ['A sheet of paper with square corners', 'Scissors', 'A protractor, if you have one'],
+      steps: ['The corner of the paper is a right angle: 90 degrees. Cut it off and fold it in half to make 45 degrees.', 'Use the corner to find 3 right angles, 3 angles that are smaller and 3 that are bigger. Try scissors, doors, chairs and clock hands.',
+        'Guess how many degrees each one is, using 45 and 90 to help. Measure with the protractor if you have one.', 'Put the 90 and the 45 pieces side by side with their corners touching. Together they make 135 degrees.'],
+      talk: 'If you draw the sides of an angle longer, does the angle get bigger? Why or why not?',
+      more: 'Harder: a straight line is 180 degrees. If one part is 65 degrees, how big is the other part?'
+    },
+    g4_16: {
+      name: 'Alphabet geometry', time: '15 minutes',
+      mat: ['Paper and a pencil', 'Scissors', 'A ruler'],
+      steps: ['Write big capital letters with straight lines: A, E, F, H, L, M, N, T, X, Z.', 'Find letters with parallel lines, and letters with perpendicular lines.',
+        'Cut out A, H and M. Fold each one so both sides match. The fold is a line of symmetry.', 'Draw triangles with a ruler and name each one by its angles: right, acute or obtuse.'],
+      talk: 'H has two lines of symmetry. Where are they?',
+      more: 'Harder: how many lines of symmetry does a square have? Fold one to check. What about a rectangle that is not a square?'
+    },
+    g5_1: {
+      name: 'Slide the digits', time: '15 minutes',
+      mat: ['A strip of paper with place names: thousands, hundreds, tens, ones, tenths, hundredths, thousandths', 'Sticky notes or paper scraps with digits 0 to 9', 'A coin for the decimal point'],
+      steps: ['Put the coin between ones and tenths. Build 4.07 under the place names.', 'Multiply by 10: slide every digit one place to the left. Read the new number: 40.7.',
+        'Divide 4.07 by 10: slide each digit one place to the right. Read it: 0.407.', 'Build two decimals, like 0.35 and 0.309, one under the other. Compare them place by place from the left.'],
+      talk: 'The 4 in 40.7 and the 4 in 4.07 look the same. How are their values different?',
+      more: 'Harder: multiply by 100 and by 1,000, and round your number to the nearest tenth.'
+    },
+    g5_2: {
+      name: 'Receipt math', time: '15 minutes',
+      mat: ['A store receipt', 'Paper and a pencil', 'A calculator to check'],
+      steps: ['Cover the total on the receipt. Pick 3 or 4 items and estimate their cost to the nearest dollar.', 'Line up the decimal points and add the exact prices.',
+        'Pretend you paid with a $20 or $50 bill. Subtract to find the change.', 'Make one of the prices 1.5 and another 0.75. Add them by writing 1.5 as 1.50.'],
+      talk: 'Why do we line up the decimal points and not the last digits?',
+      more: 'Harder: find 3 items on the receipt that add up as close to $10 as you can.'
+    },
+    g5_3: {
+      name: 'Every day for a year', time: '15 minutes',
+      mat: ['Paper and a pencil', 'A calculator to check'],
+      steps: ['Count something you do each day, like stairs climbed or glasses of water. Say you climb 48 stairs.', 'Estimate how many that is in a year: about 50 × 400 = 20,000.',
+        'Work out 365 × 48 in parts: 365 × 8 = 2,920 and 365 × 40 = 14,600. Add them: 17,520.', 'Compare with the estimate and check with the calculator. Try another daily number.'],
+      talk: 'Why do we multiply 365 by 40 and not by 4?',
+      more: 'Easier: find the total for one month of 31 days. Harder: find the total for the whole family.'
+    },
+    g5_4: {
+      name: 'Share the jackpot', time: '15 minutes',
+      mat: ['Play money, or paper slips marked $100, $10 and $1', 'Paper and a pencil'],
+      steps: ['Make $437 with 4 hundreds, 3 tens and 7 ones. Share it equally among 3 people.', 'Give out the hundreds first. Trade the leftover hundred for 10 tens, then share the tens.',
+        'Trade leftover tens for ones and share the ones. Each person gets $145, with $2 left over.', 'Write the long division next to it and match each step to a trade you made.'],
+      talk: 'Where can you see the trades in the written division?',
+      more: 'Harder: choose 4 people and $618. Is the answer about $150? How do you know before you start?'
+    },
+    g5_5: {
+      name: 'Months, days and hours', time: '15 minutes',
+      mat: ['Paper and a pencil', 'A calculator to check'],
+      steps: ['Work out how many months old you are: your age in years × 12, plus any extra months.', 'Now go backward: choose a number of months, like 175, and divide by 12 to find the years. How many months are left over?',
+        'Find how many full days are in 500 hours. Use 24 hours in a day and estimate first: 500 ÷ 25 = 20.', 'Adjust if needed: 24 × 20 = 480, with 20 hours left over. So it is 20 days and 20 hours.'],
+      talk: 'How can you tell if your first guess for the quotient was too big?',
+      more: 'Harder: how many full 16-ounce bottles can you fill from 400 ounces of juice? From 900 ounces?'
+    },
+    g5_6: {
+      name: 'Tenths of a tenth', time: '15 minutes',
+      mat: ['Grid paper with a 10 by 10 square outlined', 'Two colors of crayon'],
+      steps: ['The whole square is 1. Each row is one tenth and each small square is one hundredth.', 'To show 0.3 × 0.6, color 3 rows in one color. Then color 6 columns in the other color.',
+        'Count the squares with both colors: 18 hundredths. So 0.3 × 0.6 = 0.18.', 'Try 0.5 × 0.5 and 0.2 × 0.4. Say if the answer will be more or less than 1/2 before you count.'],
+      talk: 'Why is 0.3 × 0.6 smaller than both 0.3 and 0.6?',
+      more: 'Harder: 1.2 pounds of apples cost $2.50 a pound. Estimate the cost, then work it out.'
+    },
+    g5_7: {
+      name: 'Dimes in a dollar', time: '15 minutes',
+      mat: ['Coins or paper coins: dimes, nickels and pennies', 'Paper and a pencil'],
+      steps: ['How many dimes are in $2? Count them out. Write 2 ÷ 0.1 = 20.', 'How many nickels are in $0.60? Count them out: 0.60 ÷ 0.05 = 12.',
+        'Write both amounts in cents: 60 ÷ 5 = 12. The answer stays the same.', 'Now share $4.80 equally among 4 people: 4.80 ÷ 4 = 1.20.'],
+      talk: 'How can dividing 2 by a number give an answer bigger than 2?',
+      more: 'Harder: find the price for one item in a pack, like $5.94 for 6. Which pack in the store is the better deal?'
+    },
+    g5_8: {
+      name: 'Make the target', time: '15 minutes',
+      mat: ['Playing cards from ace to 10 (ace means 1)', 'Paper and a pencil'],
+      steps: ['Turn over 1 card for the tens and 1 for the ones to make a target number. Count a 10 as 0.', 'Turn over 4 more cards. Use each one once, with +, −, ×, ÷ and parentheses, to get as close to the target as you can.',
+        'Write your expression and have the other player work it out in the right order: parentheses first, then × and ÷, then + and −.', 'The closest answer wins. Move the parentheses and see how the answer changes.'],
+      talk: 'What is 2 + 3 × 4? What is (2 + 3) × 4? Why are they different?',
+      more: 'Harder: write one pattern that adds 2 and one that adds 6, both starting at 0. How do the matching numbers compare?'
+    },
+    g5_9: {
+      name: 'Fraction strip sums', time: '20 minutes',
+      mat: ['6 strips of paper, each 12 inches (or 12 grid squares) long', 'A ruler, scissors and a pencil'],
+      steps: ['Leave one strip whole. Mark and cut the others into halves, thirds, fourths, sixths and twelfths. Label the parts.', 'Lay 1/2 and 1/3 end to end. Which strip has the biggest parts that fit exactly along the same length? Sixths: 5/6.',
+        'Write what you did: 1/2 = 3/6 and 1/3 = 2/6, so the sum is 5/6.', 'Find 3/4 − 1/3 the same way, using twelfths.'],
+      talk: 'Why did sixths work for halves and thirds, but fourths did not?',
+      more: 'Harder: choose two parts, say if the sum is more or less than 1, then check with the strips.'
+    },
+    g5_10: {
+      name: 'Double batch', time: '15–20 minutes',
+      mat: ['A recipe with mixed numbers, like 2 and 1/4 cups', 'Measuring cups', 'Paper and a pencil'],
+      steps: ['Pick two dry ingredients, like 2 and 1/4 cups of flour and 1 and 1/2 cups of oats.', 'Estimate the total to the nearest whole cup or half cup.',
+        'Add the whole cups, then the fractions: 1/4 + 2/4 = 3/4. The total is 3 and 3/4 cups.', 'You have 4 and 1/4 cups of flour and use 1 and 3/4. Trade 1 whole for 4 fourths to find how much is left.'],
+      talk: 'When do you have to trade 1 whole for fraction parts?',
+      more: 'Harder: use thirds and fourths together, like 1 and 2/3 plus 2 and 3/4.'
+    },
+    g5_11: {
+      name: 'Fold a fraction of a fraction', time: '15 minutes',
+      mat: ['Several sheets of paper', 'Two colors of crayon'],
+      steps: ['Fold a sheet into 3 equal columns and color 2 of them: 2/3.', 'Fold it the other way into 4 equal rows. Use the other color on 3 of the rows: 3/4.',
+        'Count the parts with both colors, and all the parts: 6 out of 12. So 3/4 × 2/3 = 6/12 = 1/2.', 'Now divide: cut a half sheet into 3 equal parts. Each is 1/6 of the sheet, so 1/2 ÷ 3 = 1/6.'],
+      talk: 'How many 1/4 sheets are in 3 whole sheets? What division is that?',
+      more: 'Harder: without calculating, say if 5/4 × 8 is more or less than 8, and why.'
+    },
+    g5_13: {
+      name: 'Water-bottle conversions', time: '15–20 minutes',
+      mat: ['A measuring jug with milliliters and cups', 'A water bottle and a few containers', 'Paper and a pencil'],
+      steps: ['Look at a bottle’s label and write its size in milliliters, then in liters: 500 mL = 0.5 L.', 'Estimate how many bottles fill a big pot. Pour to check. Write the total in mL and in L.',
+        'Measure 8 cups of water. Work out how many pints, quarts and gallons that is: 4 pints, 2 quarts, 1/2 gallon.', 'Guess which is longer, 1.2 meters or 95 centimeters. Change them to the same unit to check.'],
+      talk: 'When you go from a small unit to a big unit, do you multiply or divide? Why?',
+      more: 'Harder: if you drink 6 bottles of 750 mL in a week, how many liters is that?'
+    },
+    g5_14: {
+      name: 'Fraction cups line plot', time: '20 minutes',
+      mat: ['8 cups or glasses that are alike', 'Water and a 1-cup measure with fraction marks', 'Paper and a pencil'],
+      steps: ['Pour a different amount of water into each glass: 1/4, 1/2 or 3/4 of a cup. Use some amounts more than once.', 'Draw a number line from 0 to 1, marked in fourths. Put an X for each glass.',
+        'Use the plot to find the total amount of water.', 'If you shared the water equally among the 8 glasses, how much would each get? Work it out, then pour to check.'],
+      talk: 'How does the line plot help you add up the fractions faster?',
+      more: 'Harder: use eighths too.'
+    },
+    g5_15: {
+      name: 'Shape family tree', time: '20 minutes',
+      mat: ['Paper, scissors and a ruler', 'Slips of paper with the names: quadrilateral, trapezoid, parallelogram, rectangle, rhombus, square'],
+      steps: ['Draw and cut out one or two examples of each shape on the slips.', 'Check each shape for parallel sides, equal sides and right angles. Fold it or use a paper corner.',
+        'Lay the names out like a family tree: quadrilateral at the top, square at the bottom. Link each name to the bigger group it belongs to.', 'Take turns saying “always”, “sometimes” or “never”: A rectangle is a square. A square is a rhombus.'],
+      talk: 'Why does the square belong to both the rectangle family and the rhombus family?',
+      more: 'Harder: make a tree for triangles too, sorted by sides and by angles.'
+    },
+    g5_16: {
+      name: 'Treasure map', time: '15–20 minutes',
+      mat: ['Grid paper (or a hand-drawn grid) for each player', 'A pencil', 'Something to stand up as a screen, like a book'],
+      steps: ['Each player draws an x-axis and a y-axis, numbered from 0 to 8.', 'Hide 3 treasures on points where lines cross. Write their ordered pairs in secret.',
+        'Take turns calling out a point, like (3, 5): go 3 across, then 5 up. Mark hits and misses on your grid.', 'The first to find all 3 treasures wins.'],
+      talk: 'Are (3, 5) and (5, 3) the same place? How can you remember which number comes first?',
+      more: 'Harder: give a clue after each miss, like “2 units up and 1 unit right from your point”.'
     }
   };
   root.MP = root.MP || {};
