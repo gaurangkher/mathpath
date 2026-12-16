@@ -7,7 +7,8 @@
      - keypad: the answer can be typed on the keypad (digits, and a decimal point only when the keypad has one)
      - answers right (one question per round is first answered wrong, to exercise the retry and feedback path) and
        checks the app marks it right; then checks the round ends on the results card
-   It also plays one mini mock per contest grade (all answers right must score full marks), renders a worksheet with an
+   It also plays one mini mock per contest grade (all answers right must score full marks), and one with typical wrong answers
+   whose review names each mistake and whose missed problem types join the review list (MPA-43, MPA-10), renders a worksheet with an
    answer key for every topic, opens the review round, the Grown-ups PIN gate and the parent dashboard, checks the contest
    skills map and mock trends (MPA-26) and the daily goal setting and Home goal card (MPA-14).
    Hands-on questions (MPA-21) are answered through the widget's test hook in the topic rounds, and each kind is also played once
@@ -19,7 +20,11 @@
    Short lessons (MPA-20): a lesson opens from its topic page, steps forward and back with buttons and arrow keys, pauses, finishes
    and is counted (Kindergarten shard). Back up and restore (MPA-32): the Home notice, a backup download that parses, a restore
    with preview that adds a learner and never lowers stars, a hostile file refused, delete-all behind typed DELETE, and unreadable
-   saved data kept aside with a warning.
+   saved data kept aside with a warning. Usage counts (MPA-33): off by default, opt in, a drop-off and a finished round are counted,
+   the summary has no names and validates, turning off deletes it. Install (MPA-36): the Home card, "Not now", the install page and
+   the welcome when run from the home screen. Spanish (MPA-25): Home, a topic page and a Kindergarten round in Spanish, scored the same,
+   read aloud in Spanish, then back to English (Kindergarten shard).
+   Problem log (MPA-31): made-up errors are recorded without names, listed, copied and cleared; a missing script shows a message.
    Any JavaScript error or console error fails the run.
 
    Usage:  node scripts/ui_test.js [--grade 2] [--levels 1,3] [--topics g2_8,g3_9] [--quiet]
@@ -165,21 +170,55 @@ const plain = s => String(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(
     const tr = await page.$eval('.mtrends', e => e.innerText).catch(() => '');
     if (/undefined|NaN/.test(tr)) fail(ctx, 'mock trends text looks wrong: ' + plain(tr).slice(0, 120));
   }
+  /* MPA-43 / MPA-10: a mock with typical wrong answers names each mistake in the review, counts it in the mix-ups and puts the
+     missed problem types on the review list (blanks are not logged) */
+  for (const g of grades.filter(g => g.contest && (!ONLY_G || ONLY_G === g.id) && !ONLY_T).slice(0, 1)) {
+    ctx = `mock mistakes ${g.id}`;
+    const before = await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('mathpath:v1')).profiles.Test; return { mis: Object.values(p.mis || {}).reduce((a, r) => a + r.n, 0), rev: Object.keys(p.rev || {}), misses: Object.values(p.rev || {}).reduce((a, r) => a + (r.misses || 0), 0) }; });
+    await page.goto(`${base}#/m/${g.id}?k=mini`); await page.waitForSelector('.qcard', { timeout: 5000 }).catch(() => fail(ctx, 'mock did not start'));
+    const n = await page.evaluate(() => MP._mock() && MP._mock().n); let tagged = 0, wrong = 0;
+    for (let i = 0; i < n; i++) {
+      const q = await page.evaluate(() => { const q = MP._mock().q; return { a: q.a, c: q.c, m: q.m ? Object.keys(q.m) : [] }; });
+      const tv = q.c ? q.c.find(c => q.m.includes(String(Number(String(c).replace(/,/g, ''))))) : q.m[0];
+      if (tv !== undefined && q.c) { tagged++; wrong++; await page.click(`.choice[data-v="${tv.replace(/"/g, '\\"')}"]`); }
+      else if (tv !== undefined) { tagged++; wrong++; await page.fill('#mAns', tv); await page.dispatchEvent('#mAns', 'input'); }
+      else if (i === n - 1) { /* leave the last one blank */ }
+      else if (q.c) await page.click(`.choice[data-v="${q.a.replace(/"/g, '\\"')}"]`);
+      else { await page.fill('#mAns', String(q.a)); await page.dispatchEvent('#mAns', 'input'); }
+      const next = await page.$('[data-act=mnext]'); if (next) await next.click();
+      await page.waitForTimeout(15);
+    }
+    await page.click('[data-act=mfinish]'); await page.click('[data-act=msubmit]');
+    await page.waitForSelector('.result', { timeout: 3000 }).catch(() => fail(ctx, 'mock results did not open'));
+    if (!tagged) fail(ctx, 'no contest problem offered a tagged typical mistake');
+    const msgs = await page.$$eval('.rv .fb.no', x => x.length);
+    if (msgs !== tagged) fail(ctx, `review shows ${msgs} mistake messages for ${tagged} typical mistakes`);
+    const st = await page.evaluate(() => JSON.parse(localStorage.getItem('mathpath:v1')).profiles.Test);
+    if (Object.values(st.mis || {}).reduce((a, r) => a + r.n, 0) - before.mis !== tagged) fail(ctx, 'mix-up tallies do not match the typical mistakes');
+    const added = Object.keys(st.rev || {}).filter(k => !before.rev.includes(k)), misses = Object.values(st.rev || {}).reduce((a, r) => a + (r.misses || 0), 0);
+    if (misses - before.misses !== wrong) fail(ctx, `${wrong} wrong mock answers but ${misses - before.misses} misses logged for review (blanks must not count)`);
+    if (added.some(k => !k.startsWith(g.id.toLowerCase()))) fail(ctx, 'review list got a problem from another topic');
+    if (wrong && !(await page.$('.mrev'))) fail(ctx, 'the result does not say the missed problems come back in Review');
+  }
 
   /* MPA-21: each hands-on kind once with real input (keyboard, and mouse/pointer taps and drags) */
+  /* a round has one hands-on question; a topic with two hands-on kinds (g5_1: order and number line) may show either, so try a
+     few rounds before giving up */
   async function toIa(topicId, kind) {
-    await page.goto(`${base}#/q/${topicId}?l=2`); await page.waitForSelector('.qcard', { timeout: 5000 });
-    for (let i = 0; i < 10; i++) {
-      const q = await page.evaluate(() => { const q = MP._cur(); return q && { a: q.a, c: q.c, ia: q.ia || null }; });
-      if (q && q.ia && q.ia.k === kind) return q;
-      if (q.ia) await answer({ ia: 1 }, q.a); else if (q.c) await answer(q, q.a); else await answer(q, q.a);
-      await page.click('#nextBtn'); await page.waitForTimeout(15);
+    for (let round = 0; round < 6; round++) {
+      await page.goto(`${base}#/q/${topicId}?l=2`); await page.reload(); await page.waitForSelector('.qcard', { timeout: 5000 });
+      for (let i = 0; i < 10; i++) {
+        const q = await page.evaluate(() => { const q = MP._cur(); return q && { a: q.a, c: q.c, ia: q.ia || null }; });
+        if (q && q.ia && q.ia.k === kind) return q;
+        if (q.ia) await answer({ ia: 1 }, q.a); else if (q.c) await answer(q, q.a); else await answer(q, q.a);
+        await page.click('#nextBtn'); await page.waitForTimeout(15);
+      }
     }
     return null;
   }
   const okNow = async () => !!(await page.$('.fb.ok'));
   const iaVal = () => page.evaluate(() => MP.IA.value());
-  if (!ONLY_T && !ONLY_G) {
+  if (!ONLY_T && (!ONLY_G || ONLY_G === '2')) {   /* in the Grade 2 shard, so CI runs it too */
     ctx = 'hands-on number line';
     let q = await toIa('g2_15', 'nline');
     if (!q) fail(ctx, 'no number-line question in a round'); else {
@@ -358,6 +397,40 @@ const plain = s => String(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(
     }
   }
 
+  /* MPA-25: Spanish. Home, a topic and a Kindergarten round in Spanish (prompts translated, answers still scored), read-aloud in
+     Spanish, the page language set for screen readers, and back to English. */
+  if (!ONLY_T && (!ONLY_G || ONLY_G === 'K')) {
+    ctx = 'spanish';
+    await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('mathpath:v1')); s.profiles.Test.lang = 'es'; localStorage.setItem('mathpath:v1', JSON.stringify(s)); });
+    await page.addInitScript(() => { window._said = []; const ss = window.speechSynthesis; if (ss) ss.speak = u => window._said.push([u.lang, u.text]); });
+    await page.goto(base); await page.reload(); await page.waitForTimeout(80);
+    if ((await page.evaluate(() => document.documentElement.lang)) !== 'es') fail(ctx, 'page language is not es');
+    const home = await page.$eval('#app', e => e.innerText).catch(() => '');
+    if (!/Hola, Test/.test(home) || !/Kínder/.test(home) || /Pick a grade/.test(home)) fail(ctx, 'Home is not in Spanish: ' + plain(home).slice(0, 120));
+    await page.goto(`${base}#/t/k6`); await page.waitForTimeout(50);
+    if (!/Entender la suma/.test(await page.$eval('#app', e => e.innerText))) fail(ctx, 'topic page is not in Spanish');
+    await page.goto(`${base}#/q/k6?l=2`); await page.waitForTimeout(80);
+    let es = 0;
+    for (let i = 0; i < 10; i++) {
+      const q = await page.evaluate(() => MP._cur()); if (!q) break;
+      const shown = await page.$eval('.qprompt', e => e.innerText).catch(() => '');
+      if (!/\b(How|What|Which|many|There|has|the|and|more|are)\b/.test(shown)) es++;
+      if (/undefined|NaN/.test(shown)) fail(ctx, 'broken prompt: ' + shown);
+      if (q.ia) { await page.evaluate(() => MP._iaSolve(false)); await page.click('#iaCheck'); }
+      else if (q.c) await page.click(`[data-act="ch"][data-v="${String(q.a).replace(/"/g, '&quot;')}"]`);
+      else { for (const ch of String(q.a)) await page.click(`[data-act="k"][data-v="${ch}"]`); await page.click('[data-act="k"][data-v="enter"]'); }
+      await page.waitForTimeout(40);
+      if (!(await page.$('.fb.ok'))) { fail(ctx, `right answer ${q.a} not marked right in Spanish`); break; }
+      await page.click('[data-act="next"]'); await page.waitForTimeout(40);
+    }
+    if (es < 8) fail(ctx, `only ${es} of 10 Kindergarten prompts were shown without English`);
+    const said = await page.evaluate(() => window._said || []);
+    if (!said.some(([l, t]) => /^es/.test(l) && /[áéíóúñ¿]|cuánto|más|menos/i.test(t))) fail(ctx, 'nothing was read aloud in Spanish');
+    await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('mathpath:v1')); s.profiles.Test.lang = 'en'; localStorage.setItem('mathpath:v1', JSON.stringify(s)); });
+    await page.goto(base); await page.reload(); await page.waitForTimeout(50);
+    if ((await page.evaluate(() => document.documentElement.lang)) !== 'en' || !/Pick a grade/.test(await page.$eval('#app', e => e.innerText))) fail(ctx, 'did not switch back to English');
+  }
+
   /* review, grown-up PIN gate and dashboard */
   if (!ONLY_T) {
     ctx = 'review';
@@ -415,6 +488,94 @@ const plain = s => String(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(
     }
     const pc2 = await page.$eval('.planc', e => e.innerText).catch(() => '');
     if (!/(Mini|Full) mock[^]*\(done\)/.test(pc2)) fail(ctx, 'this week\'s mock step not counted as done after a mock was handed in: ' + plain(pc2).slice(0, 200));
+
+    /* MPA-33: usage counts are off until a grown-up opts in; a round left early is a drop-off, a finished round is counted with
+       its accuracy; the summary shown and downloaded has no names; turning off deletes the counts.
+       MPA-36: install card on Home after a round (Not now hides it), the install page, and the welcome when run from the home screen */
+    ctx = 'usage counts';
+    const stA = () => page.evaluate(() => JSON.parse(localStorage.getItem('mathpath:v1')));
+    const an0 = (await stA()).an;
+    if (an0 && an0.on) fail(ctx, 'counting is on before a grown-up opted in');
+    await page.goto(`${base}#/grownups`);
+    if (await page.$('[data-act="pinok"]')) { await page.fill('#pin1', '2468'); await page.click('[data-act="pinok"]'); }
+    await page.waitForSelector('#anToggle', { timeout: 3000 }).catch(() => fail(ctx, 'opt-in switch missing on the Grown-ups page'));
+    if (await page.$eval('#anToggle', e => e.checked).catch(() => true)) fail(ctx, 'opt-in switch is on by default');
+    await page.check('#anToggle'); await page.waitForTimeout(40);
+    if (!((await stA()).an || {}).on) fail(ctx, 'opting in was not saved');
+    await page.goto(`${base}#/q/k1?l=2`); await page.waitForSelector('.qcard', { timeout: 5000 });
+    await page.goto(base); await page.waitForTimeout(30);
+    await page.goto(`${base}#/q/k1?l=1`); await page.waitForSelector('.qcard', { timeout: 5000 });
+    for (let i = 0; i < 10; i++) {
+      const q = await page.evaluate(() => { const q = MP._cur(); return q && { a: q.a, c: q.c, ia: q.ia ? 1 : null }; });
+      if (!q) break;
+      if (!(await page.$('#nextBtn'))) await answer(q, q.a);
+      await page.waitForTimeout(15); const nb = await page.$('#nextBtn'); if (!nb) break; await nb.click(); await page.waitForTimeout(15);
+    }
+    const anW = Object.values((await stA()).an.wk || {})[0] || {};
+    if (!(anW.st && anW.st.p === 2 && anW.fin && anW.fin.p === 1)) fail(ctx, 'practice rounds started/finished not counted: ' + JSON.stringify([anW.st, anW.fin]));
+    if (!(anW.quit && anW.quit.p && anW.quit.p[0] === 1)) fail(ctx, 'a round left at question 1 was not counted as a drop-off: ' + JSON.stringify(anW.quit));
+    if (!(anW.lv && anW.lv[1] === 1 && anW.lv[2] === 1)) fail(ctx, 'levels chosen not counted: ' + JSON.stringify(anW.lv));
+    if (!(anW.oc && anW.oc[1] && Object.values(anW.oc[1])[0][1] === 10)) fail(ctx, 'round accuracy not counted: ' + JSON.stringify(anW.oc));
+    await page.goto(`${base}#/grownups`);
+    if (await page.$('[data-act="pinok"]')) { await page.fill('#pin1', '2468'); await page.click('[data-act="pinok"]'); }
+    await page.waitForSelector('.ansum', { timeout: 3000, state: 'attached' }).catch(() => fail(ctx, 'summary not shown to the grown-up'));
+    const shownSum = await page.$eval('.ansum', e => e.textContent).catch(() => '');
+    if (!/mathpath-usage/.test(shownSum) || /Test|🦊/.test(shownSum)) fail(ctx, 'summary shown looks wrong or has a name in it');
+    const [adl] = await Promise.all([page.waitForEvent('download', { timeout: 3000 }).catch(() => null), page.click('[data-act="andown"]')]);
+    if (!adl || !/^mathpath-usage-\d{4}-\d{2}-\d{2}\.json$/.test(adl.suggestedFilename())) fail(ctx, 'summary file was not offered');
+    else {
+      const txt = fs.readFileSync(await adl.path(), 'utf8');
+      if (/Test|🦊/.test(txt) || !(await page.evaluate(t => MP.AN.validate(t).ok, txt))) fail(ctx, 'downloaded summary has a name in it or does not validate');
+    }
+    page.once('dialog', d => d.accept());
+    await page.uncheck('#anToggle'); await page.waitForTimeout(60);
+    if ((await stA()).an) fail(ctx, 'turning counting off did not delete the counts');
+
+    /* MPA-31: an error in the app is recorded without names, shown to grown-ups, copied and cleared; a page that cannot open says so.
+       Runs in its own browser profile, because errors are made on purpose here. */
+    ctx = 'problem log';
+    {
+      const c2 = await browser.newContext({ viewport: { width: 420, height: 900 } }), p2 = await c2.newPage();
+      await p2.goto(base);
+      await p2.evaluate(() => localStorage.setItem('mathpath:v1', JSON.stringify({ v: 2, profiles: { Zelda: { name: 'Zelda', av: '🦊', prog: {} } }, current: 'Zelda' })));
+      await p2.goto(`${base}#/t/g1_5`); await p2.reload(); await p2.waitForSelector('.lesson', { timeout: 3000 }).catch(() => fail(ctx, 'topic page did not open'));
+      await p2.evaluate(() => { for (let i = 0; i < 3; i++) setTimeout(() => { throw new Error('made up problem for Zelda'); }); Promise.reject(new TypeError('promise problem')); });
+      await p2.waitForTimeout(80);
+      const list = await p2.evaluate(() => MPERR.read()), raw = JSON.stringify(list);
+      if (list.length !== 2 || !list.some(e => e.n === 3 && /made up problem for \(name\)/.test(e.m)) || !list.some(e => /TypeError: promise problem/.test(e.m))) fail(ctx, 'errors not recorded as expected: ' + raw);
+      if (/Zelda|Mozilla|http/.test(raw) || !list.every(e => e.p === 't/g1_5')) fail(ctx, 'recorded a name, address or full user agent, or the wrong screen: ' + raw);
+      await p2.goto(`${base}#/grownups`); await p2.fill('#pin1', '2468'); if (await p2.$('#pin2')) await p2.fill('#pin2', '2468');
+      await p2.click('.gate .btn.go'); await p2.waitForSelector('[data-act="errcopy"]', { timeout: 3000 }).catch(() => fail(ctx, 'problems not listed on the Grown-ups page'));
+      if (!/App problems \(2\)/.test(await p2.$eval('#app', e => e.innerText))) fail(ctx, 'problem count not shown');
+      await p2.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true }));
+      await p2.click('[data-act="errcopy"]'); if (!/problem report \(2\)/.test(await p2.$eval('#errOut', e => e.value).catch(() => ''))) fail(ctx, 'copy gave no text');
+      await p2.click('[data-act="errclear"]'); await p2.waitForTimeout(30);
+      if (await p2.evaluate(() => MPERR.read().length) || !/App problems \(0\)/.test(await p2.$eval('#app', e => e.innerText))) fail(ctx, 'clear did not empty the list');
+      /* a script that does not load: the page says so, keeps the progress, and opens again once the file is back */
+      await c2.route('**/app.js', r => r.abort());
+      await p2.evaluate(() => navigator.serviceWorker.getRegistrations().then(rs => Promise.all(rs.map(r => r.unregister())))); await p2.evaluate(() => caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))));
+      await p2.reload(); await p2.waitForSelector('#rescue', { timeout: 4000 }).catch(() => fail(ctx, 'no message when the app could not load'));
+      if (!(await p2.evaluate(() => MPERR.read().some(e => /did not load/.test(e.m) && e.w === 'app.js')))) fail(ctx, 'a script that did not load was not recorded');
+      await c2.unroute('**/app.js'); await p2.click('#rescueBtn'); await p2.waitForSelector('.grades', { timeout: 4000 }).catch(() => fail(ctx, 'Try again did not open Home'));
+      await c2.close();
+    }
+
+    ctx = 'install';
+    await page.goto(base); await page.waitForSelector('.instnote', { timeout: 3000 }).catch(() => fail(ctx, 'no install card on Home after a finished round'));
+    const ic = await page.$eval('.instnote', e => e.innerText).catch(() => '');
+    if (!/home screen/.test(ic) || !(await page.$('.instnote a[href="#/install"]'))) fail(ctx, 'install card text or link wrong: ' + plain(ic).slice(0, 120));
+    await page.click('.instnote [data-act="instlater"]').catch(() => { }); await page.waitForTimeout(30);
+    if (await page.$('.instnote')) fail(ctx, 'install card still shown after "Not now"');
+    if (!((await stA()).inst || {}).snooze) fail(ctx, '"Not now" not saved');
+    await page.goto(`${base}#/install`); await page.waitForSelector('.isteps li', { timeout: 3000 }).catch(() => fail(ctx, 'install page has no steps'));
+    const ip = await page.$eval('#app', e => e.innerText).catch(() => '');
+    if (!/Why install/.test(ip) || /undefined|NaN/.test(ip)) fail(ctx, 'install page text looks wrong: ' + plain(ip).slice(0, 160));
+    await page.evaluate(() => { Object.defineProperty(navigator, 'standalone', { value: true, configurable: true }); location.hash = '#/'; });
+    await page.waitForSelector('.instnote', { timeout: 3000 }).catch(() => fail(ctx, 'no welcome when run from the home screen'));
+    if (!/on your home screen/.test(await page.$eval('.instnote', e => e.innerText).catch(() => ''))) fail(ctx, 'welcome text wrong');
+    await page.click('[data-act="instok"]').catch(() => { }); await page.waitForTimeout(30);
+    if (await page.$('.instnote')) fail(ctx, 'welcome still shown after "Got it"');
+    await page.reload(); await page.waitForTimeout(40);
 
     /* MPA-32: Home notice, back up, restore with preview (merge only), hostile file, delete all, unreadable data kept aside */
     ctx = 'backup';

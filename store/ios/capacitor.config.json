@@ -1,0 +1,13 @@
+{
+  "appId": "<reverse-domain id you own, e.g. com.example.mathpath>",
+  "appName": "MathPath",
+  "webDir": "dist/site",
+  "ios": {
+    "appendUserAgent": "MathPathApp",
+    "contentInset": "always",
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "android": {
+    "appendUserAgent": "MathPathApp"
+  }
+}

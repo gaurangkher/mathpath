@@ -33,12 +33,14 @@
     if (FMT === 'num') return Q(r.t, r.v, a, null, e);
     /* r.max (optional): no choice above it, e.g. 9 for "What digit is A?" (fewer than 5 choices if the range is small) */
     const ok = x => x >= 0 && (r.max === undefined || x <= r.max), set = [a];
+    /* MPA-43: the typical wrong answers (r.m) are offered first, so the mistake a child is likely to make is one of the choices */
+    const tags = [...new Set(tagVals(r).filter(x => ok(x) && x !== a))]; tags.forEach(x => set.push(x));
     (r.w || []).forEach(x => { x = Math.round(x); if (ok(x) && !set.includes(x)) set.push(x); });
     let g = 0;
     while (set.length < 5 && g++ < 200) { const c = a + (rnd() < .5 ? -1 : 1) * riU(1, Math.max(3, Math.min(12, Math.round(a / 4)))); if (ok(c) && !set.includes(c)) set.push(c); }
     for (let k = 1; set.length < 5 && k < 60; k++) if (ok(a + k) && !set.includes(a + k)) set.push(a + k);
     for (let k = 1; set.length < 5 && k < 60; k++) if (ok(a - k) && !set.includes(a - k)) set.push(a - k);
-    const keep = [a, ...shuf(set.filter(x => x !== a)).slice(0, 4)].sort((x, y) => x - y);
+    const keep = [a, ...tags, ...shuf(set.filter(x => x !== a && !tags.includes(x))).slice(0, 4 - tags.length)].sort((x, y) => x - y);
     return Q(r.t, r.v, a, keep, e);
   }
   /* ---------- MPA-27: named problem-solving strategies and the three-step hint ladder ----------
@@ -65,7 +67,18 @@
     q.cl = [r.n || m.n || s.how, `<b>${s.ic} ${s.n}.</b> ${s.how}`, q.e];
     return q;
   }
-  const mk = (fmt, core, m) => () => { FMT = fmt; const r = core(); return ladder(finish(r), r, m || {}); };
+  /* ---------- MPA-43: misconception-aware distractors ----------
+     A generator may return m: [[wrongValue, id, message], …] for the typical mistakes on that problem (counting posts as gaps,
+     doing the steps forward when working backwards, halving when the parts are not equal, …). finish() keeps those values
+     among the choices, and tagMis() tags them on the question (q.m, as MP.mis does for the grade-level topics), so practice
+     feedback, the mock-contest review and the Grown-ups "Common mix-ups" table name the mistake. Ids are in MP.MIS.
+     Only whole-number answers are tagged, at most 3 per problem. */
+  const tagVals = r => (typeof r.a === 'string' && isNaN(Number(r.a))) || !r.m ? [] : r.m.map(x => x[0]).filter(Number.isInteger).slice(0, 3);
+  function tagMis(q, r) {
+    const v = tagVals(r); if (!v.length) return q;
+    return H.mis(q, r.m.filter(x => v.includes(x[0])));
+  }
+  const mk = (fmt, core, m) => () => { FMT = fmt; const r = core(); return ladder(tagMis(finish(r), r), r, m || {}); };
 
   /* ---------- visuals ---------- */
   const COL = '#4f5bd5';
@@ -121,7 +134,7 @@
     const seq = t.slice(0, shown).join(', ');
     const ord = n => n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th');
     const prompt = idx === shown + 1 ? `What number comes next?<div class="seq">${seq}, …</div>` : `A pattern starts like this:<div class="seq">${seq}, …</div>What is the ${ord(idx)} number in the pattern?`;
-    return { t: prompt, a, w: [t[idx - 2], t[idx], a + 1, a - 1, t[idx - 1] + (t[1] - t[0])], e: `The rule is: ${rule}. Keep going: ${t.slice(0, idx).join(', ')}. So the ${ord(idx)} number is ${a}.` };
+    return { t: prompt, a, w: [t[idx - 2], t[idx], a + 1, a - 1, t[idx - 1] + (t[1] - t[0])], m: idx > shown + 1 ? [[t[shown], 'next-not-nth', `${t[shown]} is the next number. The question asks for the ${ord(idx)} number, so keep going along the pattern.`]] : [], e: `The rule is: ${rule}. Keep going: ${t.slice(0, idx).join(', ')}. So the ${ord(idx)} number is ${a}.` };
   };
 
   /* repeating patterns of symbols */
@@ -156,7 +169,7 @@
     }
     const n = p === 1 ? 4 + (L() === 3 ? ri(0, 2) : 0) : ri(by(p, 4, 6, 10, 15), by(p, 6, 10, 25, 50));
     const total = f * n + 1; chk(chain(kind, [n]).counts[0], total, 'chain n');
-    return { t: `Matchsticks make ${word}. How many sticks are needed for Figure ${n}?`, v: ch.svg, a: total, w: [f * n, f * (n + 1), f * (n - 1) + 1, total + f, total - 1], e: `Figure 1 has ${f + 1} sticks, and each new figure adds ${f} more. For Figure ${n}: ${f + 1} + ${f} × ${n - 1} = ${total}.` };
+    return { t: `Matchsticks make ${word}. How many sticks are needed for Figure ${n}?`, v: ch.svg, a: total, w: [f * n, f * (n + 1), f * (n - 1) + 1, total + f, total - 1], m: [[f * n, 'fence-post', `${n} × ${f} = ${f * n} forgets the 1 extra stick that starts Figure 1.`]], e: `Figure 1 has ${f + 1} sticks, and each new figure adds ${f} more. For Figure ${n}: ${f + 1} + ${f} × ${n - 1} = ${total}.` };
   };
 
   /* ordering clues */
@@ -211,7 +224,7 @@
     const kinds = [['shirts', 'shorts', 'outfits', 'Each outfit is one shirt and one pair of shorts.'], ['kinds of bread', 'kinds of filling', 'different sandwiches', 'A sandwich has one bread and one filling.'], ['ice cream flavors', 'cone types', 'different ice cream treats', 'Each treat has one flavor on one cone.']];
     const k = pick(kinds), nm = pick(NAMES);
     if (p === 1 || (p === 2 && L() === 1)) {
-      return { t: `${nm} has ${a} ${k[0]} and ${b} ${k[1]}. ${k[3]} How many ${k[2]} can ${nm} make?`, a: a * b, w: [a + b, a * b + a, a * b - 1], e: `Match each of the ${a} ${k[0]} with each of the ${b} ${k[1]}: ${a} × ${b} = ${a * b}.` };
+      return { t: `${nm} has ${a} ${k[0]} and ${b} ${k[1]}. ${k[3]} How many ${k[2]} can ${nm} make?`, a: a * b, w: [a + b, a * b + a, a * b - 1], m: [[a + b, 'mul-as-add', `Each of the ${a} ${k[0]} goes with each of the ${b} ${k[1]}, so multiply: ${a} × ${b}.`]], e: `Match each of the ${a} ${k[0]} with each of the ${b} ${k[1]}: ${a} × ${b} = ${a * b}.` };
     }
     const c = ri(2, by(p, 3, 3, 4, 5));
     if (p >= 3 && rnd() < .55) {
@@ -220,7 +233,7 @@
       return { t: `${nm} has ${a} shirts, ${b} pairs of pants and ${c} hats. The red shirt does not look good with the blue pants, so ${nm} never wears those two together. How many different outfits (one shirt, one pair of pants and one hat) can ${nm} wear?`, a: tot, w: [a * b * c, a * b * c - 1, a * b * c - a, a * b * c - b], e: `Without the rule there are ${a} × ${b} × ${c} = ${a * b * c} outfits. The red shirt with the blue pants can go with any of ${c} hats, so take away ${c}: ${tot}.` };
     }
     let tot = 0; for (let x = 0; x < a; x++) for (let y = 0; y < b; y++) for (let z = 0; z < c; z++) tot++;
-    return { t: `${nm} has ${a} shirts, ${b} pairs of pants and ${c} hats. How many different outfits (one shirt, one pair of pants and one hat) can ${nm} wear?`, a: tot, w: [a + b + c, a * b + c, a * b * c - c, a * b * c + a], e: `Multiply the choices: ${a} × ${b} × ${c} = ${tot}.` };
+    return { t: `${nm} has ${a} shirts, ${b} pairs of pants and ${c} hats. How many different outfits (one shirt, one pair of pants and one hat) can ${nm} wear?`, a: tot, w: [a + b + c, a * b + c, a * b * c - c, a * b * c + a], m: [[a + b + c, 'mul-as-add', `Every shirt goes with every pair of pants and every hat, so multiply the choices instead of adding them.`]], e: `Multiply the choices: ${a} × ${b} × ${c} = ${tot}.` };
   };
 
   /* handshakes and round-robin */
@@ -229,8 +242,8 @@
     let pairs = 0; for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) pairs++;
     chk(pairs, n * (n - 1) / 2, 'pairs');
     const kind = pick(['hand', 'team', 'card']);
-    if (kind === 'hand') return { t: `${n} friends meet at a party. Each person shakes hands once with every other person. How many handshakes are there in all?`, a: pairs, w: [n * (n - 1), n, n * n, pairs + n, pairs - 1], e: `Each of the ${n} people shakes hands with ${n - 1} others, which counts every handshake twice: ${n} × ${n - 1} ÷ 2 = ${pairs}.` };
-    if (kind === 'team') return { t: `${n} teams play in a tournament. Every team plays every other team exactly once. How many games are played?`, a: pairs, w: [n * (n - 1), n, pairs + n, pairs - 1, n * n / 2], e: `Count the pairs of teams: ${n} × ${n - 1} ÷ 2 = ${pairs}.` };
+    if (kind === 'hand') return { t: `${n} friends meet at a party. Each person shakes hands once with every other person. How many handshakes are there in all?`, a: pairs, w: [n * (n - 1), n, n * n, pairs + n, pairs - 1], m: [[n * (n - 1), 'pairs-twice', `${n} × ${n - 1} counts every handshake twice (once for each person). Halve it.`]], e: `Each of the ${n} people shakes hands with ${n - 1} others, which counts every handshake twice: ${n} × ${n - 1} ÷ 2 = ${pairs}.` };
+    if (kind === 'team') return { t: `${n} teams play in a tournament. Every team plays every other team exactly once. How many games are played?`, a: pairs, w: [n * (n - 1), n, pairs + n, pairs - 1, n * n / 2], m: [[n * (n - 1), 'pairs-twice', `${n} × ${n - 1} counts every game twice (once for each team). Halve it.`]], e: `Count the pairs of teams: ${n} × ${n - 1} ÷ 2 = ${pairs}.` };
     return { t: `${n} friends each send one card to every other friend. How many cards are sent in all?`, a: n * (n - 1), w: [pairs, n * n, n, n * (n - 1) + n], e: `Each friend sends ${n - 1} cards, so ${n} × ${n - 1} = ${n * (n - 1)}.` };
   };
 
@@ -269,7 +282,7 @@
     const a = ri(3, 7), b = ri(a + 1, 9), hi = ri(4, 12) * 10; let c = 0; for (let n = 1; n <= hi; n++) if (n % a === 0 || n % b === 0) c++;
     let fa = Math.floor(hi / a), fb = Math.floor(hi / b), lc = 1; for (let k = 1; k <= a * b; k++) if (k % a === 0 && k % b === 0) { lc = k; break; }
     chk(c, fa + fb - Math.floor(hi / lc), 'multiples');
-    return { t: `How many whole numbers from 1 to ${hi} are multiples of ${a} or multiples of ${b} (or both)?`, a: c, w: [fa + fb, c + 1, c - 1, c + Math.floor(hi / lc)], e: `Multiples of ${a}: ${fa}. Multiples of ${b}: ${fb}. Numbers that are both (multiples of ${lc}) were counted twice: ${Math.floor(hi / lc)}. ${fa} + ${fb} − ${Math.floor(hi / lc)} = ${c}.` };
+    return { t: `How many whole numbers from 1 to ${hi} are multiples of ${a} or multiples of ${b} (or both)?`, a: c, w: [fa + fb, c + 1, c - 1, c + Math.floor(hi / lc)], m: [[fa + fb, 'overlap-twice', `Numbers that are multiples of both ${a} and ${b} (like ${lc}) were counted twice. Take them away once.`]], e: `Multiples of ${a}: ${fa}. Multiples of ${b}: ${fb}. Numbers that are both (multiples of ${lc}) were counted twice: ${Math.floor(hi / lc)}. ${fa} + ${fb} − ${Math.floor(hi / lc)} = ${c}.` };
   };
 
   /* squares and rectangles in a grid */
@@ -284,10 +297,10 @@
     if (rect) {
       let c = 0; for (let x1 = 0; x1 < cc; x1++) for (let x2 = x1 + 1; x2 <= cc; x2++) for (let y1 = 0; y1 < rr; y1++) for (let y2 = y1 + 1; y2 <= rr; y2++) c++;
       chk(c, (cc * (cc + 1) / 2) * (rr * (rr + 1) / 2), 'rect count');
-      return { t: `How many rectangles of any size (squares count too) can you find in this ${cc} by ${rr} grid?`, v: vis, a: c, w: [cc * rr, c - 1, c + 1, cc * rr + cc + rr, c - 2], e: `Pick 2 of the ${cc + 1} vertical lines (${cc * (cc + 1) / 2} ways) and 2 of the ${rr + 1} horizontal lines (${rr * (rr + 1) / 2} ways): ${cc * (cc + 1) / 2} × ${rr * (rr + 1) / 2} = ${c}.` };
+      return { t: `How many rectangles of any size (squares count too) can you find in this ${cc} by ${rr} grid?`, v: vis, a: c, w: [cc * rr, c - 1, c + 1, cc * rr + cc + rr, c - 2], m: [[cc * rr, 'smallest-only', `${cc * rr} counts only the small squares. Rectangles made of 2 or more small squares count too.`]], e: `Pick 2 of the ${cc + 1} vertical lines (${cc * (cc + 1) / 2} ways) and 2 of the ${rr + 1} horizontal lines (${rr * (rr + 1) / 2} ways): ${cc * (cc + 1) / 2} × ${rr * (rr + 1) / 2} = ${c}.` };
     }
     let c = 0; for (let k = 1; k <= n; k++) c += (n - k + 1) * (n - k + 1);
-    return { t: `How many squares of any size can you find in this ${n} by ${n} grid?`, v: vis, a: c, w: [n * n, c - 1, c + 1, 2 * n * n - n, c - 2], e: `Count by size: ${Array.from({ length: n }, (_, i) => `${(n - i) * (n - i)} square${(n - i) * (n - i) > 1 ? 's' : ''} of size ${i + 1}`).join(', ')}. Total ${c}.` };
+    return { t: `How many squares of any size can you find in this ${n} by ${n} grid?`, v: vis, a: c, w: [n * n, c - 1, c + 1, 2 * n * n - n, c - 2], m: [[n * n, 'smallest-only', `${n * n} counts only the smallest squares. Bigger squares made of 4, 9, … small squares count too.`]], e: `Count by size: ${Array.from({ length: n }, (_, i) => `${(n - i) * (n - i)} square${(n - i) * (n - i) > 1 ? 's' : ''} of size ${i + 1}`).join(', ')}. Total ${c}.` };
   };
 
   /* work backwards */
@@ -304,8 +317,11 @@
     let found = -1; for (let v = 0; v <= 2000; v++) { let y = v; ops.forEach(o => y = o.f(y)); if (y === x) { found = v; break; } }
     chk(found, x0, 'back');
     const sentence = ops.map((o, i) => (i ? 'then ' : '') + o.txt).join(', ');
+    /* typical mistakes: doing the steps again (forward), or undoing them first step first */
+    let fwd = x; ops.forEach(o => fwd = o.f(fwd));
+    let early = x; ops.forEach(o => early = o.k === 'add' ? early - o.a : o.k === 'sub' ? early + o.a : early / o.a);
     const back = []; let y = x; for (let i = ops.length - 1; i >= 0; i--) { const o = ops[i]; const before = y; y = o.k === 'add' ? y - o.a : o.k === 'sub' ? y + o.a : y / o.a; back.push(`${o.k === 'add' ? before + ' − ' + o.a : o.k === 'sub' ? before + ' + ' + o.a : before + ' ÷ ' + o.a} = ${y}`); }
-    return { t: `Think of a number. ${cap(sentence)}. The answer is ${x}. What number did you start with?`, a: x0, w: [x0 + 1, x0 - 1, x - ops.reduce((s, o) => s + (o.k === 'add' ? o.a : 0), 0), x + 1, Math.round(x / 2)], e: `Work backwards and undo each step in the opposite order: ${back.join('; ')}. The number was ${x0}.` };
+    return { t: `Think of a number. ${cap(sentence)}. The answer is ${x}. What number did you start with?`, a: x0, m: [[fwd, 'undo-forward', `That does the steps again. Undo them instead: add ↔ subtract, multiply ↔ divide.`], ...(ops.length > 1 ? [[early, 'undo-forward', `Undo the steps in the opposite order: start with the last step, ${ops[ops.length - 1].txt}.`]] : [])], w: [x0 + 1, x0 - 1, x - ops.reduce((s, o) => s + (o.k === 'add' ? o.a : 0), 0), x + 1, Math.round(x / 2)], e: `Work backwards and undo each step in the opposite order: ${back.join('; ')}. The number was ${x0}.` };
   };
 
   /* sums and differences, consecutive numbers */
@@ -316,13 +332,13 @@
       const small = ri(by(p, 3, 8, 15, 30), by(p, 12, 40, 80, 200)), d = ri(2, by(p, 8, 20, 40, 60)), big = small + d, s = big + small, askBig = rnd() < .5;
       let found = -1; for (let b = 0; b <= s; b++) if (b + (b - d) === s && b - d >= 0) found = b; chk(found, big, 'sumdiff');
       const things = pick(['stickers', 'marbles', 'cards', 'coins']);
-      return { t: `${nm[0]} and ${nm[1]} have ${s} ${things} together. ${nm[0]} has ${d} more than ${nm[1]}. How many does ${nm[askBig ? 0 : 1]} have?`, a: askBig ? big : small, w: [s / 2, askBig ? small : big, s - d, (askBig ? big : small) + 1, (askBig ? big : small) - 1], e: `Take away the extra ${d}: ${s} − ${d} = ${s - d}, shared equally is ${(s - d) / 2} each. So ${nm[1]} has ${small} and ${nm[0]} has ${small} + ${d} = ${big}.` };
+      return { t: `${nm[0]} and ${nm[1]} have ${s} ${things} together. ${nm[0]} has ${d} more than ${nm[1]}. How many does ${nm[askBig ? 0 : 1]} have?`, a: askBig ? big : small, m: [[s / 2, 'equal-share', `They don't have the same number: ${nm[0]} has ${d} more. Take away the extra ${d} first, then share.`], [askBig ? small : big, 'other-part', `That is how many ${nm[askBig ? 1 : 0]} has. The question asks about ${nm[askBig ? 0 : 1]}.`], [s - d, 'one-step', `${s} − ${d} = ${s - d} is only the first step. Now share it equally${askBig ? ` and give ${nm[0]} the extra ${d}` : ''}.`]], w: [s / 2, askBig ? small : big, s - d, (askBig ? big : small) + 1, (askBig ? big : small) - 1], e: `Take away the extra ${d}: ${s} − ${d} = ${s - d}, shared equally is ${(s - d) / 2} each. So ${nm[1]} has ${small} and ${nm[0]} has ${small} + ${d} = ${big}.` };
     }
     const n = kind === 'cons3' ? 3 : 5, step = kind === 'consodd' ? 2 : 1, a0 = ri(by(p, 2, 5, 10, 20), by(p, 9, 30, 60, 120)) * (kind === 'consodd' ? 1 : 1);
     const start = kind === 'consodd' ? (a0 % 2 ? a0 : a0 + 1) : a0, nums = Array.from({ length: n }, (_, i) => start + i * step), s = nums.reduce((x, y) => x + y, 0), askLast = rnd() < .5;
     let found = -1; for (let v = 0; v <= s; v++) { let t = 0; for (let i = 0; i < n; i++) t += v + i * step; if (t === s) found = v; } chk(found, start, 'consec');
     const word = kind === 'consodd' ? 'consecutive odd numbers' : 'consecutive whole numbers';
-    return { t: `The sum of ${n} ${word} is ${s}. What is the ${askLast ? 'largest' : 'smallest'} of them?`, a: askLast ? nums[n - 1] : nums[0], w: [Math.round(s / n), askLast ? nums[0] : nums[n - 1], nums[n - 1] + 1, nums[0] - 1, nums[Math.floor(n / 2)] + step], e: `The middle number is the average: ${s} ÷ ${n} = ${s / n}. The numbers are ${nums.join(', ')}. The ${askLast ? 'largest' : 'smallest'} is ${askLast ? nums[n - 1] : nums[0]}.` };
+    return { t: `The sum of ${n} ${word} is ${s}. What is the ${askLast ? 'largest' : 'smallest'} of them?`, a: askLast ? nums[n - 1] : nums[0], m: [[s / n, 'other-part', `${s / n} is the middle number. The question asks for the ${askLast ? 'largest' : 'smallest'}.`], [askLast ? nums[0] : nums[n - 1], 'other-part', `That is the ${askLast ? 'smallest' : 'largest'} number. The question asks for the ${askLast ? 'largest' : 'smallest'}.`]], w: [Math.round(s / n), askLast ? nums[0] : nums[n - 1], nums[n - 1] + 1, nums[0] - 1, nums[Math.floor(n / 2)] + step], e: `The middle number is the average: ${s} ÷ ${n} = ${s / n}. The numbers are ${nums.join(', ')}. The ${askLast ? 'largest' : 'smallest'} is ${askLast ? nums[n - 1] : nums[0]}.` };
   };
 
   /* heads and legs / two kinds of item */
@@ -334,7 +350,8 @@
     else { t = `${nm} scored ${x + y} baskets in a game. Some were worth 2 points and some were worth 3 points. ${nm} scored ${2 * x + 3 * y} points. How many 3-point baskets did ${nm} make?`; ans = y; e = `If all ${x + y} baskets were worth 2 points that would be ${2 * (x + y)} points. The ${y} extra points come from the 3-point baskets, one each: ${y}.`; }
     const a = kind === 'animal' ? 2 : kind === 'cycle' ? 2 : 2, b = kind === 'animal' ? 4 : 3; let found = -1, cnt = 0; for (let k = 0; k <= x + y; k++) if (a * (x + y - k) + b * k === a * x + b * y) { found = k; cnt++; }
     chk(found, y, 'legs'); chk(cnt, 1, 'legs unique');
-    return { t, a: ans, w: [x, x + y, y + 1, y - 1, (x + y) / 2], e };
+    const other = { animal: ['chickens', 'rabbits'], cycle: ['bicycles', 'tricycles'], hoop: ['2-point baskets', '3-point baskets'] }[kind];
+    return { t, a: ans, w: [x, x + y, y + 1, y - 1, (x + y) / 2], m: [[x, 'other-part', `${x} is the number of ${other[0]}. The question asks how many ${other[1]}.`], [(x + y) / 2, 'equal-share', `There don't have to be the same number of each. Pretend they are all ${other[0]} and see how far off the total is.`]], e };
   };
 
   /* balance puzzles */
@@ -373,9 +390,11 @@
     for (let tries = 0; tries < 600 && !sol; tries++) {
       const vals = em.map(() => ri(1, V)), eqs = [];
       for (let e = 0; e < n; e++) { const co = em.map(() => ri(e === 0 && n === 2 ? 1 : 0, 3)); if (co.every(c => c === 0)) co[ri(0, n - 1)] = 1; eqs.push(co); }
-      let cnt = 0; const rec = (i, cur) => { if (i === n) { if (eqs.every(co => co.reduce((s, c, j) => s + c * cur[j], 0) === co.reduce((s, c, j) => s + c * vals[j], 0))) cnt++; return; } for (let v = 1; v <= V; v++) { cur[i] = v; rec(i + 1, cur); } };
-      rec(0, []);
-      if (cnt === 1 && new Set(vals).size === n && eqs.every(co => co.reduce((a, b) => a + b, 0) <= 5) && !eqs.some(co => co[target] > 0 && co.every((c, j) => j === target || c === 0)) && eqs.every(co => co.filter(c => c > 0).length >= 2 || n === 3)) sol = { vals, eqs };
+      /* one answer only: the equations must fix every fruit (determinant not 0), not just within the sizes drawn here, because the
+         question only says "a whole number" (MPA-31 found two equal equations whose other answer was above the limit) */
+      const det = n === 2 ? eqs[0][0] * eqs[1][1] - eqs[0][1] * eqs[1][0]
+        : eqs[0][0] * (eqs[1][1] * eqs[2][2] - eqs[1][2] * eqs[2][1]) - eqs[0][1] * (eqs[1][0] * eqs[2][2] - eqs[1][2] * eqs[2][0]) + eqs[0][2] * (eqs[1][0] * eqs[2][1] - eqs[1][1] * eqs[2][0]);
+      if (det !== 0 && new Set(vals).size === n && eqs.every(co => co.reduce((a, b) => a + b, 0) <= 5) && !eqs.some(co => co[target] > 0 && co.every((c, j) => j === target || c === 0)) && eqs.every(co => co.filter(c => c > 0).length >= 2 || n === 3)) sol = { vals, eqs };
     }
     if (!sol) sol = n === 2 ? { vals: [3, 2], eqs: [[2, 1], [1, 1]] } : { vals: [2, 3, 4], eqs: [[1, 1, 0], [0, 1, 1], [1, 0, 1]] };
     const line = co => co.map((c, j) => c ? Array(c).fill(em[j]).join(' + ') : '').filter(Boolean).join(' + ') + ' = ' + co.reduce((s, c, j) => s + c * sol.vals[j], 0);
@@ -392,11 +411,11 @@
     }
     if (kind === 'date') {
       const s = ri(1, 7), wd = ri(0, 6), k = ri(2, 4), date = s + 7 * (k - 1), a = date;
-      return { t: `The ${s === 1 ? '1st' : s === 2 ? '2nd' : s === 3 ? '3rd' : s + 'th'} of a month is a ${WEEK[wd]}. What is the date of the ${['', '', 'second', 'third', 'fourth'][k]} ${WEEK[wd]} of that month?`, a, w: [a - 7, a + 7, a + 1, s + 7 * k], e: `The same weekday comes every 7 days: ${Array.from({ length: k }, (_, i) => s + 7 * i).join(', ')}. The ${['', '', 'second', 'third', 'fourth'][k]} one is the ${a}th.` };
+      return { t: `The ${s === 1 ? '1st' : s === 2 ? '2nd' : s === 3 ? '3rd' : s + 'th'} of a month is a ${WEEK[wd]}. What is the date of the ${['', '', 'second', 'third', 'fourth'][k]} ${WEEK[wd]} of that month?`, a, w: [a - 7, a + 7, a + 1, s + 7 * k], m: [[s + 7 * k, 'fence-post', `The first ${WEEK[wd]} is the ${s === 1 ? '1st' : s === 2 ? '2nd' : s === 3 ? '3rd' : s + 'th'}, so the ${['', '', 'second', 'third', 'fourth'][k]} one is ${k - 1} week${k > 2 ? 's' : ''} later, not ${k}.`]], e: `The same weekday comes every 7 days: ${Array.from({ length: k }, (_, i) => s + 7 * i).join(', ')}. The ${['', '', 'second', 'third', 'fourth'][k]} one is the ${a}th.` };
     }
     const days = pick([28, 29, 30, 31]), target = ri(0, 6); let c = 0; for (let i = 0; i < days; i++) if ((d0 + i) % 7 === target) c++;
     chk(c, Math.floor(days / 7) + (((target - d0 + 7) % 7) < days % 7 ? 1 : 0), 'weekday count');
-    return { t: `A month has ${days} days and starts on a ${WEEK[d0]}. How many ${WEEK[target]}s does the month have?`, a: c, w: [4, 5, c + 1, c - 1, Math.floor(days / 7)], e: `${days} days is ${Math.floor(days / 7)} full weeks plus ${days % 7} extra day${days % 7 === 1 ? '' : 's'}. The extra days are ${Array.from({ length: days % 7 }, (_, i) => WEEK[(d0 + i) % 7]).join(', ') || 'none'}. So there ${c === 1 ? 'is' : 'are'} ${c} ${WEEK[target]}${c === 1 ? '' : 's'}.` };
+    return { t: `A month has ${days} days and starts on a ${WEEK[d0]}. How many ${WEEK[target]}s does the month have?`, a: c, w: [4, 5, c + 1, c - 1, Math.floor(days / 7)], m: [[Math.floor(days / 7), 'leftover-days', `${days} days is ${Math.floor(days / 7)} full weeks and ${days % 7} extra day${days % 7 === 1 ? '' : 's'}. Check if a ${WEEK[target]} is one of the extra days.`]], e: `${days} days is ${Math.floor(days / 7)} full weeks plus ${days % 7} extra day${days % 7 === 1 ? '' : 's'}. The extra days are ${Array.from({ length: days % 7 }, (_, i) => WEEK[(d0 + i) % 7]).join(', ') || 'none'}. So there ${c === 1 ? 'is' : 'are'} ${c} ${WEEK[target]}${c === 1 ? '' : 's'}.` };
   };
 
   /* last digits and trailing zeros */
@@ -424,18 +443,18 @@
     let inner = ''; cells.forEach(c => inner += `<rect x="${6 + c[0] * u}" y="${6 + c[1] * u}" width="${u}" height="${u}" fill="#ffd8a8" stroke="#d9480f" stroke-width="2"/>`);
     const asksPer = p === 1 ? rnd() < .5 : true;
     const pAlt = `A shape made of small squares joined along their sides. ` + Array.from({ length: Hh }, (_, y) => `Row ${y + 1}: squares in column${cells.filter(c => c[1] === y).length > 1 ? 's' : ''} ${cells.filter(c => c[1] === y).map(c => c[0] + 1).sort((a, b) => a - b).join(', ')}`).join('. ');
-    if (asksPer) return { t: `Each small square has sides 1 unit long. What is the perimeter (the distance around the outside) of this shape in units?`, v: S(W * u + 12, Hh * u + 12, inner, '', pAlt), a: per, w: [cells.length * 4, cells.length, per + 2, per - 2, 2 * (W + Hh)], e: `Count every outside edge of the squares. ${cells.length} squares have ${cells.length * 4} edges, but ${adj} shared pair${adj === 1 ? '' : 's'} hide ${2 * adj} edges: ${cells.length * 4} − ${2 * adj} = ${per}.` };
+    if (asksPer) return { t: `Each small square has sides 1 unit long. What is the perimeter (the distance around the outside) of this shape in units?`, v: S(W * u + 12, Hh * u + 12, inner, '', pAlt), a: per, w: [cells.length * 4, cells.length, per + 2, per - 2, 2 * (W + Hh)], m: [[cells.length * 4, 'shared-edges', `That counts every side of every square. Where two squares touch, the side is inside the shape, so it is not part of the perimeter.`], [cells.length, 'area-perimeter', `${cells.length} is the number of squares (the area). The perimeter is the distance around the outside.`]], e: `Count every outside edge of the squares. ${cells.length} squares have ${cells.length * 4} edges, but ${adj} shared pair${adj === 1 ? '' : 's'} hide ${2 * adj} edges: ${cells.length * 4} − ${2 * adj} = ${per}.` };
     return { t: `How many small squares make up this shape?`, v: S(W * u + 12, Hh * u + 12, inner, '', pAlt), a: cells.length, w: [cells.length + 1, cells.length - 1, per], e: `Count the squares one by one: ${cells.length}.` };
   };
 
   /* posts, cuts and stairs */
   const gFence = p => () => {
     const kind = pick(['posts', 'cuts', 'stairs', 'around']);
-    if (kind === 'posts') { const s = ri(2, by(p, 4, 6, 9, 12)), n = ri(by(p, 3, 4, 8, 12), by(p, 6, 10, 25, 40)), len = s * n; let c = 0; for (let x = 0; x <= len; x += s) c++; chk(c, n + 1, 'posts'); return { t: `A straight fence is ${len} meters long. A post is put at both ends and then one every ${s} meters. How many posts are needed?`, a: n + 1, w: [n, n + 2, len, n * 2], e: `${len} ÷ ${s} = ${n} gaps, and there is one more post than gaps: ${n + 1}.` }; }
-    if (kind === 'cuts') { const pcs = ri(by(p, 3, 4, 5, 6), by(p, 5, 8, 12, 15)), m = ri(2, by(p, 3, 5, 8, 10)); return { t: `A ribbon is cut into ${pcs} equal pieces. Each cut takes ${m} minute${m > 1 ? 's' : ''}. How many minutes do all the cuts take?`, a: (pcs - 1) * m, w: [pcs * m, (pcs + 1) * m, pcs - 1, (pcs - 1) * m + m], e: `To make ${pcs} pieces you need ${pcs - 1} cuts. ${pcs - 1} × ${m} = ${(pcs - 1) * m}.` }; }
-    if (kind === 'stairs') { const f = ri(by(p, 3, 4, 5, 6), by(p, 5, 8, 10, 12)), s = ri(by(p, 5, 8, 10, 12), by(p, 10, 14, 20, 24)); return { t: `Each floor of a building has ${s} stairs between it and the next floor. How many stairs are there from floor 1 up to floor ${f}?`, a: (f - 1) * s, w: [f * s, (f + 1) * s, (f - 2) * s, f - 1], e: `From floor 1 to floor ${f} you climb ${f - 1} flights. ${f - 1} × ${s} = ${(f - 1) * s}.` }; }
+    if (kind === 'posts') { const s = ri(2, by(p, 4, 6, 9, 12)), n = ri(by(p, 3, 4, 8, 12), by(p, 6, 10, 25, 40)), len = s * n; let c = 0; for (let x = 0; x <= len; x += s) c++; chk(c, n + 1, 'posts'); return { t: `A straight fence is ${len} meters long. A post is put at both ends and then one every ${s} meters. How many posts are needed?`, a: n + 1, w: [n, n + 2, len, n * 2], m: [[n, 'fence-post', `${len} ÷ ${s} = ${n} gaps. There is one more post than gaps, because both ends have a post.`]], e: `${len} ÷ ${s} = ${n} gaps, and there is one more post than gaps: ${n + 1}.` }; }
+    if (kind === 'cuts') { const pcs = ri(by(p, 3, 4, 5, 6), by(p, 5, 8, 12, 15)), m = ri(2, by(p, 3, 5, 8, 10)); return { t: `A ribbon is cut into ${pcs} equal pieces. Each cut takes ${m} minute${m > 1 ? 's' : ''}. How many minutes do all the cuts take?`, a: (pcs - 1) * m, w: [pcs * m, (pcs + 1) * m, pcs - 1, (pcs - 1) * m + m], m: [[pcs * m, 'fence-post', `${pcs} pieces need only ${pcs - 1} cuts: one cut makes 2 pieces.`]], e: `To make ${pcs} pieces you need ${pcs - 1} cuts. ${pcs - 1} × ${m} = ${(pcs - 1) * m}.` }; }
+    if (kind === 'stairs') { const f = ri(by(p, 3, 4, 5, 6), by(p, 5, 8, 10, 12)), s = ri(by(p, 5, 8, 10, 12), by(p, 10, 14, 20, 24)); return { t: `Each floor of a building has ${s} stairs between it and the next floor. How many stairs are there from floor 1 up to floor ${f}?`, a: (f - 1) * s, w: [f * s, (f + 1) * s, (f - 2) * s, f - 1], m: [[f * s, 'fence-post', `From floor 1 up to floor ${f} is ${f - 1} flights of stairs, not ${f}.`]], e: `From floor 1 to floor ${f} you climb ${f - 1} flights. ${f - 1} × ${s} = ${(f - 1) * s}.` }; }
     const side = ri(by(p, 2, 3, 4, 5), by(p, 5, 8, 12, 15)), s = ri(1, 3), len = side * s * 4 / 4; const sd = side * s; const posts = 4 * sd / s; chk(posts, 4 * side, 'around');
-    return { t: `A square garden has sides ${sd} meters long. A post is placed at each corner and then every ${s} meter${s > 1 ? 's' : ''} all the way around. How many posts are there?`, a: posts, w: [posts + 4, posts - 4, 4 * side + 1, sd, posts + 1], e: `The distance around is 4 × ${sd} = ${4 * sd} meters. ${4 * sd} ÷ ${s} = ${posts} posts. (Around a closed shape, the number of posts equals the number of gaps.)` };
+    return { t: `A square garden has sides ${sd} meters long. A post is placed at each corner and then every ${s} meter${s > 1 ? 's' : ''} all the way around. How many posts are there?`, a: posts, w: [posts + 4, posts - 4, 4 * side + 1, sd, posts + 1], m: [[posts + 4, 'fence-post', `The corner posts are already counted when you go every ${s} meter${s > 1 ? 's' : ''}. Around a closed shape there are as many posts as gaps.`], [posts + 1, 'fence-post', `Around a closed shape the last gap ends at the first post, so there are as many posts as gaps.`]], e: `The distance around is 4 × ${sd} = ${4 * sd} meters. ${4 * sd} ÷ ${s} = ${posts} posts. (Around a closed shape, the number of posts equals the number of gaps.)` };
   };
 
   /* L-shaped figure perimeter */
@@ -447,15 +466,15 @@
     const sc = Math.min(12, 150 / Math.max(Wd, Ht)), pad = 26, W2 = Wd * sc + pad * 2, H2 = Ht * sc + pad * 2, P = V.map(v => [pad + v[0] * sc, pad + (Ht - v[1]) * sc]);
     let inner = `<polygon points="${P.map(q => q.join(',')).join(' ')}" fill="#d0ebff" stroke="${COL}" stroke-width="3"/>`;
     inner += tx((P[0][0] + P[1][0]) / 2, P[0][1] + 18, Wd) + tx(P[1][0] + 14, (P[1][1] + P[2][1]) / 2 + 5, Ht - h) + tx((P[2][0] + P[3][0]) / 2, P[2][1] + 17, w) + tx(P[3][0] - 14, (P[3][1] + P[4][1]) / 2 + 5, h) + tx((P[4][0] + P[5][0]) / 2, P[4][1] - 7, Wd - w) + tx(P[5][0] - 14, (P[5][1] + P[0][1]) / 2 + 5, Ht);
-    return { t: `All the corners of this shape are right angles and the sides are in centimeters. What is the perimeter of the shape?`, v: S(W2 + 10, H2 + 10, inner, '', `An L-shaped figure. Going around from the bottom-left corner: bottom side ${Wd}, right side ${Ht - h}, a step in of ${w}, up ${h}, top side ${Wd - w}, left side ${Ht}.`), a: per, w: [Wd + Ht, per - 2 * w, per + w + h, Wd * Ht, per - h], e: `Slide the notched sides over: the outline is as long as the big rectangle around it. The perimeter is 2 × (${Wd} + ${Ht}) = ${per} cm. (Adding all six sides gives the same: ${Wd} + ${Ht - h} + ${w} + ${h} + ${Wd - w} + ${Ht} = ${per}.)` };
+    return { t: `All the corners of this shape are right angles and the sides are in centimeters. What is the perimeter of the shape?`, v: S(W2 + 10, H2 + 10, inner, '', `An L-shaped figure. Going around from the bottom-left corner: bottom side ${Wd}, right side ${Ht - h}, a step in of ${w}, up ${h}, top side ${Wd - w}, left side ${Ht}.`), a: per, w: [Wd + Ht, per - 2 * w, per + w + h, Wd * Ht, per - h], m: [[Wd * Ht, 'area-perimeter', `Multiplying the sides is for area. The perimeter adds the lengths all the way around.`], [Wd + Ht, 'half-perimeter', `${Wd} + ${Ht} is only half the way around. Add all six sides.`]], e: `Slide the notched sides over: the outline is as long as the big rectangle around it. The perimeter is 2 × (${Wd} + ${Ht}) = ${per} cm. (Adding all six sides gives the same: ${Wd} + ${Ht - h} + ${w} + ${h} + ${Wd - w} + ${Ht} = ${per}.)` };
   };
 
   /* angle puzzles */
   const gTriAngle = p => () => {
     const kind = pick(['iso', 'ratio', 'line', 'clock']);
-    if (kind === 'iso') { const apex = 2 * ri(10, 70), base = (180 - apex) / 2; return { t: `An isosceles triangle has two equal angles. The angle between the two equal sides is ${apex}°. How many degrees is each of the two equal angles?`, a: base, w: [180 - apex, apex, base + 10, base - 10, 90 - base], e: `The three angles add up to 180°. 180 − ${apex} = ${180 - apex}, shared by the two equal angles: ${base}° each.` }; }
+    if (kind === 'iso') { const apex = 2 * ri(10, 70), base = (180 - apex) / 2; return { t: `An isosceles triangle has two equal angles. The angle between the two equal sides is ${apex}°. How many degrees is each of the two equal angles?`, a: base, w: [180 - apex, apex, base + 10, base - 10, 90 - base], m: [[180 - apex, 'one-step', `${180 - apex}° is for the two equal angles together. Share it between them.`]], e: `The three angles add up to 180°. 180 − ${apex} = ${180 - apex}, shared by the two equal angles: ${base}° each.` }; }
     if (kind === 'ratio') { const opts = [[1, 2, 3], [1, 1, 2], [1, 2, 6], [2, 3, 4], [1, 3, 5], [1, 4, 5], [2, 3, 5]]; const r = pick(opts.filter(o => 180 % (o[0] + o[1] + o[2]) === 0)), u = 180 / (r[0] + r[1] + r[2]); return { t: `The three angles of a triangle are in the ratio ${r.join(' : ')}. How many degrees is the largest angle?`, a: u * r[2], w: [u * r[0], u * r[1], u, 180 - u * r[2], u * r[2] + u], e: `${r.join(' + ')} = ${r[0] + r[1] + r[2]} equal parts. 180° ÷ ${r[0] + r[1] + r[2]} = ${u}° each. The largest is ${r[2]} × ${u} = ${u * r[2]}°.` }; }
-    if (kind === 'line') { const a = ri(20, 80), b = ri(20, 80); return { t: `Three angles sit side by side along a straight line and fill it exactly. Two of them are ${a}° and ${b}°. How many degrees is the third angle?`, a: 180 - a - b, w: [a + b, 90 - a, 180 - a, 360 - a - b, 180 - a - b + 10], e: `A straight line is 180°. 180 − ${a} − ${b} = ${180 - a - b}.` }; }
+    if (kind === 'line') { const a = ri(20, 80), b = ri(20, 80); return { t: `Three angles sit side by side along a straight line and fill it exactly. Two of them are ${a}° and ${b}°. How many degrees is the third angle?`, a: 180 - a - b, w: [a + b, 90 - a, 180 - a, 360 - a - b, 180 - a - b + 10], m: [[a + b, 'one-step', `${a + b}° is the two angles you know. Take that away from the 180° of the straight line.`], [360 - a - b, 'other-part', `A straight line is 180°, not 360° (that is a full turn).`]], e: `A straight line is 180°. 180 − ${a} − ${b} = ${180 - a - b}.` }; }
     const h = ri(1, 5), a = h * 30; return { t: `What is the angle, in degrees, between the hour hand and the minute hand of a clock at ${h} o'clock? (Use the smaller angle.)`, a, w: [a + 30, a - 30, 360 - a, h * 5, 60], e: `Each hour mark is 30° apart (360 ÷ 12). At ${h} o'clock the hands are ${h} marks apart: ${h} × 30 = ${a}°.` };
   };
 
@@ -467,18 +486,18 @@
     if (idx >= T0) return gVenn(p)();
     const cntA = ids.filter(x => x.A).length, cntB = ids.filter(x => x.B).length, none = ids.filter(x => !x.A && !x.B).length, onlyA = ids.filter(x => x.A && !x.B).length;
     const a = pick([['soccer', 'swimming'], ['dogs', 'cats'], ['pizza', 'pasta'], ['art', 'music']]), sc = pick(['A class', 'A camp', 'A club']);
-    if (rnd() < .6) return { t: `${sc} has ${T0} children. ${cntA} like ${a[0]}, ${cntB} like ${a[1]}, and ${both} like both. How many like neither?`, a: none, w: [T0 - cntA - cntB, T0 - cntA - cntB + 2 * both, cntA + cntB - both, none + 1, none - 1], e: `Children who like at least one: ${cntA} + ${cntB} − ${both} = ${cntA + cntB - both} (the ${both} who like both were counted twice). ${T0} − ${cntA + cntB - both} = ${none}.` };
-    return { t: `In a group of ${T0} children, ${cntA} like ${a[0]}, ${cntB} like ${a[1]}, and ${none} like neither. How many like ${a[0]} but not ${a[1]}?`, a: onlyA, w: [cntA, cntA - none, onlyA + 1, both, onlyA - 1], e: `Children who like at least one: ${T0} − ${none} = ${T0 - none}. Those who like both: ${cntA} + ${cntB} − ${T0 - none} = ${both}. Only ${a[0]}: ${cntA} − ${both} = ${onlyA}.` };
+    if (rnd() < .6) return { t: `${sc} has ${T0} children. ${cntA} like ${a[0]}, ${cntB} like ${a[1]}, and ${both} like both. How many like neither?`, a: none, m: [[T0 - cntA - cntB, 'overlap-twice', `The ${both} who like both were taken away twice (they are in both groups). Add them back once.`], [cntA + cntB - both, 'other-part', `${cntA + cntB - both} children like at least one. Take that away from ${T0}.`]], w: [T0 - cntA - cntB, T0 - cntA - cntB + 2 * both, cntA + cntB - both, none + 1, none - 1], e: `Children who like at least one: ${cntA} + ${cntB} − ${both} = ${cntA + cntB - both} (the ${both} who like both were counted twice). ${T0} − ${cntA + cntB - both} = ${none}.` };
+    return { t: `In a group of ${T0} children, ${cntA} like ${a[0]}, ${cntB} like ${a[1]}, and ${none} like neither. How many like ${a[0]} but not ${a[1]}?`, a: onlyA, m: [[cntA, 'overlap-twice', `${cntA} includes the children who like both. Take those away.`]], w: [cntA, cntA - none, onlyA + 1, both, onlyA - 1], e: `Children who like at least one: ${T0} − ${none} = ${T0 - none}. Those who like both: ${cntA} + ${cntB} − ${T0 - none} = ${both}. Only ${a[0]}: ${cntA} − ${both} = ${onlyA}.` };
   };
 
   /* averages */
   const gAvg = p => () => {
     const kind = pick(by(p, ['mean'], ['mean', 'missing'], ['missing', 'raise', 'mean'], ['raise', 'missing', 'median']));
-    if (kind === 'mean') { const n = ri(3, 5), m = ri(by(p, 3, 4, 8, 10), by(p, 9, 15, 40, 50)), xs = []; let sum = m * n; for (let i = 0; i < n - 1; i++) { const x = Math.max(1, m + ri(-4, 4)); xs.push(x); } const last = m * n - xs.reduce((a, b) => a + b, 0); if (last < 1) return gAvg(p)(); xs.push(last); const arr = shuf(xs); chk(arr.reduce((a, b) => a + b, 0) / n, m, 'mean'); return { t: `Find the average (mean) of these numbers: ${arr.join(', ')}.`, a: m, w: [m + 1, m - 1, Math.max(...arr), Math.min(...arr), sum], e: `Add them: ${arr.join(' + ')} = ${sum}. Divide by ${n}: ${sum} ÷ ${n} = ${m}.` }; }
-    if (kind === 'missing') { const n = ri(4, 6), m = ri(by(p, 5, 8, 10, 12), by(p, 12, 20, 40, 60)), xs = []; for (let i = 0; i < n - 1; i++) xs.push(Math.max(1, m + ri(-5, 5))); const last = m * n - xs.reduce((a, b) => a + b, 0); if (last < 1) return gAvg(p)(); return { t: `${NM(1)[0]} scored ${xs.join(', ')} on ${n - 1} quizzes. What must the score on the ${n}th quiz be for the average of all ${n} quizzes to be ${m}?`, a: last, w: [m, last + n, last - 1, last + 1, m * n], e: `${n} quizzes with an average of ${m} need a total of ${n} × ${m} = ${m * n}. ${xs.join(' + ')} = ${xs.reduce((a, b) => a + b, 0)}, so the last score is ${m * n} − ${xs.reduce((a, b) => a + b, 0)} = ${last}.` }; }
-    if (kind === 'raise') { const n = ri(3, 6), m = ri(by(p, 5, 8, 10, 12), by(p, 12, 20, 40, 60)), up = ri(1, 4), fifth = (m + up) * (n + 1) - m * n; return { t: `The average of ${n} numbers is ${m}. When a new number is added, the average of all ${n + 1} numbers becomes ${m + up}. What is the new number?`, a: fifth, w: [m + up, fifth - up, fifth + 1, up * (n + 1), m * n], e: `The first ${n} numbers add to ${n} × ${m} = ${m * n}. All ${n + 1} numbers add to ${n + 1} × ${m + up} = ${(n + 1) * (m + up)}. The new number is ${(n + 1) * (m + up)} − ${m * n} = ${fifth}.` }; }
+    if (kind === 'mean') { const n = ri(3, 5), m = ri(by(p, 3, 4, 8, 10), by(p, 9, 15, 40, 50)), xs = []; let sum = m * n; for (let i = 0; i < n - 1; i++) { const x = Math.max(1, m + ri(-4, 4)); xs.push(x); } const last = m * n - xs.reduce((a, b) => a + b, 0); if (last < 1) return gAvg(p)(); xs.push(last); const arr = shuf(xs); chk(arr.reduce((a, b) => a + b, 0) / n, m, 'mean'); return { t: `Find the average (mean) of these numbers: ${arr.join(', ')}.`, a: m, w: [m + 1, m - 1, Math.max(...arr), Math.min(...arr), sum], m: [[sum, 'total-not-average', `${sum} is the total. Divide it by ${n} to share it out evenly.`]], e: `Add them: ${arr.join(' + ')} = ${sum}. Divide by ${n}: ${sum} ÷ ${n} = ${m}.` }; }
+    if (kind === 'missing') { const n = ri(4, 6), m = ri(by(p, 5, 8, 10, 12), by(p, 12, 20, 40, 60)), xs = []; for (let i = 0; i < n - 1; i++) xs.push(Math.max(1, m + ri(-5, 5))); const last = m * n - xs.reduce((a, b) => a + b, 0); if (last < 1) return gAvg(p)(); return { t: `${NM(1)[0]} scored ${xs.join(', ')} on ${n - 1} quizzes. What must the score on the ${n}th quiz be for the average of all ${n} quizzes to be ${m}?`, a: last, w: [m, last + n, last - 1, last + 1, m * n], m: [[m * n, 'one-step', `${m * n} is the total all ${n} scores need. Take away the scores you already have.`], [m, 'other-part', `${m} is the average wanted, not the score needed. Find the total first.`]], e: `${n} quizzes with an average of ${m} need a total of ${n} × ${m} = ${m * n}. ${xs.join(' + ')} = ${xs.reduce((a, b) => a + b, 0)}, so the last score is ${m * n} − ${xs.reduce((a, b) => a + b, 0)} = ${last}.` }; }
+    if (kind === 'raise') { const n = ri(3, 6), m = ri(by(p, 5, 8, 10, 12), by(p, 12, 20, 40, 60)), up = ri(1, 4), fifth = (m + up) * (n + 1) - m * n; return { t: `The average of ${n} numbers is ${m}. When a new number is added, the average of all ${n + 1} numbers becomes ${m + up}. What is the new number?`, a: fifth, w: [m + up, fifth - up, fifth + 1, up * (n + 1), m * n], m: [[m + up, 'other-part', `${m + up} is the new average, not the new number. Compare the totals before and after.`]], e: `The first ${n} numbers add to ${n} × ${m} = ${m * n}. All ${n + 1} numbers add to ${n + 1} × ${m + up} = ${(n + 1) * (m + up)}. The new number is ${(n + 1) * (m + up)} − ${m * n} = ${fifth}.` }; }
     const n = pick([5, 7]), xs = shuf(Array.from({ length: n }, () => ri(by(p, 1, 3, 5, 8), by(p, 20, 40, 60, 90)))), sorted = xs.slice().sort((a, b) => a - b), med = sorted[(n - 1) / 2];
-    return { t: `What is the median (the middle number when they are put in order) of: ${xs.join(', ')}?`, a: med, w: [sorted[0], sorted[n - 1], xs[(n - 1) / 2], Math.round(xs.reduce((a, b) => a + b, 0) / n), sorted[(n - 1) / 2 + 1]], e: `In order: ${sorted.join(', ')}. The middle one is ${med}.` };
+    return { t: `What is the median (the middle number when they are put in order) of: ${xs.join(', ')}?`, a: med, m: [[xs[(n - 1) / 2], 'median-unsorted', `That is the middle of the list as it is written. Put the numbers in order first.`]], w: [sorted[0], sorted[n - 1], xs[(n - 1) / 2], Math.round(xs.reduce((a, b) => a + b, 0) / n), sorted[(n - 1) / 2 + 1]], e: `In order: ${sorted.join(', ')}. The middle one is ${med}.` };
   };
 
   /* time arithmetic */
@@ -487,7 +506,7 @@
     const step = by(p, 30, 15, 5, 5), s = (ri(7, 15) * 60) + ri(0, 59 / step | 0) * step;
     const dur = ri(by(p, 1, 2, 3, 3), by(p, 4, 8, 12, 15)) * step + (p >= 3 ? ri(0, 2) * 10 : 0), end = s + dur;
     const h = Math.floor(dur / 60), m = dur % 60, durTxt = (h ? h + ' hour' + (h > 1 ? 's' : '') : '') + (h && m ? ' ' : '') + (m ? m + ' minutes' : '');
-    if (isNum() || rnd() < .5) { chk(((end - s) + 1440) % 1440, dur, 'time diff'); return { t: `A show begins at ${fm(s)} and ends at ${fm(end)}. How many minutes long is the show?`, a: dur, w: [dur + 10, dur - 10, dur + 30, Math.abs(end % 60 - s % 60), dur + 5, dur + 60], e: `From ${fm(s)} to ${fm(end)} is ${durTxt}, which is ${dur} minutes.` }; }
+    if (isNum() || rnd() < .5) { chk(((end - s) + 1440) % 1440, dur, 'time diff'); return { t: `A show begins at ${fm(s)} and ends at ${fm(end)}. How many minutes long is the show?`, a: dur, w: [dur + 10, dur - 10, dur + 30, Math.abs(end % 60 - s % 60), dur + 5, dur + 60], m: [[Math.abs(end % 60 - s % 60), 'minutes-only', `That only compares the minutes. Count the hours in between too (1 hour = 60 minutes).`]], e: `From ${fm(s)} to ${fm(end)} is ${durTxt}, which is ${dur} minutes.` }; }
     const wrong = [end + step, end - step, end + 60, end - 60, end + 2 * step, end + 30].map(fm);
     return { t: `A movie starts at ${fm(s)} and lasts ${durTxt}. At what time does it end?`, a: fm(end), ch: [fm(end), ...[...new Set(wrong)].filter(x => x !== fm(end)).slice(0, 4)], e: `${fm(s)} plus ${durTxt} is ${fm(end)}.` };
   };
@@ -520,7 +539,7 @@
   /* sums of sequences */
   const gGauss = p => () => {
     const kind = pick(['all', 'even', 'odd', 'alt']), n = ri(by(p, 5, 8, 10, 20), by(p, 10, 20, 100, 100));
-    if (kind === 'all') { let s = 0; for (let i = 1; i <= n; i++) s += i; chk(s, n * (n + 1) / 2, 'gauss'); return { t: `What is 1 + 2 + 3 + … + ${n}?`, a: s, w: [s - n, s + n, n * n, s + 1, n * (n + 1)], e: `Pair the first and last: 1 + ${n} = ${n + 1}, 2 + ${n - 1} = ${n + 1}, and so on. There are ${n / 2} pairs${n % 2 ? ' (half-pairs for odd counts)' : ''}: ${n} × ${n + 1} ÷ 2 = ${s}.` }; }
+    if (kind === 'all') { let s = 0; for (let i = 1; i <= n; i++) s += i; chk(s, n * (n + 1) / 2, 'gauss'); return { t: `What is 1 + 2 + 3 + … + ${n}?`, a: s, w: [s - n, s + n, n * n, s + 1, n * (n + 1)], m: [[n * (n + 1), 'pairs-twice', `${n} × ${n + 1} is two copies of the sum. Halve it.`]], e: `Pair the first and last: 1 + ${n} = ${n + 1}, 2 + ${n - 1} = ${n + 1}, and so on. There are ${n / 2} pairs${n % 2 ? ' (half-pairs for odd counts)' : ''}: ${n} × ${n + 1} ÷ 2 = ${s}.` }; }
     if (kind === 'even') { let s = 0; for (let i = 1; i <= n; i++) s += 2 * i; chk(s, n * (n + 1), 'even sum'); return { t: `What is the sum of the first ${n} even numbers: 2 + 4 + 6 + … + ${2 * n}?`, a: s, w: [n * n, s - n, s + 2, n * (n + 1) / 2, s + n], e: `It is double 1 + 2 + … + ${n}, which is ${n * (n + 1) / 2}. Double: ${s}.` }; }
     if (kind === 'odd') { let s = 0; for (let i = 1; i <= n; i++) s += 2 * i - 1; chk(s, n * n, 'odd sum'); return { t: `What is the sum of the first ${n} odd numbers: 1 + 3 + 5 + … + ${2 * n - 1}?`, a: s, w: [n * (n + 1), s - n, s + n, 2 * n - 1, s + 1], e: `The sum of the first ${n} odd numbers is ${n} × ${n} = ${s}. (1 + 3 = 4, 1 + 3 + 5 = 9, …)` }; }
     const m = 2 * ri(by(p, 3, 5, 10, 20), by(p, 8, 15, 50, 60)); let s = 0; for (let i = 1; i <= m; i++) s += i % 2 ? i : -i; chk(s, -m / 2, 'alt');
@@ -530,21 +549,21 @@
   /* fractions, ratios, percents */
   const gFrac = p => () => {
     const kind = pick(by(p, ['half'], ['half', 'whole'], ['whole', 'pct', 'ratio', 'part'], ['whole', 'pct', 'ratio', 'part', 'sale']));
-    if (kind === 'half') { const k = pick([2, 3, 4, 5, 6]), n = ri(2, by(p, 8, 10, 12, 12)), tot = k * n, j = pick([2, 3, 4, 5, 6].filter(v => v !== k && tot % v === 0)) || 2; return { t: `One ${['', '', 'half', 'third', 'fourth', 'fifth', 'sixth'][k]} of a number is ${n}. What is one ${['', '', 'half', 'third', 'fourth', 'fifth', 'sixth'][j]} of the number?`, a: tot / j, w: [n, tot, tot / j + 1, n * j, tot / j - 1], e: `The number is ${k} × ${n} = ${tot}. One ${['', '', 'half', 'third', 'fourth', 'fifth', 'sixth'][j]} of ${tot} is ${tot / j}.` }; }
-    if (kind === 'whole') { const d = ri(3, by(p, 5, 6, 8, 10)), nu = ri(2, d - 1), u = ri(2, by(p, 6, 8, 12, 14)), part = nu * u; return { t: `${nu}/${d} of a number is ${part}. What is the number?`, a: d * u, w: [part, d * u + u, part * d, part + d - nu, (d - nu) * u], e: `${nu} parts equal ${part}, so 1 part is ${part} ÷ ${nu} = ${u}. All ${d} parts: ${d} × ${u} = ${d * u}.` }; }
-    if (kind === 'pct') { const pc = pick([10, 20, 25, 50, 75, 5, 30, 40]), base = pick([20, 40, 60, 80, 100, 120, 200, 240, 400]), a = base * pc / 100; if (!Number.isInteger(a)) return gFrac(p)(); chk(Math.round(base * pc / 100), a, 'pct'); return { t: `What is ${pc}% of ${base}?`, a, w: [base - a, a + 10, base / pc, a * 2, a - 5 > 0 ? a - 5 : a + 5], e: `${pc}% means ${pc} out of 100. ${base} × ${pc} ÷ 100 = ${a}.` }; }
-    if (kind === 'ratio') { const a1 = ri(1, 5), b1 = ri(2, 6), u = ri(2, 9), tot = (a1 + b1) * u, askA = rnd() < .5; return { t: `In a class the ratio of boys to girls is ${a1} : ${b1}. There are ${tot} children in all. How many ${askA ? 'boys' : 'girls'} are there?`, a: askA ? a1 * u : b1 * u, w: [askA ? b1 * u : a1 * u, tot / 2, u, tot - u, (askA ? a1 : b1) * u + u], e: `${a1} + ${b1} = ${a1 + b1} equal parts. ${tot} ÷ ${a1 + b1} = ${u} per part. ${askA ? 'Boys' : 'Girls'}: ${askA ? a1 : b1} × ${u} = ${askA ? a1 * u : b1 * u}.` }; }
-    if (kind === 'part') { const tot = ri(3, 10) * 12, f1 = pick([[1, 2], [1, 3], [1, 4], [1, 6]]), f2 = pick([[1, 3], [1, 4], [1, 6], [1, 12]].filter(f => f[1] !== f1[1])); const x = tot / f1[1], y = tot / f2[1], rest = tot - x - y; return { t: `A bookshelf holds ${tot} books. ${f1[0]}/${f1[1]} are mysteries and ${f2[0]}/${f2[1]} are comics. The rest are storybooks. How many storybooks are there?`, a: rest, w: [x + y, x, y, rest + 1, rest - 1], e: `Mysteries: ${tot} ÷ ${f1[1]} = ${x}. Comics: ${tot} ÷ ${f2[1]} = ${y}. ${tot} − ${x} − ${y} = ${rest}.` }; }
+    if (kind === 'half') { const k = pick([2, 3, 4, 5, 6]), n = ri(2, by(p, 8, 10, 12, 12)), tot = k * n, j = pick([2, 3, 4, 5, 6].filter(v => v !== k && tot % v === 0)) || 2; return { t: `One ${['', '', 'half', 'third', 'fourth', 'fifth', 'sixth'][k]} of a number is ${n}. What is one ${['', '', 'half', 'third', 'fourth', 'fifth', 'sixth'][j]} of the number?`, a: tot / j, w: [n, tot, tot / j + 1, n * j, tot / j - 1], m: [[tot, 'part-for-whole', `${tot} is the whole number. The question asks for one part of it.`]], e: `The number is ${k} × ${n} = ${tot}. One ${['', '', 'half', 'third', 'fourth', 'fifth', 'sixth'][j]} of ${tot} is ${tot / j}.` }; }
+    if (kind === 'whole') { const d = ri(3, by(p, 5, 6, 8, 10)), nu = ri(2, d - 1), u = ri(2, by(p, 6, 8, 12, 14)), part = nu * u; return { t: `${nu}/${d} of a number is ${part}. What is the number?`, a: d * u, w: [part, d * u + u, part * d, part + d - nu, (d - nu) * u], m: [[part, 'part-for-whole', `${part} is only ${nu}/${d} of the number. Find one part, then all ${d} parts.`], [part * d, 'one-step', `${part} is ${nu} parts, not 1 part. Divide by ${nu} first.`]], e: `${nu} parts equal ${part}, so 1 part is ${part} ÷ ${nu} = ${u}. All ${d} parts: ${d} × ${u} = ${d * u}.` }; }
+    if (kind === 'pct') { const pc = pick([10, 20, 25, 50, 75, 5, 30, 40]), base = pick([20, 40, 60, 80, 100, 120, 200, 240, 400]), a = base * pc / 100; if (!Number.isInteger(a)) return gFrac(p)(); chk(Math.round(base * pc / 100), a, 'pct'); return { t: `What is ${pc}% of ${base}?`, a, w: [base - a, a + 10, base / pc, a * 2, a - 5 > 0 ? a - 5 : a + 5], m: [[base - a, 'other-part', `${base - a} is what is left after taking away ${pc}%. The question asks for ${pc}% of ${base}.`]], e: `${pc}% means ${pc} out of 100. ${base} × ${pc} ÷ 100 = ${a}.` }; }
+    if (kind === 'ratio') { const a1 = ri(1, 5), b1 = ri(2, 6), u = ri(2, 9), tot = (a1 + b1) * u, askA = rnd() < .5; return { t: `In a class the ratio of boys to girls is ${a1} : ${b1}. There are ${tot} children in all. How many ${askA ? 'boys' : 'girls'} are there?`, a: askA ? a1 * u : b1 * u, m: [[askA ? b1 * u : a1 * u, 'other-part', `That is the number of ${askA ? 'girls' : 'boys'}. The question asks for the ${askA ? 'boys' : 'girls'}.`], [tot / 2, 'equal-share', `The ratio is ${a1} : ${b1}, not 1 : 1, so don't split the class in half.`]], w: [askA ? b1 * u : a1 * u, tot / 2, u, tot - u, (askA ? a1 : b1) * u + u], e: `${a1} + ${b1} = ${a1 + b1} equal parts. ${tot} ÷ ${a1 + b1} = ${u} per part. ${askA ? 'Boys' : 'Girls'}: ${askA ? a1 : b1} × ${u} = ${askA ? a1 * u : b1 * u}.` }; }
+    if (kind === 'part') { const tot = ri(3, 10) * 12, f1 = pick([[1, 2], [1, 3], [1, 4], [1, 6]]), f2 = pick([[1, 3], [1, 4], [1, 6], [1, 12]].filter(f => f[1] !== f1[1])); const x = tot / f1[1], y = tot / f2[1], rest = tot - x - y; return { t: `A bookshelf holds ${tot} books. ${f1[0]}/${f1[1]} are mysteries and ${f2[0]}/${f2[1]} are comics. The rest are storybooks. How many storybooks are there?`, a: rest, w: [x + y, x, y, rest + 1, rest - 1], m: [[x + y, 'one-step', `${x + y} is the mysteries and comics together. Take them away from ${tot}.`]], e: `Mysteries: ${tot} ÷ ${f1[1]} = ${x}. Comics: ${tot} ÷ ${f2[1]} = ${y}. ${tot} − ${x} − ${y} = ${rest}.` }; }
     const pr = pick([20, 25, 40, 50]), pc = pick([10, 20, 25, 50]), price = pick([20, 40, 60, 80, 100, 120, 200]), off = price * pc / 100; if (!Number.isInteger(off)) return gFrac(p)();
-    return { t: `A jacket costs $${price}. It is on sale for ${pc}% off. What is the sale price in dollars?`, a: price - off, w: [off, price + off, price - off + 5, price - pc, price - off - 5], e: `${pc}% of ${price} is ${off}. ${price} − ${off} = ${price - off}.` };
+    return { t: `A jacket costs $${price}. It is on sale for ${pc}% off. What is the sale price in dollars?`, a: price - off, w: [off, price + off, price - off + 5, price - pc, price - off - 5], m: [[off, 'one-step', `$${off} is the discount. Take it off the price.`], [price + off, 'op-swap', `On sale means cheaper: take the ${pc}% off.`]], e: `${pc}% of ${price} is ${off}. ${price} − ${off} = ${price - off}.` };
   };
 
   /* ages */
   const gAges = p => () => {
     const kind = pick(by(p, ['older'], ['older', 'times'], ['times', 'future', 'older'], ['future', 'times', 'sum']));
     const nm = NM(2);
-    if (kind === 'older') { const b = ri(3, 9), d = ri(2, by(p, 4, 6, 8, 10)), tgt = b + ri(2, by(p, 5, 9, 12, 15)); return { t: `${nm[0]} is ${b} years old. ${nm[1]} is ${d} years older than ${nm[0]}. How old will ${nm[1]} be when ${nm[0]} is ${tgt}?`, a: tgt + d, w: [tgt, tgt - d, b + d, tgt + d + 1, tgt + d - 1], e: `${nm[1]} is always ${d} years older. When ${nm[0]} is ${tgt}, ${nm[1]} is ${tgt} + ${d} = ${tgt + d}.` }; }
-    if (kind === 'times') { const y = ri(2, by(p, 8, 12, 15, 20)), m = ri(2, by(p, 3, 4, 5, 6)), s = y * (m + 1); let found = -1; for (let v = 1; v <= s; v++) if (v + m * v === s) found = v; chk(found, y, 'ages times'); return { t: `${nm[0]} is ${m} times as old as ${nm[1]}. Together their ages add up to ${s}. How old is ${nm[1]}?`, a: y, w: [s - y, m * y, s / 2, y + 1, y - 1], e: `${nm[1]} is 1 part and ${nm[0]} is ${m} parts, so there are ${m + 1} parts in all. ${s} ÷ ${m + 1} = ${y}.` }; }
+    if (kind === 'older') { const b = ri(3, 9), d = ri(2, by(p, 4, 6, 8, 10)), tgt = b + ri(2, by(p, 5, 9, 12, 15)); return { t: `${nm[0]} is ${b} years old. ${nm[1]} is ${d} years older than ${nm[0]}. How old will ${nm[1]} be when ${nm[0]} is ${tgt}?`, a: tgt + d, w: [tgt, tgt - d, b + d, tgt + d + 1, tgt + d - 1], m: [[tgt, 'other-part', `${tgt} is ${nm[0]}'s age then. ${nm[1]} is always ${d} years older.`], [b + d, 'one-step', `${b + d} is ${nm[1]}'s age now. Both of them get older.`]], e: `${nm[1]} is always ${d} years older. When ${nm[0]} is ${tgt}, ${nm[1]} is ${tgt} + ${d} = ${tgt + d}.` }; }
+    if (kind === 'times') { const y = ri(2, by(p, 8, 12, 15, 20)), m = ri(2, by(p, 3, 4, 5, 6)), s = y * (m + 1); let found = -1; for (let v = 1; v <= s; v++) if (v + m * v === s) found = v; chk(found, y, 'ages times'); return { t: `${nm[0]} is ${m} times as old as ${nm[1]}. Together their ages add up to ${s}. How old is ${nm[1]}?`, a: y, w: [s - y, m * y, s / 2, y + 1, y - 1], m: [[s - y, 'other-part', `${s - y} is ${nm[0]}'s age. The question asks for ${nm[1]}.`], [s / 2, 'equal-share', `They are not the same age: ${nm[0]} is ${m} times as old. Think of ${m + 1} equal parts.`]], e: `${nm[1]} is 1 part and ${nm[0]} is ${m} parts, so there are ${m + 1} parts in all. ${s} ÷ ${m + 1} = ${y}.` }; }
     if (kind === 'future') { const s0 = ri(by(p, 3, 5, 6, 8), by(p, 8, 10, 14, 16)), t0 = ri(2, 6), k = ri(2, 4), diff = (k - 1) * (s0 + t0); let found = -1; for (let v = 1; v < 100; v++) if (v + diff + t0 === k * (v + t0)) found = v; chk(found, s0, 'ages future');
       return { t: `${nm[0]} is ${diff} years older than ${nm[1]}. In ${t0} years, ${nm[0]} will be ${k} times as old as ${nm[1]}. How old is ${nm[1]} now?`, a: s0, w: [s0 + t0, diff / (k - 1), s0 + 1, s0 - 1, diff - s0], e: `In ${t0} years the age gap is still ${diff}. Then ${nm[1]} is ${diff} ÷ ${k - 1} = ${diff / (k - 1)} and ${nm[0]} is ${k} times that. ${nm[1]} is ${diff / (k - 1)} − ${t0} = ${s0} now.` }; }
     const y = ri(5, 15), d = ri(20, 35), n = ri(2, 8); return { t: `A parent is ${d} years older than a child. The child is ${y} now. How old will the parent be when the child is ${y + n}?`, a: y + d + n, w: [y + n, d + n, y + d, y + d + n + 1], e: `The parent is always ${d} years older: ${y + n} + ${d} = ${y + d + n}.` };
@@ -719,7 +738,7 @@
     if (b === 2) { const t = .55, my = ay + (by0 - ay) * t; inner += ln(ax + (bx(0) - ax) * t, my, ax + (bx(s) - ax) * t, my, COL, 3); }
     const sizes = Array.from({ length: s }, (_, i) => s - i);
     return { t: 'How many triangles of any size are in this figure?', v: S(W, H, inner, '', `A big triangle with ${s + 1} straight lines going down from its top corner to its bottom side${b === 2 ? ', and one line across the middle from side to side' : ''}`), a: c, s: 'list',
-      w: [s, s + 1, c - 1, c + 1, b * s + 1], e: `Count by size along ${b === 2 ? 'each line across' : 'the bottom'}: ${sizes.join(' + ')} = ${pairs}${b === 2 ? `. The line across makes another ${pairs}, so 2 × ${pairs} = ${c}` : ''}. Another way: every triangle uses the top corner and 2 of the ${s + 1} lines from it, and ${s + 1} × ${s} ÷ 2 = ${pairs}.` };
+      w: [s, s + 1, c - 1, c + 1, b * s + 1], m: b === 1 ? [[s, 'smallest-only', `${s} counts only the smallest triangles. Triangles made of 2 or more small ones count too.`]] : [], e: `Count by size along ${b === 2 ? 'each line across' : 'the bottom'}: ${sizes.join(' + ')} = ${pairs}${b === 2 ? `. The line across makes another ${pairs}, so 2 × ${pairs} = ${c}` : ''}. Another way: every triangle uses the top corner and 2 of the ${s + 1} lines from it, and ${s + 1} × ${s} ÷ 2 = ${pairs}.` };
   };
 
   /* two-step word problems; each answer is checked a second way (counting one at a time or repeated adding) */
@@ -729,34 +748,34 @@
     if (kind === 'gotate') {
       const a = ri(by(p, 5, 12, 20, 30), by(p, 12, 40, 80, 120)), b = ri(3, by(p, 9, 25, 40, 60)), c = ri(2, a + b - 2), ans = a + b - c;
       let x = a; for (let i = 0; i < b; i++) x++; for (let i = 0; i < c; i++) x--; chk(x, ans, 'gotate');
-      return { t: `${nm[0]} has ${a} shells. ${nm[0]} finds ${b} more at the beach, then gives ${c} to ${nm[1]}. How many shells does ${nm[0]} have now?`, a: ans, w: [a + b, a - c, a + b + c, ans + 1], e: `Step 1: ${a} + ${b} = ${a + b}. Step 2: ${a + b} − ${c} = ${ans}.` };
+      return { t: `${nm[0]} has ${a} shells. ${nm[0]} finds ${b} more at the beach, then gives ${c} to ${nm[1]}. How many shells does ${nm[0]} have now?`, a: ans, w: [a + b, a - c, a + b + c, ans + 1], m: [[a + b, 'one-step', `${a + b} is after step 1. Then ${nm[0]} gives ${c} away.`]], e: `Step 1: ${a} + ${b} = ${a + b}. Step 2: ${a + b} − ${c} = ${ans}.` };
     }
     if (kind === 'fewer') {
       const a = ri(6, 15), d = ri(2, a - 2), ans = 2 * a - d; chk(a + (a - d), ans, 'fewer');
-      return { t: `${nm[0]} has ${a} stickers. ${nm[1]} has ${d} fewer stickers than ${nm[0]}. How many stickers do they have together?`, a: ans, w: [a - d, a + d, 2 * a + d, a], s: 'picture', n: `Draw a bar for ${nm[0]} and a shorter bar for ${nm[1]}. How many does ${nm[1]} have?`, e: `Step 1: ${nm[1]} has ${a} − ${d} = ${a - d}. Step 2: together ${a} + ${a - d} = ${ans}.` };
+      return { t: `${nm[0]} has ${a} stickers. ${nm[1]} has ${d} fewer stickers than ${nm[0]}. How many stickers do they have together?`, a: ans, w: [a - d, a + d, 2 * a + d, a], m: [[a - d, 'one-step', `${a - d} is how many ${nm[1]} has. Now put both together.`], [2 * a + d, 'op-swap', `${nm[1]} has fewer, so ${nm[1]} has ${a} − ${d}, not ${a} + ${d}.`]], s: 'picture', n: `Draw a bar for ${nm[0]} and a shorter bar for ${nm[1]}. How many does ${nm[1]} have?`, e: `Step 1: ${nm[1]} has ${a} − ${d} = ${a - d}. Step 2: together ${a} + ${a - d} = ${ans}.` };
     }
     if (kind === 'compare') {
       const a = ri(by(p, 5, 15, 30, 40), by(p, 12, 40, 90, 150)), d = ri(2, by(p, 8, 20, 40, 60)), ans = 2 * a + d; chk(a + (a + d), ans, 'compare');
-      return { t: `${nm[0]} read ${a} pages on Monday. On Tuesday ${nm[0]} read ${d} more pages than on Monday. How many pages did ${nm[0]} read on the two days?`, a: ans, w: [a + d, 2 * a, a + 2 * d, ans + 1], s: 'picture', n: 'Draw a bar for Monday and a longer bar for Tuesday. How many pages is Tuesday?', e: `Step 1: Tuesday is ${a} + ${d} = ${a + d} pages. Step 2: ${a} + ${a + d} = ${ans} pages.` };
+      return { t: `${nm[0]} read ${a} pages on Monday. On Tuesday ${nm[0]} read ${d} more pages than on Monday. How many pages did ${nm[0]} read on the two days?`, a: ans, w: [a + d, 2 * a, a + 2 * d, ans + 1], m: [[a + d, 'one-step', `${a + d} is Tuesday only. Add Monday's ${a} pages too.`]], s: 'picture', n: 'Draw a bar for Monday and a longer bar for Tuesday. How many pages is Tuesday?', e: `Step 1: Tuesday is ${a} + ${d} = ${a + d} pages. Step 2: ${a} + ${a + d} = ${ans} pages.` };
     }
     if (kind === 'packs') {
       const a = ri(3, by(p, 4, 6, 9, 12)), b = ri(by(p, 2, 4, 6, 8), by(p, 5, 8, 12, 15)), c = ri(2, a * b - 2), ans = a * b - c;
       chk(times(b, a) - c, ans, 'packs');
-      return { t: `${nm[0]} buys ${a} packs of stickers. Each pack has ${b} stickers. ${nm[0]} gives ${c} stickers to ${nm[1]}. How many stickers does ${nm[0]} have left?`, a: ans, w: [a * b, a + b, a * b + c, ans + 1], e: `Step 1: ${a} × ${b} = ${a * b} stickers. Step 2: ${a * b} − ${c} = ${ans}.` };
+      return { t: `${nm[0]} buys ${a} packs of stickers. Each pack has ${b} stickers. ${nm[0]} gives ${c} stickers to ${nm[1]}. How many stickers does ${nm[0]} have left?`, a: ans, w: [a * b, a + b, a * b + c, ans + 1], m: [[a * b, 'one-step', `${a * b} is all the stickers. Then ${nm[0]} gives ${c} away.`], [a + b, 'mul-as-add', `${a} packs of ${b} is ${a} × ${b}, not ${a} + ${b}.`]], e: `Step 1: ${a} × ${b} = ${a * b} stickers. Step 2: ${a * b} − ${c} = ${ans}.` };
     }
     if (kind === 'share') {
       const k = ri(2, by(p, 3, 5, 8, 9)), q = ri(by(p, 2, 3, 5, 8), by(p, 5, 9, 12, 25)), g = ri(2, by(p, 6, 9, 15, 25)), t = k * q + g;
       let left = t - g, each = 0; while (left >= k) { left -= k; each++; } chk(each, q, 'share');
-      return { t: `${nm[0]} has ${t} marbles. ${nm[0]} gives ${g} to ${nm[1]} and puts the rest into ${k} bags, with the same number in each bag. How many marbles go in each bag?`, a: q, w: [Math.round(t / k), q + g, t - g, q + 1], e: `Step 1: ${t} − ${g} = ${t - g} marbles are left. Step 2: ${t - g} ÷ ${k} = ${q} in each bag.` };
+      return { t: `${nm[0]} has ${t} marbles. ${nm[0]} gives ${g} to ${nm[1]} and puts the rest into ${k} bags, with the same number in each bag. How many marbles go in each bag?`, a: q, w: [Math.round(t / k), q + g, t - g, q + 1], m: [[t - g, 'one-step', `${t - g} marbles are left after step 1. Now share them into ${k} bags.`]], e: `Step 1: ${t} − ${g} = ${t - g} marbles are left. Step 2: ${t - g} ÷ ${k} = ${q} in each bag.` };
     }
     if (kind === 'price') {
       const x = ri(by(p, 2, 3, 4, 5), by(p, 8, 12, 15, 25)), y = ri(2, by(p, 6, 9, 12, 20)), m = ri(2, by(p, 3, 3, 4, 5)), ans = (x + y) + m * x;
       chk(x + y + times(x, m), ans, 'price');
-      return { t: `A ball costs $${x}. A bat costs $${y} more than the ball. ${nm[0]} buys one bat and ${m} balls. How many dollars does ${nm[0]} pay?`, a: ans, w: [y + m * x, 2 * x + y, (m + 1) * x, ans + y], n: 'What does the bat cost? Find that first.', e: `Step 1: the bat costs ${x} + ${y} = $${x + y}. Step 2: ${m} balls cost ${m} × ${x} = $${m * x}, so ${x + y} + ${m * x} = $${ans}.` };
+      return { t: `A ball costs $${x}. A bat costs $${y} more than the ball. ${nm[0]} buys one bat and ${m} balls. How many dollars does ${nm[0]} pay?`, a: ans, w: [y + m * x, 2 * x + y, (m + 1) * x, ans + y], m: [[y + m * x, 'one-step', `The bat costs $${y} more than the ball, so the bat is ${x} + ${y} = $${x + y}.`]], n: 'What does the bat cost? Find that first.', e: `Step 1: the bat costs ${x} + ${y} = $${x + y}. Step 2: ${m} balls cost ${m} × ${x} = $${m * x}, so ${x + y} + ${m * x} = $${ans}.` };
     }
     const r = ri(3, by(p, 5, 6, 9, 12)), c = ri(4, by(p, 6, 8, 12, 15)), e0 = ri(2, Math.min(r * c - 2, by(p, 6, 9, 15, 25))), ans = r * c - e0;
     chk(times(c, r) - e0, ans, 'rows');
-    return { t: `A hall has ${r} rows of chairs with ${c} chairs in each row. ${e0} chairs are empty, and one person sits on each of the other chairs. How many people are sitting?`, a: ans, w: [r * c, r + c, r * c + e0, ans - 1], s: 'picture', n: 'Picture the rows of chairs. How many chairs are there in all?', e: `Step 1: ${r} × ${c} = ${r * c} chairs. Step 2: ${r * c} − ${e0} = ${ans} people.` };
+    return { t: `A hall has ${r} rows of chairs with ${c} chairs in each row. ${e0} chairs are empty, and one person sits on each of the other chairs. How many people are sitting?`, a: ans, w: [r * c, r + c, r * c + e0, ans - 1], m: [[r * c, 'one-step', `${r * c} is all the chairs. ${e0} of them are empty.`], [r + c, 'mul-as-add', `${r} rows of ${c} chairs is ${r} × ${c}, not ${r} + ${c}.`]], s: 'picture', n: 'Picture the rows of chairs. How many chairs are there in all?', e: `Step 1: ${r} × ${c} = ${r * c} chairs. Step 2: ${r * c} − ${e0} = ${ans} people.` };
   };
 
   /* default strategy and nudge (first hint) for every generator */

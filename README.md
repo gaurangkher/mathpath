@@ -105,6 +105,13 @@ Try it at home (MPA-41): `activities.js` holds one short hands-on activity per t
 easier/harder), written in our own words. It folds open at the bottom of the lesson page and prints as its own page after the
 worksheet (worksheet maker option “Try it at home card”, on by default; `#/w?t=<topic>&home=1`). Pilot: one topic per grade from
 the standards the coverage map marks as thin: K Topic 8, G1 Topic 12, G2 Topic 15, G3 Topic 14, G4 Topic 12, G5 Topic 12.
+After two roll-outs every K–5 topic has a card (94 cards: 46 for K–2, 48 for Grades 3–5).
+
+Grown-up notes (MPA-42): `notes.js` holds, per topic, why the skill matters, common misconceptions with a “Try:” fix, and 2–3
+talk-about-it questions, in our own words. They are hidden until a grown-up turns on “Show teacher/parent notes” on the Grown-ups
+page, then fold open at the bottom of the lesson. Every K–5 topic has notes. The text is
+inserted as HTML, so it must not contain `<`, `>` or `&`. `scripts/unit_test.js` checks the shape of every card and note and that
+all K–5 topics have both, so a new topic needs a card and a note.
 
 Level variety (MPA-22): `variety.js` replaces the generators of ten small-pool topics (K Topics 12–13, G1 Topics 13, 15, 16,
 G2 Topics 12–14, G3 Topic 11, G5 Topic 15: shapes, clocks, money and fractions of shapes) with level-aware ones. Easy is the
@@ -177,10 +184,25 @@ carries `q.ia` (see the file header); `q.v` is the print version, so worksheets 
 place-value chart, and the answer key prints the answer. Build accepts any blocks that make the number unless the question asks for an
 exact count ("Build 43 using exactly 3 tens"). Levels: Easy has more labels on the number line, fewer cards and the running total of
 blocks; Hard has only the end labels, numbers made from the same digits to order (or greatest first), uneven sorts with a trickier rule and a trade in build.
-Pilot topics (`MP.IA_TOPICS`): K Topics 5, 9 and 10, G1 Topics 8–9, G2 Topics 4, 10 and 15, G3 Topic 9, G4 Topics 7 and 12, G5 Topics 1 and 10.
+The second wave adds 13 topics, each with a question type written for its own standard: ordering numbers to 10 (K Topic 4), partners of 10
+(G1 Topic 3), the number line to 120 (G1 Topic 7), building a number from its expanded form, its name or more than 9 ones (G2 Topic 5), rounding
+to a box (G3 Topic 1), even and odd products (G3 Topic 5), ordering fractions (G3 Topic 10), ordering multi-digit numbers (G4 Topic 1), comparing
+to 1/2 (G4 Topic 8), ordering measurements in two units (G4 Topic 13, G5 Topic 13), acute or obtuse (G4 Topic 15) and multiplying as scaling
+(G5 Topic 11). New mix-ups tracked: looking at the wrong digit when rounding, ignoring units, comparing only first digits, “one odd factor
+makes an odd product”, judging the parts of an angle, and “multiplying always makes bigger”.
+First topics (all 26 are in `MP.IA_TOPICS`): K Topics 5, 9 and 10, G1 Topics 8–9, G2 Topics 4, 10 and 15, G3 Topic 9, G4 Topics 7 and 12, G5 Topics 1 and 10.
 Their generators are appended to the topic and listed in `topic.i`; question 6 of each practice round (slot 5 of each 10 in worksheets)
 is a hands-on one. The audit fails (`no-hands-on`) if a pilot round has none or a hands-on answer key does not score as right; the unit
 tests generate every type at every level, and the browser test plays each kind once with real keyboard and pointer input.
+
+Contest mistakes and review (MPA-43, MPA-10): Contest Prep problems tag their typical wrong answers the same way as the grade
+topics. A generator returns `m: [[wrongValue, id, message], …]`: counting the gaps instead of the posts (or pieces instead of cuts,
+floors instead of flights), doing the steps forward when working backwards, halving when the parts are not equal, answering for the other
+person, counting only the smallest squares or triangles, counting an overlap twice, giving the total instead of the average, stopping
+after step 1, and more (ids in `MIS`, `curriculum.js`). `finish()` keeps up to 3 tagged values among the multiple-choice options, and
+`tagMis()` puts them on `q.m`, so practice feedback, the mock-contest review and the Grown-ups "Common mix-ups" table name the mistake.
+Mock contests now also put each wrongly answered problem type on the spaced-review list (blanks are not logged, since skipping is part of
+contest strategy), and the result says those puzzles come back in Review.
 
 Contest hints and new problem families (MPA-27): every Contest Prep practice question has a three-step hint ladder on the 💡
 button at every level: a **nudge**, then the **strategy** to use, then (after a warning) the **full solution**. Opening the full solution
@@ -201,7 +223,9 @@ picture (counters, blocks, fraction strips) and every step; Medium shows the dra
 step for the child (“Your turn”, then **Check my thinking**); Hard shows numbers only, one step at a time. Examples come from
 `MP.WORKED` when the content team has written one for that topic and question type (plain data: question, answer, picture parts such
 as `{ objs: ['🍎', 3] }`, `{ bar: ['?', 3, 2] }`, `{ frac: [8, 3] }`, and 2–6 steps; the format is documented at the top of
-`worked.js`; authored so far for K Topics 6–7, G1 Topic 6, G2 Topic 7, G3 Topic 4, G4 Topics 5 and 9, G5 Topics 2 and 9). Every other
+`worked.js`). Authored examples cover 51 topics in every grade (115 of the 448 K–5 question types), first the ones without staged
+hints such as counting, 10 more / 10 less, place value, 3- and 5-digit regrouping, multiplication and division facts, area, perimeter,
+elapsed time, multi-digit multiplication and division, decimals, mixed numbers, unit conversion and volume. Every other
 question type gets a generated example: a fresh question from the same generator, its staged hints (`q.h`) for the pictures and its
 explanation (`q.e`) as the steps. Not shown in the placement check or for contest questions (they have the full-solution ladder). Uses
 are counted per learner (`profile.wk`) and shown on the Grown-ups page. Number lines now appear in every grade: number-line placement
@@ -247,15 +271,51 @@ label)` in `curriculum.js` renders `role="img"` + `aria-label`; only unlabelled,
 4.5 : 1, focus is always visible, and the **Aa** button opens Display options (text size, easy-read font, reduced motion, high
 contrast; `store.a11y`, applied as `a11y-*` classes on `<html>`).
 
+Install the app (MPA-36): `install.js` picks how this browser installs a web app (Chrome/Edge prompt, iPhone/iPad Share → Add to
+Home Screen, Mac Safari File → Add to Dock, Android menu, or not possible in Firefox on a computer). `#/install` shows those steps,
+with a one-tap button where the browser offers its prompt. Home shows a small install card after the first finished round ("Not
+now" hides it for 14 days, "Don't show again" for good; `store.inst`), and the first launch from the home screen shows a welcome
+card. On iPhone/iPad the installed app has its own storage, so both explain backing up in Safari and restoring in the app. Store
+wrappers add `MathPathApp` to the user agent so the install card never shows inside them. The manifest has an `id`, shortcuts and
+five screenshots (`icons/screen-*.png`). Store packaging (Google Play TWA, App Store via Capacitor), kids-category requirements and
+the publishing steps are in `docs/store-distribution.md`; listing text in `store/listing.md`; templates in `store/twa/` and
+`store/ios/`. `node scripts/store_screenshots.js [--manifest]` makes the App Store and Google Play screenshot sets and the Play
+feature graphic in `dist/store/` (and refreshes the manifest screenshots).
+
+Usage counts (MPA-33): `analytics.js`. Off by default; a grown-up opts in on the Grown-ups page ("Help improve MathPath"). Weekly
+counts only, on the device (`store.an`): rounds started/finished and left early (by question) per kind, level chosen, first rounds,
+weekly active and returning learners, topics completed, accuracy by attempt number per level, time to 3★, install steps. No names,
+free text or identifiers, and nothing is sent: the grown-up can view, download or copy the summary to share it by hand. The team
+reviews shared files in `tools/analytics-dashboard.html` (open the file in a browser; each file is checked by `MP.AN.validate()`).
+Event plan and privacy notes: `docs/analytics.md`.
+
+Problem log (MPA-31): `errlog.js`, loaded first. Uncaught errors, unhandled promise rejections and app files that did not load are kept on this
+device (`mathpath:v1:errors`, at most 20, the same problem counted once) with the message, file and line, screen, build version, and browser family.
+Learner names, quoted text, addresses, the time of day and the full user agent are left out, and nothing is sent: Grown-ups → **App
+problems** lists them, and a grown-up can copy the list for the team or clear it. If the app cannot open at all, the page says so and offers
+“Try again”.
+
+Languages (MPA-25): `i18n.js` translates each screen as it is drawn from tables such as `i18n_es.js` (Spanish, US), so the app
+and the question generators stay in English and answers, progress and worksheet codes never depend on the language. Each learner
+has a language (Grown-ups → Settings, or the picker on "Who's learning today?"), and the Grown-ups pages can use their own. Text
+the table cannot translate yet stays in English as a whole and is read aloud with an English voice; Spanish text is read with a
+Spanish voice. Spanish is labelled beta until a native speaker has reviewed it; a version tag fails the release check until then.
+`node scripts/i18n_audit.js` shows coverage per grade band and the most common missing text (CI fails below 85% of K–2 prompts).
+Details, numbers per locale and the review steps: `docs/i18n.md`.
+
 ## Tests
 
 ```sh
-node scripts/unit_test.js               # pure helpers: daily goal/streak, quiet hours, contest skills map, contest plan, hands-on questions, worked examples, play modes, contest hint ladder and new families, backup/restore merge, short lessons (no browser)
+node scripts/i18n_audit.js              # translated share per grade band and the most common untranslated text (--check, --release, --band G35)
+node scripts/unit_test.js               # pure helpers: translation engine and Spanish read-aloud, daily goal/streak, quiet hours, contest skills map, contest plan, hands-on questions, worked examples, play modes, contest hint ladder, new families and misconception tags, backup/restore merge, short lessons (no browser)
 npm i --no-save playwright && npx playwright install chromium
 node scripts/ui_test.js                 # every topic × Easy/Medium/Hard through the real UI (about 10 minutes)
 node scripts/ui_test.js --grade 2       # one grade; also --topics g2_8,g3_9, --levels 1,3, --quiet
 npm i --no-save axe-core
 node scripts/a11y_audit.js              # WCAG 2.2 AA audit: axe-core rules, picture text alternatives, keyboard, target size, display options
+node scripts/offline_test.js            # builds the site; offline after a first visit, no service worker + no other sites (store wrapper), manifest icons and screenshots
+node scripts/perf_test.js --check       # performance budget on a simulated low-end tablet (limits in scripts/perf_budget.json; --runs N, --md FILE, --json FILE)
+node scripts/store_screenshots.js       # store screenshot sets and feature graphic in dist/store/ (--manifest also refreshes icons/screen-*.png)
 ```
 
 The browser test (MPA-31) plays a full practice round per topic and level in headless Chromium: it checks each question renders
@@ -264,8 +324,16 @@ right answer is accepted (one question per round is first answered wrong), and t
 mini mock per contest grade (all right must give full marks), renders a worksheet per topic (answer key matches), and opens the
 grown-up PIN and dashboard. It also opens “Show me how” after a missed question at each level in one topic per grade (MPA-12) and plays
 the play page, a story adventure and a fact game (MPA-15). It opens every short lesson and steps through it (MPA-20), and backs up,
-restores (with a lowered-stars file and a hostile file), deletes all data and reloads with unreadable saved data (MPA-32). Any JavaScript or console error fails it. CI runs it as the `ui-test` job, one shard per grade, next to
+restores (with a lowered-stars file and a hostile file), deletes all data and reloads with unreadable saved data (MPA-32). It plays a Kindergarten round with a Spanish learner (MPA-25). Any JavaScript or console error fails it. CI runs it as the `ui-test` job, one shard per grade, next to
 `content-audit`; the Netlify deploy on `main` now waits for both.
+
+Performance budget (MPA-31): `scripts/perf_test.js` builds the site and opens it in Chromium with a 6× slower CPU and a 1.6 Mbit/s, 150 ms
+connection. It checks the download size, time to the first screen, the next visit offline, starting a round, the next question and
+opening a worksheet against `scripts/perf_budget.json`; it is not in CI yet: `git apply docs/ci-perf-budget.patch`
+adds the `perf-budget` job and makes the deploy wait for it. The contest
+brute-force checks run in `scripts/unit_test.js` (it turns on `MP.debug`, so a contest generator solves its problem a second way; the six families
+without a built-in check are solved again from the printed question). Still open
+in MPA-31: a staging site.
 
 ## Notes
 

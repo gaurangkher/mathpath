@@ -20,12 +20,14 @@ import argparse, datetime, os, re, shutil, subprocess, sys, zipfile
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 
 # Top-level files shipped to the site.
-FILES = ['index.html', 'styles.css', 'app.js', 'curriculum.js', 'curriculum35.js',
-         'qtypes.js', 'variety.js', 'interact.js', 'contest.js', 'notes.js', 'activities.js', 'dashboard.js', 'mockstats.js', 'habit.js', 'plan.js', 'speech.js', 'worked.js', 'play.js', 'lessons.js', 'backup.js', 'sw.js', 'manifest.webmanifest']
+FILES = ['index.html', 'styles.css', 'app.js', 'errlog.js', 'curriculum.js', 'curriculum35.js',
+         'qtypes.js', 'variety.js', 'interact.js', 'contest.js', 'notes.js', 'activities.js', 'dashboard.js', 'mockstats.js', 'habit.js', 'plan.js', 'speech.js', 'worked.js', 'play.js', 'lessons.js', 'backup.js', 'analytics.js', 'install.js', 'i18n.js', 'i18n_es.js', 'sw.js', 'manifest.webmanifest']
 # Directories copied recursively (png only).
 DIRS = {'icons': ('.png',)}
 # Netlify config that must sit at the site root for drag-and-drop deploys.
 EXTRA = {'netlify/_headers': '_headers'}
+# Shipped only when present.
+OPTIONAL = {'store/twa/assetlinks.json': '.well-known/assetlinks.json'}
 
 
 def version():
@@ -66,6 +68,12 @@ def main():
                 shutil.copy2(os.path.join(ROOT, d, name), os.path.join(SITE, d, name))
     for src, dst in EXTRA.items():
         shutil.copy2(os.path.join(ROOT, src), os.path.join(SITE, dst))
+    # MPA-36: Google Play (Trusted Web Activity) needs Digital Asset Links at /.well-known/assetlinks.json. It holds the app's
+    # signing-key fingerprint, so it is shipped only once the owner has made it (see docs/store-distribution.md).
+    for src, dst in OPTIONAL.items():
+        if os.path.isfile(os.path.join(ROOT, src)):
+            os.makedirs(os.path.dirname(os.path.join(SITE, dst)), exist_ok=True)
+            shutil.copy2(os.path.join(ROOT, src), os.path.join(SITE, dst))
 
     # 2. stamp the service-worker cache name
     sw = os.path.join(SITE, 'sw.js')
@@ -74,6 +82,13 @@ def main():
     if n != 1:
         sys.exit("build: could not find `const CACHE = 'mathpath-...';` in sw.js")
     open(sw, 'w', encoding='utf-8').write(text)
+
+    # 2b. stamp the version that problem reports show (errlog.js, MPA-31)
+    el = os.path.join(SITE, 'errlog.js')
+    text2, n = re.subn(r"const VERSION = 'dev';", f"const VERSION = '{ver}';", open(el, encoding='utf-8').read())
+    if n != 1:
+        sys.exit("build: could not find `const VERSION = 'dev';` in errlog.js")
+    open(el, 'w', encoding='utf-8').write(text2)
 
     # 3. every file the service worker precaches must exist in the site
     assets = re.search(r'const ASSETS = \[(.*?)\];', text, re.S).group(1)

@@ -7,6 +7,7 @@
   const DASH = window.MP.DASH;
   const MSTAT = window.MP.MSTAT, HABIT = window.MP.HABIT, PLAN = window.MP.PLAN, IA = window.MP.IA, WK = window.MP.WK, PLAY = window.MP.PLAY;
   const BK = window.MP.BACKUP, LESSON = window.MP.LESSON;
+  const AN = window.MP.AN, INST = window.MP.INSTALL;
   const app = document.getElementById('app');
   const KEY = 'mathpath:v1';
   const AVS = ['🦊', '🐼', '🐯', '🐸', '🦄', '🐙', '🚀', '🦖'];
@@ -72,7 +73,9 @@
      A question missed in a practice round (not right on the first try) is logged per learner by topic + question type
      (generator index) and comes back in a Review round. Each correct review moves it up the gap ladder; two correct
      reviews in a row retire it, so the usual path is: miss → 1 day → 3 days → retired. A wrong review starts the
-     ladder again. Stored in the learner profile in localStorage, so it works offline and survives app updates. */
+     ladder again. Stored in the learner profile in localStorage, so it works offline and survives app updates.
+     Mock contests log their wrong answers the same way (by contest topic + problem type), so a missed puzzle comes back as a
+     fresh puzzle of that kind. A question left blank is not logged: skipping is part of contest strategy. */
   const GAPS = [1, 3, 7], RETIRE_AFTER = 2, REVIEW_N = 10;
   const today = () => { const d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); };
   const revKey = q => q.topic + '#' + q.gen;
@@ -117,10 +120,33 @@
   /* MPA-16: one entry per finished round for the parent dashboard (time, topics, first-try results by level) */
   function logRound(kind, qs, res, sec) {
     const p = me(); if (!p || !DASH) return false;
+    anFinish(kind);
     p.log = DASH.push(p.log || [], DASH.entry(kind, qs, res, sec, today()));
     /* MPA-14: true when this round finished today's goal */
     return HABIT ? HABIT.mark(p, today()) : false;
   }
+
+  /* ---------- usage counts (MPA-33) ----------
+     Off unless a grown-up opts in (Grown-ups → Help improve MathPath). Weekly counts only, on this device (store.an); nothing
+     is sent. RUN is the round in progress, so leaving it before the end counts as a drop-off at that question. */
+  let RUN = null;
+  function anEv(name, d) { if (AN && AN.on(store.an) && AN.ev(store.an, today(), name, d)) save(); }
+  function anStart(k, l) { RUN = { k }; anEv('start', { k, l }); }
+  function anQuit() {
+    if (!RUN) return;
+    const r = RUN; RUN = null;
+    anEv('quit', { k: r.k, i: r.k === 'm' ? (M ? M.i : 0) : (Z ? Z.i : 0) });
+  }
+  /* a finished round: also the learner's first round ever, and first of the week / returning from last week */
+  function anFinish(kind) {
+    RUN = null;
+    const p = me(); if (!p || !AN) return;
+    const first = !p.anFirst && !(p.log && p.log.length) && !Object.keys(p.prog || {}).length;
+    p.anFirst = 1;
+    const s = AN.seen(p, today());
+    anEv('finish', { k: kind, first, act: s.act, ret: s.ret });
+  }
+  window.addEventListener('pagehide', () => { if (RUN) { anQuit(); } });
 
   /* ---------- daily goal and streak (MPA-14) ----------
      A grown-up sets 1–3 short rounds a day (default 1). Any finished round counts (practice, review, mock). The streak
@@ -294,15 +320,41 @@
      store.readMode: 'auto' (default: on for Kindergarten and Grade 1 topics), 'on' (every grade) or 'off'.
      store.rate: 'slow' | 'normal' | 'fast'. Text goes through MP.SAY.text so fractions and symbols are read as words. */
   const SAY = window.MP.SAY;
+  /* ---------- language (MPA-25) ----------
+     Each learner has a language (profile.lang); store.lang is the device default, used before a learner is picked and for new
+     learners. store.plang is the language of the Grown-ups pages ('' = same as the learner). Screens are written in English and
+     translated as they are drawn (i18n.js); answers, progress and worksheets' answer keys do not depend on the language. */
+  const I18N = window.MP.I18N;
+  const kidLang = () => (me() && me().lang) || store.lang || 'en';
+  const grownLang = () => store.plang || kidLang();
+  function setLang(page) { if (I18N) I18N.keep(Object.keys(store.profiles).concat(Object.values(store.profiles).map(p => `${p.av} ${p.name}`))); if (I18N) I18N.set(/^(grownups|install)$/.test(page || '') ? grownLang() : kidLang()); }
+  const langSel = (id, sel, same) => I18N && I18N.list().length > 1 ? `<select id="${id}" class="langsel" translate="no">${same ? `<option value=""${sel ? '' : ' selected'}>${esc(I18N.t(same))}</option>` : ''}${I18N.options(sel)}</select>` : '';
   const RATES = { slow: .7, normal: .9, fast: 1.1 };
   const readMode = () => store.readMode || (store.read ? 'on' : 'auto');
   const readOn = t => { const m = readMode(); return m === 'on' || (m === 'auto' && !!t && (t.g === 'K' || t.g === '1')); };
   /* parts: HTML or text strings, spoken one after another */
-  function speak(parts, done) { return SAY ? SAY.speak([].concat(parts).filter(Boolean).map(SAY.text), RATES[store.rate] || .9, done) : false; }
-  const sayQ = q => speak([q.say || q.t, SAY ? SAY.choices(q) : '']);
+  /* MPA-25: in another language each part is translated first (MP.I18N.html) and read in that language; a part the table cannot
+     translate yet is read in English with an English voice rather than half translated. Parts can also be { text, lang } already. */
+  function speak(parts, done) {
+    if (!SAY) return false;
+    const L = I18N ? I18N.lang : 'en';
+    const list = [].concat(parts).filter(Boolean).map(p => {
+      if (typeof p === 'object') return p;
+      if (L === 'en') return SAY.text(p);
+      const r = I18N.html(p, L);
+      return { text: SAY.text(r.html, r.lang), lang: r.lang };
+    });
+    return SAY.speak(list, RATES[store.rate] || .9, done);
+  }
+  const sayChoices = q => !SAY ? '' : I18N && I18N.lang !== 'en' ? { text: SAY.choices(q, I18N.lang, I18N.t), lang: I18N.lang } : SAY.choices(q);
+  /* the spoken version of a question (q.say) when it can be read in the current language, else the prompt itself */
+  const sayText = q => q.say && (!I18N || I18N.lang === 'en' || I18N.html(q.say).ok) ? q.say : q.t;
+  const sayQ = q => speak([sayText(q), sayChoices(q)]);
   function setChip() {
     const c = document.getElementById('profileChip');
     c.textContent = me() ? `${me().av} ${me().name}` : '👋 Who’s playing?';
+    /* the accessible name starts with the visible text (WCAG 2.5.3 Label in Name) */
+    c.setAttribute('aria-label', me() ? `${me().av} ${me().name}, switch learner` : '👋 Who’s playing? Switch learner');
   }
   const go = h => { location.hash = h; };
 
@@ -402,7 +454,7 @@
   function viewWho() {
     const names = Object.keys(store.profiles);
     let sel = AVS[0];
-    app.innerHTML = `<div class="stack"><h1>Who’s learning today?</h1>
+    app.innerHTML = `<div class="stack">${I18N && I18N.list().length > 1 ? `<div class="row langrow"><span class="spacer"></span><label>🌐 Language ${langSel('devLang', store.lang || 'en')}</label></div>` : ''}<h1>Who’s learning today?</h1>
       ${names.length ? `<div class="profiles">${names.map(n => `<button data-act="pick" data-n="${esc(n)}"><span>${store.profiles[n].av}</span>${esc(n)}</button>`).join('')}</div><p class="muted">or add someone new:</p>` : '<p class="muted">Create a learner so progress and stars are saved on this device.</p>'}
       <div class="card"><input class="txt" id="newName" maxlength="16" placeholder="Name" autocomplete="off">
       <div class="avs" id="avs">${AVS.map((a, i) => `<button data-act="av" data-a="${a}" class="${i ? '' : 'on'}" aria-label="avatar ${a}">${a}</button>`).join('')}</div>
@@ -411,11 +463,14 @@
   }
   function viewHome() {
     const p = me();
+    if (AN && standalone() && p.anAppWk !== AN.week(today())) { p.anAppWk = AN.week(today()); anEv('inst', { what: 'app' }); save(); }
     const total = g => topicsOf(g).length * 3, got = g => topicsOf(g).reduce((s, t) => s + prog(t.id).best, 0);
     const earned = T.filter(t => prog(t.id).best > 0);
     const card = g => `<a class="gcard" style="background:${g.color}" href="#/g/${g.id}"><span class="big">${g.emoji}</span><h2>${g.name}</h2><div>${topicsOf(g.id).length} topics</div><div class="meter"><i style="width:${Math.round(100 * got(g.id) / total(g.id))}%"></i></div><small>★ ${got(g.id)} / ${total(g.id)}</small></a>`;
     app.innerHTML = `<div class="hello"><div class="avatar">${p.av}</div><div><h1>Hi, ${esc(p.name)}!</h1><div class="muted">Pick a grade and start learning.</div></div></div>
+      ${instWelcome()}
       ${backupNote()}
+      ${instCard()}
       ${goalCard()}
       ${planCard()}
       ${reviewCard()}
@@ -460,6 +515,16 @@
     const a = ACTS[t.id]; if (!a) return '';
     return `<details class="card homeact"><summary>🏠 Try it at home: ${esc(a.name)}</summary>${homeBody(a)}
       <div class="row"><a class="btn alt sm" href="#/w?t=${t.id}&l=${l}&home=1">🖨️ Print the activity card</a></div></details>`;
+  }
+  /* MPA-41/42: which topics have a home activity / grown-up notes, grouped by grade in curriculum order. A grade that has them for
+     every topic is named once ("Kindergarten (all 14 topics)"); otherwise each topic is linked. plain = text only (for a title). */
+  function coverage(map, plain) {
+    return GRADES.filter(g => !g.contest).map(g => {
+      const ts = topicsOf(g.id), has = ts.filter(t => map[t.id]), tag = g.short === 'K' ? 'K' : 'Gr ' + g.short;
+      if (!has.length) return '';
+      if (has.length === ts.length) return plain ? `${g.name} (all ${ts.length} topics)` : `<a href="#/g/${g.id}">${esc(g.name)}</a> (all ${ts.length} topics)`;
+      return has.map(t => plain ? `${tag} · ${t.name}` : `<a href="#/t/${t.id}">${tag} · ${esc(t.name)}</a>`).join(', ');
+    }).filter(Boolean).join('; ');
   }
   const homeCard = t => { const a = ACTS[t.id]; return a ? `<section class="sheet homecard"><header><h2>🏠 Try it at home: ${esc(a.name)}</h2><div>${esc(t.name)} · ${esc(gradeOf(t.g).name)} · ${t.std}</div></header>${homeBody(a)}<div class="footer-note">MathPath activity card · for a grown-up and a child together</div></section>` : ''; };
   /* MPA-46: one Learn card per named strategy the topic practises (name, how it works, a worked example) */
@@ -533,7 +598,7 @@
       ${LS.end ? '' : `<div class="row ls-ctl"><button class="btn alt sm" data-act="lsback" ${LS.i ? '' : 'disabled'} aria-label="Back">◀ Back</button>
         <button class="btn ${LS.play ? 'alt' : 'go'} sm" data-act="lsplay" aria-label="${LS.play ? 'Pause' : 'Play'}">${LS.play ? '⏸ Pause' : '▶ Play'}</button>
         <button class="btn alt sm" data-act="lsnext" aria-label="${LS.i === n - 1 ? 'Finish' : 'Next'}">${LS.i === n - 1 ? 'Finish ▶' : 'Next ▶'}</button>
-        <button class="btn alt sm" data-act="lssound" aria-pressed="${LS.sound}" aria-label="Read the captions aloud">${LS.sound ? '🔊 Sound on' : '🔇 Sound off'}</button></div>`}
+        <button class="btn alt sm" data-act="lssound" aria-pressed="${LS.sound}" aria-label="${LS.sound ? 'Sound on' : 'Sound off'}: read the captions aloud">${LS.sound ? '🔊 Sound on' : '🔇 Sound off'}</button></div>`}
       <p class="muted" style="margin:0;font-size:.85rem">${esc(t.name)} · ${t.std}</p></section>`;
     const f = fa && document.querySelector(`.lsplay [data-act="${fa}"]:not([disabled])`); if (f) f.focus({ preventScroll: true });
   }
@@ -576,6 +641,16 @@
     return `<p class="muted" style="margin:0">Reports stay on this device. Copy the list and send it to the MathPath team (for example by email) so the questions can be checked and fixed.</p>
       <table class="prog"><tr><th>Question</th><th>Reason</th></tr>${list.slice().reverse().map(r => { const t = topic(r.topic); return `<tr><td><small class="muted">${new Date(r.d).toLocaleDateString()} · ${t ? `${t.icon} ${esc(t.name)}` : esc(r.topic)} · ${LV[r.lv] ? LV[r.lv].name : ''}</small><br>${esc(r.t)}<br><small>Answer: <b>${esc(r.a)}</b>${r.c ? ` · Choices: ${esc(r.c)}` : ''}</small></td><td>${esc(REP_WHY[r.why] || r.why)}${r.note ? `<br><small>${esc(r.note)}</small>` : ''}</td></tr>`; }).join('')}</table>
       <div class="row"><button class="btn alt sm" data-act="repcopy">📋 Copy the list</button><button class="btn alt sm" data-act="repclear">Clear the list</button></div><textarea id="repOut" class="txt" rows="4" readonly hidden></textarea>`;
+  }
+
+  /* ---------- problem log (MPA-31) ---------- errors the app ran into on this device (errlog.js); shown to grown-ups, never sent */
+  const ERRS = window.MPERR;
+  function errRows() {
+    const list = ERRS.read();
+    if (!list.length) return '<p class="muted" style="margin:0">No problems recorded. If MathPath runs into an error on this device, it is listed here so you can send it to the MathPath team.</p>';
+    return `<p class="muted" style="margin:0">Errors MathPath ran into on this device. The list stays on this device and is never sent automatically. It has no names, answers or typed text. Copy it and send it to the MathPath team so the problem can be fixed.</p>
+      <table class="prog"><tr><th>Problem</th><th>Times</th></tr>${list.slice().reverse().map(e => `<tr><td><small class="muted">${esc(e.d)} · ${esc(e.p)} · ${esc(e.b)}</small><br><span style="overflow-wrap:anywhere">${esc(e.m)}</span>${e.w ? `<br><small>${esc(e.w)}</small>` : ''}</td><td>${e.n}</td></tr>`).join('')}</table>
+      <div class="row"><button class="btn alt sm" data-act="errcopy">📋 Copy the problems</button><button class="btn alt sm" data-act="errclear">Clear the problems</button></div><textarea id="errOut" class="txt" rows="4" readonly hidden aria-label="Problem list"></textarea>`;
   }
 
   /* ---------- placement check (MPA-11) ----------
@@ -625,6 +700,7 @@
     const starred = PG.map((g, i) => topicsOf(g).some(t => prog(t.id).best > 0) ? i : -1).filter(i => i >= 0);
     const gi = starred.length ? Math.max(...starred) : 2;
     Z = { place: true, P: { gi, res: {}, asked: {} }, used: new Set(), t: topic(PROBE[PG[gi]][0]), l: 2, n: 3, qs: [], res: [], i: 0, score: 0, tries: 0, max: 1, input: '', locked: false, fix: 0, mis: [] };
+    anStart('pl');
     Z.qs.push(placeQ());
     renderQ();
   }
@@ -653,6 +729,7 @@
   function finishPlace() {
     const P = Z.P, r = placeResult(P), p = me(), right = Z.res.filter(Boolean).length;
     p.place = { date: Date.now(), grade: PG[r.gi], topics: r.topics, n: Z.n, right, log: Z.qs.map((q, k) => [q.topic, Z.res[k] ? 1 : 0]) };
+    anFinish('pl');
     save();
     app.innerHTML = `<div class="card result stack"><div style="font-size:3rem">🧭</div><h1>All done, ${esc(p.name)}!</h1>${placeCard(true)}
       <div class="row" style="justify-content:center"><a class="btn alt" href="#/place">↻ Take the check again</a><a class="btn" href="#/">🏠 Home</a></div></div>`;
@@ -705,6 +782,7 @@
        round so the round can still avoid repeats when it moves between levels */
     const sd = seedNow(), avoid = recentSet(id), pools = { 1: makeSet([id], POOL, sd, 1, avoid), 2: makeSet([id], POOL, sd + 1, 2, avoid), 3: makeSet([id], POOL, sd + 2, 3, avoid) };
     Z = { t, l, cur: l, up: 0, down: 0, pools, used: new Set(), ans: {}, n: 10, qs: [], res: [], i: 0, score: 0, tries: 0, max: LV[l].tries, input: '', locked: false, fix: 0, mis: [], t0: Date.now() };
+    anStart('p', l);
     Z.qs.push(drawQ());
     renderQ();
   }
@@ -739,6 +817,7 @@
     const sd = seedNow(), used = new Set(), qs = due.map((r, k) => { const q = makeOne(r.topic, r.gen, sd + k, r.lv, used); if (q) (q.fk || []).forEach(x => used.add(x)); return q; }).filter(Boolean);
     if (!qs.length) return go('/');
     Z = { review: true, t: topic(qs[0].topic), l: qs[0].lv, n: qs.length, qs, res: [], retired: 0, i: 0, score: 0, tries: 0, max: LV[qs[0].lv].tries, input: '', locked: false, fix: 0, mis: [], t0: Date.now() };
+    anStart('r');
     renderQ();
   }
   /* called once per question when it locks (right, or out of tries) */
@@ -765,14 +844,14 @@
       ? `<div class="choices${chCls(q)}${readOn(Z.t) ? ' say' : ''}">${q.c.map(c => { const b = `<button class="choice" data-act="ch" data-v="${esc(c)}"${q.cv ? ` aria-label="Picture ${esc(c)}"` : ''}>${chBody(q, c)}</button>`;
           return readOn(Z.t) ? `<div class="chw">${b}<button class="chsay" data-act="saych" data-v="${esc(c)}" aria-label="Read answer ${esc(c)} aloud">🔊</button></div>` : b; }).join('')}</div>`
       : `${hasTok ? '' : `<div class="ansbox" id="blank"></div>${q.u ? ' ' + q.u : ''}`}
-         <div class="pad${q.k === 'dec' ? ' dec' : ''}">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-act="k" data-v="${n}">${n}</button>`).join('')}${q.k === 'dec' ? '<button data-act="k" data-v="." aria-label="Decimal point">.</button>' : '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>'}<button data-act="k" data-v="0">0</button>${q.k === 'dec' ? '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>' : ''}<button class="enter${q.k === 'dec' ? ' wide' : ''}" data-act="k" data-v="enter" aria-label="Check">✔</button></div>`;
+         <div class="pad${q.k === 'dec' ? ' dec' : ''}">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-act="k" data-v="${n}">${n}</button>`).join('')}${q.k === 'dec' ? `<button data-act="k" data-v="." aria-label="Decimal point">${decMark()}</button>` : '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>'}<button data-act="k" data-v="0">0</button>${q.k === 'dec' ? '<button class="del" data-act="k" data-v="del" aria-label="Delete">⌫</button>' : ''}<button class="enter${q.k === 'dec' ? ' wide' : ''}" data-act="k" data-v="enter" aria-label="Check">✔</button></div>`;
     const bar = Z.place ? Math.round(Z.i * 100 / PLACE_MAX) : Math.round(Z.i * 100 / Z.n);
     app.innerHTML = `<a class="crumb" href="${Z.story || Z.facts ? '#/play' : Z.review || Z.place ? '#/' : '#/t/' + Z.t.id}">✕ Quit</a>
       <div class="qtop"><div class="bar"><i style="width:${bar}%;background:${g.color}"></i></div><b>${Z.place ? `Question ${Z.i + 1}` : `${Z.i + 1}/${Z.n}`}</b>${Z.place ? '<span class="lvb l2">🧭 Placement</span>' : `<span class="lvb l${ql}">${Z.review ? '🔁 ' : ''}${LV[ql].ic} ${LV[ql].name}</span>`}${(ql === 1 || q.cl) && !Z.place ? `<button class="speak" data-act="hint" id="hintBtn" aria-label="Hint${q.cl ? ', step 1 of 3' : q.h ? `, step 1 of ${q.h.length}` : ''}">💡</button>` : ''}<button class="speak" data-act="speak" aria-label="Read aloud">🔊</button><button class="speak rep" data-act="report" aria-label="Report this question" title="Report a confusing question">🚩</button></div>
       ${Z.review ? `<div class="muted" style="margin:-4px 0 8px">Review · ${Z.t.icon} ${esc(Z.t.name)}</div>` : ''}${Z.place ? `<div class="muted" style="margin:-4px 0 8px">${Z.t.icon} ${esc(Z.t.name)}</div>` : ''}${Z.story ? storyHead() : ''}${Z.facts ? factHead() : ''}<div class="card qcard"><div class="qprompt">${q.t.replace('{_}', blank)}</div><div class="qvis">${q.ia && IA ? IA.html(q) : q.v}</div>${ans}<div id="hintbox"></div><div id="fb"></div><div id="wkbox"></div><div id="repbox"></div></div>`;
     Z.tries = 0; Z.locked = false; Z.input = ''; Z.max = Z.place ? 1 : LV[ql].tries; Z.hit = null; Z.hs = 0; Z.sol = false; Z.wk = null;
     if (q.ia && IA) IA.mount(app.querySelector('.qvis'), q);
-    if (readOn(Z.t)) { if (Z.story) speak([Z.i ? '' : Z.story.intro, Z.story.ch[Z.i].say, q.say || q.t, SAY ? SAY.choices(q) : '']); else sayQ(q); }
+    if (readOn(Z.t)) { if (Z.story) speak([Z.i ? '' : Z.story.intro, Z.story.ch[Z.i].say, sayText(q), sayChoices(q)]); else sayQ(q); }
     window.scrollTo(0, 0);
   }
   /* MPA-39 staged hints: each 💡 press shows the next stage, from objects to a drawn model to the number sentence.
@@ -800,7 +879,9 @@
     if (btn) { const done = Z.hs >= q.h.length; btn.disabled = done; btn.setAttribute('aria-label', done ? 'All hints shown' : `Hint, step ${Z.hs + 1} of ${q.h.length}`); }
     const nw = hb.querySelector('.hstage.new'); if (nw && nw.scrollIntoView) nw.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
   }
-  function showBlank() { const b = document.getElementById('blank'); if (b) b.innerHTML = Z.input || '&nbsp;&nbsp;'; }
+  /* MPA-25: the decimal mark of the language's locale (answers are always stored with a point) */
+  const decMark = () => (I18N && I18N.LANGS[I18N.lang] && I18N.LANGS[I18N.lang].dec) || '.';
+  function showBlank() { const b = document.getElementById('blank'); if (b) b.innerHTML = Z.input ? (decMark() === '.' ? Z.input : Z.input.replace('.', decMark())) : '&nbsp;&nbsp;'; }
   function submit(val) {
     if (!Z || Z.locked) return;
     const q = Z.qs[Z.i], fb = document.getElementById('fb'), ok = q.ia && IA ? IA.check(q, val) : q.c ? String(val) === q.a : (val !== '' && Number(val) === Number(q.a));
@@ -898,6 +979,10 @@
     lvs[Z.l] = Math.max(lvs[Z.l] || 0, stars);
     const endL = Z.qs[Z.n - 1].lv, path = Z.qs.map(q => q.lv).filter((l, i, a) => i === 0 || l !== a[i - 1]);
     p.prog[id] = { best: Math.max(old.best, stars), att: old.att + 1, last: s, lastL: Z.l, endL, lvs, date: Date.now() };
+    /* MPA-33: day of the first round on the topic (for "time to 3★"), accuracy by how often the topic was played, completion */
+    const d0 = old.d0 != null ? old.d0 : !old.att ? today() : null; if (d0 != null) p.prog[id].d0 = d0;
+    anEv('outcome', { l: Z.l, n: old.att + 1, ok: Z.res.filter(r => r === true).length, q: Z.n });
+    if (old.best < 3 && stars === 3) anEv('done', { t: id, r: old.att + 1, days: d0 != null ? today() - d0 : -1 });
     remember(id, Z.qs);
     const hit = logRound('p', Z.qs, Z.res, (Date.now() - Z.t0) / 1000);
     save();
@@ -925,6 +1010,7 @@
     const sd = seedNow(), st = PLAY.story(sd, lastStory()), qs = makeSet([id], PLAY.STORY_N, sd, l, recentSet(id));
     PLAY.count(me(), 's', 'start', Date.now()); me().modes.story = st.id; save();
     Z = { story: st, t, l, n: qs.length, qs, res: [], i: 0, score: 0, tries: 0, max: LV[l].tries, input: '', locked: false, fix: 0, mis: [], t0: Date.now() };
+    anStart('s');
     renderQ();
   }
   function startFacts(fid, l) {
@@ -933,6 +1019,7 @@
     const qs = PLAY.factRound(fid, l, seedNow()); if (!qs.length) return go('/play');
     PLAY.count(me(), 'f', 'start', Date.now()); save();
     Z = { facts: fs, fid, t: topic(qs[0].topic), l, n: qs.length, qs, res: [], i: 0, score: 0, tries: 0, max: LV[l].tries, input: '', locked: false, fix: 0, mis: [], t0: Date.now(), best: PLAY.best(me(), fid, l) };
+    anStart('f');
     renderQ();
   }
   /* the hero walks along a trail of the five scenes; scenes already passed are ticked */
@@ -1008,6 +1095,7 @@
     const cfg = g.mock[kind] || g.mock.full, ids = topicsOf(gid).map(t => t.id);
     M = { g, kind: g.mock[kind] ? kind : 'full', cfg, qs: makeSet(ids, cfg.n, seedNow(), 4), i: 0, t0: Date.now(), limit: cfg.min * 60, confirm: false, timer: null };
     M.ans = M.qs.map(() => ''); M.tq = M.qs.map(() => 0); M.on = null;
+    anStart('m');
     M.timer = setInterval(() => {
       const el = document.getElementById('mtimer'); if (!el) return;
       const left = M.limit - (Date.now() - M.t0) / 1000;
@@ -1044,6 +1132,9 @@
     const p = me(); p.mock = p.mock || {}; const key = g.id + ':' + M.kind, prev = p.mock[key];
     if (!prev || score / max >= prev.score / prev.max) p.mock[key] = { score, max, correct, n: res.length, secs, date: Date.now() };
     res.forEach(r => { r.hit = r.ok ? null : misOf(r.q, r.a); if (r.hit) logMis(r.q, r.hit); });
+    /* MPA-10: wrong answers (not blanks) go to the review list */
+    const missed = res.filter(r => !r.ok && r.a !== ''); missed.forEach(r => logMiss(r.q));
+    const rvN = new Set(missed.filter(r => r.q.gen >= 0 && topic(r.q.topic)).map(r => revKey(r.q))).size;
     const hit = logRound('m', res.map(r => r.q), res.map(r => r.ok), secs);
     const me1 = MSTAT ? MSTAT.entry(g.id, M.kind, res, secs, M.limit, M.tq) : null;
     if (me1) p.mocks = MSTAT.push(p.mocks || [], me1);
@@ -1052,7 +1143,7 @@
     const pct = score / max, msg = pct >= .85 ? 'Contest star! 🌟' : pct >= .6 ? 'Strong work! 💪' : pct >= .35 ? 'Good start. Review and try again.' : 'Tough contest! Every puzzle you review makes the next one easier.';
     app.innerHTML = `<div class="card result stack"><div style="font-size:3rem">${pct >= .6 ? '🏅' : '🧩'}</div><h1>${msg}</h1>
       <div class="stats"><div class="stat"><b>${score}/${max}</b>${max === correct ? 'points' : 'points'}</div><div class="stat"><b>${correct}/${res.length}</b>correct</div><div class="stat"><b>${mmss(secs)}</b>of ${M.cfg.min}:00 used</div></div>
-      ${goalHtml(hit)}${growHtml(gr)}<div class="row" style="justify-content:center"><a class="btn go" href="#/m/${g.id}?k=${M.kind}" data-remock="1">↻ New mock</a><a class="btn alt" href="#/g/${g.id}">Back to topics</a><a class="btn alt" href="#/w?g=${g.id}&l=4">🖨️ Print a mock</a></div></div>
+      ${rvN ? `<p class="muted mrev" style="margin:0">🔁 ${rvN === 1 ? 'A puzzle like the one you missed comes' : `Puzzles like the ${rvN} kinds you missed come`} back in Review tomorrow.</p>` : ''}${goalHtml(hit)}${growHtml(gr)}<div class="row" style="justify-content:center"><a class="btn go" href="#/m/${g.id}?k=${M.kind}" data-remock="1">↻ New mock</a><a class="btn alt" href="#/g/${g.id}">Back to topics</a><a class="btn alt" href="#/w?g=${g.id}&l=4">🖨️ Print a mock</a></div></div>
       ${me1 ? mockInsight(me1, g) : ''}
       <h2 style="margin-top:20px">Review</h2>
       <div class="review">${res.map((r, i) => `<details class="rv ${r.ok ? 'ok' : 'no'}"${r.ok ? '' : ' open'}><summary>${r.ok ? '✅' : r.a === '' ? '⬜' : '❌'} <b>${i + 1}.</b> ${r.ok ? 'Correct' : r.a === '' ? 'Not answered' : 'Your answer: ' + esc(r.a)} <span class="muted">· ${r.pts} pt${r.pts > 1 ? 's' : ''}</span>${r.ok ? '' : ` · Answer: <b>${esc(r.q.a)}</b>`}</summary><div class="qprompt" style="font-size:1.05rem">${r.q.t}</div><div class="qvis">${r.q.v}</div>${r.hit ? `<div class="fb no">🤔 ${r.hit.msg}</div>` : ''}<div class="fb ${r.ok ? 'ok' : 'hint'}">${r.q.e}</div></details>`).join('')}</div>`;
@@ -1236,7 +1327,7 @@
       <label>Paper<select data-ws="paper">${Object.keys(PAPER).map(k => `<option value="${k}" ${k === paper() ? 'selected' : ''}>${PAPER[k].name}</option>`).join('')}</select></label>
       <label><input type="checkbox" data-ws="head" ${W.head ? 'checked' : ''}> Name / date / score line</label>
       <label><input type="checkbox" data-ws="key" ${W.key ? 'checked' : ''}> Answer key on a separate page</label>
-      <label title="Available for: ${Object.keys(ACTS).filter(topic).map(id => esc(topic(id).name)).join(', ')}"><input type="checkbox" data-ws="home" ${W.home ? 'checked' : ''}> 🏠 “Try it at home” card when a topic has one</label>
+      <label title="Available for: ${esc(coverage(ACTS, true))}"><input type="checkbox" data-ws="home" ${W.home ? 'checked' : ''}> 🏠 “Try it at home” card when a topic has one</label>
       <button class="btn alt" data-act="wsnew">🔀 New questions</button>
       <button class="btn warn" data-act="print">🖨️ Print worksheet</button>
       <p class="muted" style="font-size:.85rem;margin:0">Tip: choose “Save as PDF” in the print dialog to keep a copy. Print answer key pages only for grown-ups.</p>
@@ -1395,9 +1486,80 @@
         <div class="row"><input class="txt" id="delConfirm" autocomplete="off" aria-label="Type DELETE to confirm" style="max-width:180px"><button class="btn warn sm" data-act="bkwipe">Delete everything</button></div></details></div>`;
   }
 
-  /* ---------- grown-ups ---------- */
+  /* ---------- install the app (MPA-36) ----------
+     #/install explains how to put MathPath on the home screen for this browser (install.js picks the way), with a one-tap button
+     where the browser offers an install prompt. Home shows a small card after the learner finished a round (until installed,
+     "Don't show again", or for 14 days after "Not now"). The first launch from the home screen shows a welcome card, and on
+     iPhone / iPad (where the app keeps its own storage, separate from Safari) it says how to bring progress across. */
   let installEv = null;
-  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; if (location.hash === '#/grownups') viewGrown(); });
+  const standalone = () => !!((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone || /MathPathApp\b/.test(navigator.userAgent));
+  const instWay = () => INST ? INST.way({ ua: navigator.userAgent, standalone: standalone(), prompt: !!installEv, touch: navigator.maxTouchPoints > 1 }) : 'none';
+  const inst = () => (store.inst = store.inst || {});
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; if (/^#\/(grownups|install)$/.test(location.hash)) route(); });
+  window.addEventListener('appinstalled', () => { installEv = null; inst().at = inst().at || Date.now(); save(); });
+  function instPrompt() {
+    if (!installEv) return;
+    const ev = installEv; installEv = null;
+    ev.prompt();
+    (ev.userChoice || Promise.resolve({})).then(c => { if (c && c.outcome === 'accepted') { inst().at = Date.now(); anEv('inst', { what: 'ok' }); save(); } route(); }, () => route());
+  }
+  function instCard() {
+    if (!INST || !me()) return '';
+    const w = instWay(), rounds = ((me().log || []).length) + Object.values(me().prog || {}).reduce((n, p) => n + (p.att || 0), 0);
+    if (!INST.offer(store.inst, Date.now(), rounds, w)) return '';
+    return `<div class="card row instnote" style="margin-bottom:16px"><span style="font-size:2rem" aria-hidden="true">📲</span><div style="flex:1;min-width:200px"><b>Put MathPath on the home screen</b><div class="muted">For grown-ups: it opens like an app, full screen, and works offline.</div></div>
+      <a class="btn go sm" href="#/install">How to install</a><button class="btn alt sm" data-act="instlater">Not now</button><button class="btn alt sm" data-act="instnever">Don’t show again</button></div>`;
+  }
+  /* first launch from the home screen: a one-time welcome */
+  function instWelcome() {
+    if (!standalone() || inst().welcomed) return '';
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    return `<div class="card stack instnote" style="margin-bottom:16px"><div class="row"><span style="font-size:2rem" aria-hidden="true">🎉</span><div style="flex:1;min-width:200px"><b>MathPath is on your home screen!</b><div class="muted">It opens full screen and works without the internet. New questions and lessons arrive by themselves when you are online.</div></div></div>
+      ${ios ? '<p style="margin:0"><b>Stars missing?</b> On iPhone and iPad the home-screen app keeps its own progress, separate from Safari. A grown-up can back up in Safari (Grown-ups → Back up progress) and restore the file here.</p>' : ''}
+      <div class="row"><a class="btn alt sm" href="#/install">About the app</a><button class="btn go sm" data-act="instok">Got it</button></div></div>`;
+  }
+  function viewInstall() {
+    const w = instWay(), steps = INST ? INST.steps(w) : [];
+    if (!viewInstall.counted) { viewInstall.counted = 1; anEv('inst', { what: 'ask' }); }
+    app.innerHTML = `<a class="crumb" href="#/">← Home</a><div class="stack"><h1>📲 Put MathPath on the home screen</h1>
+      <div class="card stack"><h2 style="margin:0">${w === 'installed' ? 'You are using the app' : 'How to install on this device'}</h2>
+        <ol class="isteps">${steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+        ${w === 'prompt' ? '<div class="row"><button class="btn go" data-act="install">⬇️ Install MathPath</button></div>' : ''}
+        ${INST && INST.ownStorage(w) ? '<p class="fb hint" style="margin:0"><b>Before you install on iPhone, iPad or Mac Safari:</b> the installed app keeps its own progress, separate from the browser. Back up first (Grown-ups → Back up progress), then open the app and restore the file there.</p>' : ''}</div>
+      <div class="card stack"><h2 style="margin:0">Why install?</h2><ul style="margin:0">
+        <li>Opens from its own icon, full screen, without the browser’s address bar or tabs.</li>
+        <li>Works offline: after the first visit every topic, lesson, worksheet and mock contest is stored on the device.</li>
+        <li>No account, no ads and nothing to buy. Progress stays on the device (back it up on the Grown-ups page).</li>
+        <li>Updates arrive by themselves the next time the app is opened online.</li></ul></div>
+      <p class="muted" style="margin:0;font-size:.9rem">MathPath is a web app, so installing takes a few seconds and very little space, and it can be removed like any other app.</p></div>`;
+  }
+
+  /* ---------- usage counts card (MPA-33) ---------- */
+  let anMsg = '';
+  function anHtml() {
+    if (!AN) return '';
+    const a = store.an, onNow = AN.on(a), sum = onNow ? AN.summary(a, today(), Object.keys(store.profiles).length) : null;
+    const nW = sum ? Object.keys(sum.weeks).length : 0;
+    return `<div class="card stack ancard"><h3 style="margin:0">📊 Help improve MathPath (optional)</h3>
+      <p style="margin:0">If you turn this on, MathPath counts how it is used on this device (rounds started and finished, levels chosen, topics completed, where rounds are left early, and whether accuracy improves when a topic is practised again). The counts help decide what to build next. It is off unless you turn it on.</p>
+      <label class="row"><input type="checkbox" id="anToggle" ${onNow ? 'checked' : ''} style="width:22px;height:22px"> Count usage on this device</label>
+      <details><summary><b>What is counted, and what is not</b></summary><ul style="margin:6px 0">
+        <li>Only weekly totals for this whole device. No list of what happened when, no times of day.</li>
+        <li>No names, no typed text, no answers, no device or learner ID.</li>
+        <li><b>Nothing is sent anywhere.</b> MathPath has no server. You can look at the exact summary below and, if you want, download it and share it with the MathPath team yourself.</li>
+        <li>Turning this off deletes the counts. “Delete all MathPath data” also deletes them.</li></ul></details>
+      ${anMsg ? `<div class="fb ok" role="status" style="margin:0">${anMsg}</div>` : ''}
+      ${onNow ? `<p class="muted" style="margin:0">Counting since ${new Date((a.since || today()) * 864e5).toLocaleDateString(undefined, { timeZone: 'UTC' })} · ${nW} week${nW === 1 ? '' : 's'} so far (the last ${AN.KEEP_WEEKS} weeks are kept).</p>
+      <details><summary><b>See the exact summary</b></summary><pre class="ansum" tabindex="0" aria-label="Usage summary">${esc(JSON.stringify(sum, null, 1))}</pre></details>
+      <div class="row"><button class="btn alt sm" data-act="andown">⬇️ Download the summary</button><button class="btn alt sm" data-act="ancopy">📋 Copy it</button></div>` : ''}</div>`;
+  }
+  function anDownload() {
+    const sum = AN.summary(store.an, today(), Object.keys(store.profiles).length), a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(sum, null, 1)], { type: 'application/json' })); a.download = `mathpath-usage-${sum.week}.json`; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+
+  /* ---------- grown-ups ---------- */
   function viewGrown() {
     const rows = GRADES.map(g => `<h3>${g.name}</h3>${g.contest ? mockBest(g) : ''}<table class="prog"><tr><th>Topic</th><th>🟢</th><th>🟡</th><th>🔴</th><th>Rounds</th></tr>${topicsOf(g.id).map(t => `<tr><td>${t.icon} ${esc(t.name)}</td>${[1, 2, 3].map(l => `<td>${starsHtml(lvStars(t.id, l))}</td>`).join('')}<td>${prog(t.id).att}</td></tr>`).join('')}</table>`).join('');
     app.innerHTML = `<a class="crumb" href="#/">← Home</a><div class="stack"><div class="row"><h1 style="margin:0">Grown-ups</h1><div class="spacer"></div><button class="btn alt sm" data-act="lock">🔒 Lock</button><button class="btn alt sm" data-act="pinchange">Change PIN</button></div>
@@ -1406,23 +1568,27 @@
       ${modesHtml()}
       ${goalSettings()}
       ${planSettings()}
+      ${anHtml()}
       <div class="card stack"><h3>Settings for ${me() ? esc(me().name) : 'this learner'}</h3>
+        ${I18N && I18N.list().length > 1 ? `<div class="row readset"><label>🌐 Language for ${me() ? esc(me().name) : 'this learner'} ${langSel('kidLang', kidLang())}</label><label>Grown-ups pages ${langSel('parentLang', store.plang || '', 'Same as the learner')}</label></div>
+        <p class="muted" style="margin:-4px 0 0;font-size:.9rem">Spanish is a beta translation that a native speaker has not checked yet. Questions it cannot translate yet stay in English, and read-aloud uses an English voice for them. Answers and stars are the same in every language.</p>` : ''}
         <p style="margin:0"><a href="#/display">Aa Display options</a>: larger text, an easy-read font, reduced motion and high contrast (for this device).</p>
         <div class="row readset"><label>🔊 Read questions aloud <select id="readMode">${[['auto', 'Kindergarten and Grade 1 (default)'], ['on', 'Every grade'], ['off', 'Off (🔊 button only)']].map(o => `<option value="${o[0]}" ${o[0] === readMode() ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label>
           <label>Speed <select id="readRate">${[['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']].map(o => `<option value="${o[0]}" ${o[0] === (store.rate || 'normal') ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label>
           <button class="btn alt sm" data-act="testvoice">▶ Test the voice</button></div>
         <p class="muted" style="margin:-4px 0 0;font-size:.9rem">When reading is on, each question and its answer choices are read out, and every choice has its own 🔊 button. Uses the best voice on this device; voices stored on the device also work offline.${'speechSynthesis' in window ? '' : ' <b>This browser has no speech voices.</b>'}</p>
         <label class="row"><input type="checkbox" id="notesToggle" ${store.notes ? 'checked' : ''} style="width:22px;height:22px"> Show teacher/parent notes on lesson pages</label>
-        <p class="muted" style="margin:-4px 0 0;font-size:.9rem">Background, common misconceptions and discussion questions, folded away at the bottom of the lesson. Available so far for: ${Object.keys(NOTES).filter(topic).map(id => { const t = topic(id); return `<a href="#/t/${id}">${gradeOf(t.g).short === 'K' ? 'K' : 'Gr ' + gradeOf(t.g).short} · ${esc(t.name)}</a>`; }).join(', ')}.</p>
+        <p class="muted" style="margin:-4px 0 0;font-size:.9rem">Background, common misconceptions and discussion questions, folded away at the bottom of the lesson. Available for: ${coverage(NOTES)}.</p>
         ${lessonsHtml()}
-        <p class="muted" style="margin:0;font-size:.9rem">🏠 “Try it at home” activities (everyday objects, about 15 minutes) are on the lesson page and print with worksheets for: ${Object.keys(ACTS).filter(topic).map(id => { const t = topic(id); return `<a href="#/t/${id}">${gradeOf(t.g).short === 'K' ? 'K' : 'Gr ' + gradeOf(t.g).short} · ${esc(t.name)}</a>`; }).join(', ')}.</p>
-        ${installEv ? '<button class="btn" data-act="install">⬇️ Install MathPath on this device</button>' : '<p class="muted" style="margin:0">To install: in Chrome/Edge use the install icon in the address bar; on iPhone/iPad tap Share → Add to Home Screen. After the first visit the app works offline.</p>'}
+        <p class="muted" style="margin:0;font-size:.9rem">🏠 “Try it at home” activities (everyday objects, about 15 minutes) are on the lesson page and print with worksheets for: ${coverage(ACTS)}.</p>
+        ${installEv ? '<div class="row"><button class="btn" data-act="install">⬇️ Install MathPath on this device</button><a class="btn alt sm" href="#/install">More about installing</a></div>' : `<p class="muted" style="margin:0">${standalone() ? '📲 MathPath is installed on this device.' : '📲 <a href="#/install">Put MathPath on the home screen</a>: step-by-step for this device. After the first visit the app works offline.'}</p>`}
         ${me() ? `<p class="muted" style="margin:0">🔁 Review list: ${revAll().length} question type${revAll().length === 1 ? '' : 's'} to revisit (${revDue().length} due today). Missed questions come back after 1 and 3 days and leave the list after two correct reviews in a row.</p>` : ''}
         ${me() ? `<p class="muted" style="margin:0">🏡 Garden: ${gardenOf(me()).pts} growth points, ${gardenItems(gardenOf(me()).pts).length} plants and animals. Points come from effort (finishing rounds, fixing mistakes, coming back on a new day), never from speed or perfect scores, and are never taken away.</p>` : ''}
         <div class="row"><a class="btn warn" href="#/w">🖨️ Make a worksheet</a>${me() && listMisses().length ? `<a class="btn warn" href="${missLink(listMisses(), 4)}">🎯 Worksheet from mistakes</a>` : ''}<button class="btn alt" data-act="who">Switch learner</button></div>
         ${me() && !listMisses().length ? '<p class="muted" style="margin:0;font-size:.9rem">🎯 A worksheet from mistakes appears here once there are missed questions on the review list.</p>' : ''}</div>
       ${me() ? `<div class="card stack"><h3 style="margin:0">🧭 Placement check</h3>${me().place && me().place.grade ? `<p style="margin:0">Last result (${new Date(me().place.date).toLocaleDateString()}): start in <b>${gradeOf(me().place.grade).name}</b> with ${me().place.topics.map(topic).filter(Boolean).map(t => `<a href="#/t/${t.id}">${esc(t.name)}</a>`).join(', ')}. ${me().place.right} of ${me().place.n} answers were right.</p>` : `<p class="muted" style="margin:0">${me().place && me().place.skipped ? 'Skipped: the learner chose where to start.' : 'Not taken yet.'} The check takes about 6 to 15 questions and never changes stars.</p>`}<div class="row"><a class="btn alt sm" href="#/place">🧭 ${me().place && me().place.grade ? 'Take it again' : 'Take the check'}</a></div></div>` : ''}
       <div class="card stack"><h3 style="margin:0">🚩 Reported questions (${(store.reports || []).length})</h3>${repRows()}</div>
+      ${ERRS ? `<div class="card stack"><h3 style="margin:0">🛠️ App problems (${ERRS.read().length})</h3>${errRows()}</div>` : ''}
       ${me() ? `<div class="card stack"><h3 style="margin:0">🤔 Common mix-ups</h3><p class="muted" style="margin:0">Wrong answers that match a typical mistake. Useful for choosing what to practice together.</p>${misRows()}</div>` : ''}
       <div class="card">${rows}<button class="btn alt sm" data-act="reset" style="margin-top:14px">Reset progress for this learner</button></div>
       <p class="muted" style="font-size:.85rem">Progress is stored only on this device (see Back up and restore above). Grade 1, 2, 3 and 5 topic titles and order follow enVisionMath Common Core (Pearson, 2012–2015). Kindergarten and Grade 4 use the 14- and 16-topic Common Core lists from secondary sources and may differ slightly from your edition. Questions are original practice items, not copied from the books. MathPath is an independent project and is not affiliated with or endorsed by Pearson or Savvas Learning Company.</p></div>`;
@@ -1436,13 +1602,16 @@
 
   /* ---------- router ---------- */
   function route() {
+    anQuit();
     window.speechSynthesis && window.speechSynthesis.cancel();
     if (M && M.timer) { clearInterval(M.timer); M.timer = null; }
     if (LS) { lsStop(); LS = null; }
-    setChip();
     const h = location.hash.slice(1) || '/', [path, qs] = h.split('?'), p = path.split('/').filter(Boolean), qp = new URLSearchParams(qs || '');
+    setLang(me() ? p[0] : 'who');
+    setChip();
     if (p[0] === 'who') return viewWho();
     if (p[0] === 'display') return viewDisplay();
+    if (p[0] === 'install') return viewInstall();
     if (!me()) return viewWho();
     if (!p.length) return viewHome();
     if (p[0] === 'g') return viewGrade(p[1]);
@@ -1481,7 +1650,7 @@
     if (a === 'create') {
       const n = (document.getElementById('newName').value || '').trim().slice(0, 16);
       if (!n) { document.getElementById('newName').focus(); return; }
-      store.profiles[n] = store.profiles[n] || { name: n, av: viewWho.sel || AVS[0], prog: {} };
+      store.profiles[n] = store.profiles[n] || { name: n, av: viewWho.sel || AVS[0], prog: {}, lang: store.lang || 'en' };
       store.current = n; save(); askPersist(); return go('/');
     }
     if (a === 'pick') { store.current = el.dataset.n; save(); return go('/'); }
@@ -1518,6 +1687,12 @@
       return;
     }
     if (a === 'repclear') { if (confirm('Clear the list of reported questions on this device?')) { store.reports = []; save(); viewGrown(); } return; }
+    if (a === 'errcopy') {
+      const txt = ERRS.text(ERRS.read()), ta = document.getElementById('errOut'), show = () => { ta.hidden = false; ta.value = txt; ta.select(); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(() => { el.textContent = '✅ Copied'; }, show); else show();
+      return;
+    }
+    if (a === 'errclear') { ERRS.clear(); return viewGrown(); }
     if (a === 'placeskip') { me().place = Object.assign({}, me().place && me().place.grade ? me().place : {}, { skipped: Date.now() }); save(); return /^#?\/?$/.test(location.hash) ? viewHome() : go('/'); }
     if (a === 'mgo') { M.i = +el.dataset.i; M.confirm = false; return drawMock(); }
     if (a === 'mch') { M.ans[M.i] = M.ans[M.i] === el.dataset.v ? '' : el.dataset.v; return drawMock(); }
@@ -1528,7 +1703,7 @@
     if (a === 'msubmit') return gradeMock();
     if (a === 'next') return nextQ();
     if (a === 'speak') return sayQ(Z.qs[Z.i]);
-    if (a === 'saych') { const q = Z && Z.qs[Z.i]; return q && speak(SAY.choices({ c: [el.dataset.v], cv: q.cv })); }
+    if (a === 'saych') { const q = Z && Z.qs[Z.i]; return q && speak(sayChoices({ c: [el.dataset.v], cv: q.cv })); }
     if (a === 'testvoice') return speak(['Hi! 3/4 + 1/4 = 1. 12 − 5 = {_}']);
     if (a === 'wsall') { W.ids = topicsOf(W.g).map(t => t.id); return drawWS(); }
     if (a === 'wsnone') { W.ids = []; return drawWS(); }
@@ -1562,7 +1737,18 @@
       try { Object.keys(localStorage).filter(k => k === KEY || k.indexOf(KEY + ':') === 0).forEach(k => localStorage.removeItem(k)); } catch (e) { }
       store = { profiles: {}, current: null, read: false, v: 2, since: Date.now() }; save(); bkPend = null; bkMsg = ''; adultUntil = 0; setChip(); return go('/who');
     }
-    if (a === 'install' && installEv) { installEv.prompt(); installEv = null; return; }
+    if (a === 'install' && installEv) return instPrompt();
+    /* MPA-36: install card and welcome */
+    if (a === 'instlater') { store.inst = INST.snooze(inst(), Date.now()); save(); return viewHome(); }
+    if (a === 'instnever') { inst().never = 1; save(); return viewHome(); }
+    if (a === 'instok') { inst().welcomed = Date.now(); if (!inst().at) inst().at = Date.now(); save(); return viewHome(); }
+    /* MPA-33: usage summary */
+    if (a === 'andown') return anDownload();
+    if (a === 'ancopy') {
+      const txt = JSON.stringify(AN.summary(store.an, today(), Object.keys(store.profiles).length), null, 1), done = () => { anMsg = '✅ Copied. Paste it into an email or message to share it.'; viewGrown(); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, () => { const d = document.querySelector('.ancard details:last-of-type'); if (d) d.open = true; });
+      return;
+    }
     if (/^(pin|lock$)/.test(a)) return gateAct(a);
     if (a === 'reset') { if (confirm('Reset all stars, stickers, review questions, mix-up counts, mock history, the streak, the garden and fact-game best scores for ' + me().name + '?')) { me().fbest = {}; me().prog = {}; me().rev = {}; me().mis = {}; me().seen = {}; me().garden = { pts: 0, day: 0 }; me().log = []; me().mocks = []; me().goal = { n: HABIT ? HABIT.goalN(me()) : 1, met: [] }; me().resetAt = Date.now(); save(); viewGrown(); } return; }
   });
@@ -1577,9 +1763,18 @@
   document.addEventListener('change', e => {
     const el = e.target;
     if (el.name && el.name.startsWith('a11y-')) { const o = Object.assign({}, a11y()); o[el.name.slice(5)] = el.value; Object.keys(o).forEach(k => { if (!o[k]) delete o[k]; }); store.a11y = o; save(); applyA11y(); return; }
+    if (el.id === 'devLang') { store.lang = el.value; save(); return route(); }
+    if (el.id === 'kidLang') { if (me()) { me().lang = el.value; save(); } return route(); }
+    if (el.id === 'parentLang') { store.plang = el.value; if (!el.value) delete store.plang; save(); return route(); }
     if (el.id === 'readMode') { store.readMode = el.value; delete store.read; save(); return; }
     if (el.id === 'readRate') { store.rate = el.value; save(); speak(['This is how fast I will read.']); return; }
     if (el.id === 'notesToggle') { store.notes = el.checked; save(); return; }
+    if (el.id === 'anToggle') {
+      if (el.checked) { store.an = AN.start(true, today()); anMsg = '✅ Counting is on. Thank you!'; }
+      else if (!store.an || !Object.keys(store.an.wk || {}).length || confirm('Turn off counting and delete the usage counts on this device?')) { delete store.an; anMsg = ''; }
+      else el.checked = true;
+      save(); return viewGrown();
+    }
     if (el.id === 'bkFile') { bkMsg = ''; return bkRead(el.files && el.files[0]); }
     /* MPA-14: daily goal (per learner) and reminders (per device) */
     if (el.id === 'goalN') { const p = me(); p.goal = p.goal || { met: [] }; p.goal.n = Math.max(1, Math.min(3, +el.value || 1)); HABIT.mark(p, today()); save(); return viewGrown(); }

@@ -559,6 +559,13 @@ html.a11y-hc :focus-visible{outline:4px solid #000;outline-offset:3px;box-shadow
 .bkprev{border:2px dashed var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
 .bkdel summary{cursor:pointer;font-weight:700;color:#a12a2e}
 
+/* MPA-36: install card, welcome and install page */
+.instnote{border-left:6px solid #4f5bd5}
+.isteps{margin:0;padding-left:1.4em;display:flex;flex-direction:column;gap:8px;font-size:1.05rem}
+/* MPA-33: usage counts */
+.ansum{max-height:260px;overflow:auto;background:#f4f6ff;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:.8rem;white-space:pre-wrap;word-break:break-word}
+.ancard details summary{cursor:pointer}
+
 /* MPA-20: short lessons */
 .lsbtn .lsmin{font-weight:500;opacity:.85}
 .lsplay{display:flex;flex-direction:column;gap:12px}

@@ -120,7 +120,22 @@
     'start-small': 'Counts on from the smaller number instead of the bigger one',
     'near-double': 'Uses the double but forgets the extra 1 in a near-doubles fact',
     'make10-rest': 'Adds or takes away the whole second number after already using part of it to make a ten',
-    'comp-both': 'Changes the numbers the wrong way when making a friendly number, so the sum or difference changes'
+    'comp-both': 'Changes the numbers the wrong way when making a friendly number, so the sum or difference changes',
+    /* contest-prep problems (contest.js) */
+    'fence-post': 'Off by one between posts and gaps (or pieces and cuts, floors and flights of stairs)',
+    'undo-forward': 'Does the steps forward, or in the same order, instead of undoing them last step first',
+    'smallest-only': 'Counts only the smallest squares or triangles, not the bigger ones made from them',
+    'overlap-twice': 'Counts the overlap (things in both groups) twice, or forgets to take it away',
+    'equal-share': 'Splits a total in half or equally when the parts are not the same size',
+    'other-part': 'Answers for the other person or part, not the one the question asks about',
+    'total-not-average': 'Gives the total instead of dividing it to find the average',
+    'part-for-whole': 'Gives the known part when the question asks for the whole',
+    'pairs-twice': 'Counts every pair twice (forgets to halve, as in handshakes)',
+    'next-not-nth': 'Gives the next number in a pattern when the question asks for a later one',
+    'shared-edges': 'Counts the sides where squares touch as part of the perimeter',
+    'leftover-days': 'Counts only the full weeks and forgets the extra days',
+    'median-unsorted': 'Takes the middle number without putting the numbers in order first',
+    'minutes-only': 'Compares only the minutes and forgets the hours'
   };
   /* numbers compare by value (so 1,250 / 1250 / 1250.0 match); anything else, like 3/4 or 4:30, compares as text */
   const mkey = v => { const s = String(v).replace(/,/g, '').trim(); return s !== '' && /^-?\d*\.?\d+$/.test(s) ? String(Number(s)) : String(v).trim(); };

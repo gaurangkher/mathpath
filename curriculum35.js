@@ -399,7 +399,7 @@
   const CV = [['feet', 'inches', 12], ['yards', 'feet', 3], ['pounds', 'ounces', 16], ['gallons', 'quarts', 4], ['quarts', 'pints', 2], ['pints', 'cups', 2], ['meters', 'centimeters', 100], ['kilometers', 'meters', 1000], ['kilograms', 'grams', 1000], ['liters', 'milliliters', 1000], ['hours', 'minutes', 60], ['minutes', 'seconds', 60], ['days', 'hours', 24], ['weeks', 'days', 7], ['years', 'months', 12]];
   /* Hard (MPA-44): bigger amounts, and in Grade 4 mixed units like 3 feet 5 inches (4.MD.A.1–2) */
   const gConvert = (dec) => () => {
-    const c = pick(CV), n = MP.lv() === 3 ? riU(10, 20) : ri(2, 9), one = c[0] === 'feet' ? 'foot' : c[0].replace(/s$/, '');
+    const c = pick(CV), n = MP.lv() === 3 ? (dec ? riU(12, 30) : riU(10, 20)) : ri(2, 9), one = c[0] === 'feet' ? 'foot' : c[0].replace(/s$/, '');
     if (!dec) {
       if (MP.lv() === 3 && c[2] <= 60 && rnd() < .5) { const w = riU(2, 9), m = riU(1, c[2] - 1); return Q(`${w} ${c[0]} ${m} ${c[1]} = {_} ${c[1]}`, '', w * c[2] + m, null, `1 ${one} = ${c[2]} ${c[1]}, so ${w} ${X} ${c[2]} = ${w * c[2]}. Then ${w * c[2]} + ${m} = ${w * c[2] + m}.`); }
       return Q(`${n} ${c[0]} = {_} ${c[1]}`, '', n * c[2], null, `1 ${one} = ${c[2]} ${c[1]}, so ${n} ${X} ${c[2]} = ${n * c[2]}.`);
