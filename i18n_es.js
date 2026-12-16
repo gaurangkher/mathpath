@@ -651,4 +651,68 @@
     ['How many leaves are shown in all?', '¿Cuántas hojas hay en total?'], ['Each picture stands for {n}. How many {x}?', 'Cada dibujo vale $1. ¿{Cuántos|Cuántas} $2 hay?'],
     ['{w} has {n} {x}. There are {n} {x} in each.', '$1 tiene $2 $3. Hay $4 $5 en cada uno.'], ['How many {x} does {w} have in all?', '¿{Cuántos|Cuántas} $1 tiene $2 en total?']
   ] });
+  /* ---------- hands-on questions, second wave (MPA-21) ---------- */
+  const ES10 = ['', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve'], EN10 = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+  const names = {};
+  [['twenty', 'veinte'], ['thirty', 'treinta'], ['forty', 'cuarenta'], ['fifty', 'cincuenta'], ['sixty', 'sesenta'], ['seventy', 'setenta'], ['eighty', 'ochenta'], ['ninety', 'noventa']].forEach(([e, t], k) => {
+    for (let i = 1; i < 10; i++) names[`${e}-${EN10[i]}`] = k === 0 ? 'veinti' + ({ 2: 'dós', 3: 'trés', 6: 'séis' }[i] || ES10[i]) : `${t} y ${ES10[i]}`;
+  });
+  const capKey = o => Object.fromEntries(Object.entries(o).map(([a, b]) => [a[0].toUpperCase() + a.slice(1), b[0].toUpperCase() + b.slice(1)]));
+  const nameRules = Object.entries(capKey(names)).map(([e, t]) => [`${e} is {n}: {n} tens and {*}.`, `${t} es $1: $2 decenas y $3.`]);
+  /* problem log on the Grown-ups page and the "could not open" screen (MPA-31) */
+  I.add('es', { exact: {
+    'No problems recorded. If MathPath runs into an error on this device, it is listed here so you can send it to the MathPath team.': 'No hay problemas registrados. Si MathPath tiene un error en este dispositivo, aparecerá aquí para que puedas enviarlo al equipo de MathPath.',
+    'Errors MathPath ran into on this device. The list stays on this device and is never sent automatically. It has no names, answers or typed text. Copy it and send it to the MathPath team so the problem can be fixed.': 'Errores que MathPath tuvo en este dispositivo. La lista se queda en este dispositivo y nunca se envía automáticamente. No tiene nombres, respuestas ni texto escrito. Cópiala y envíala al equipo de MathPath para que se pueda corregir el problema.',
+    'Problem': 'Problema', 'Times': 'Veces', '📋 Copy the problems': '📋 Copiar los problemas', 'Clear the problems': 'Borrar los problemas', 'Problem list': 'Lista de problemas'
+  }, rules: [['🛠️ App problems ({n})', '🛠️ Problemas de la app ($1)'], ['App problems ({n})', 'Problemas de la app ($1)']] });
+  /* measurement cards: unit symbols as used in Spanish */
+  const UES = { m: 'm', cm: 'cm', km: 'km', kg: 'kg', g: 'g', L: 'L', mL: 'mL', ft: 'pies', in: 'pulg', hr: 'h', min: 'min' };
+  const unitRules = Object.entries(UES).map(([e, t]) => [`{n} ${e}`, `$1 ${t}`]).concat(...[['m', 'cm'], ['km', 'm'], ['kg', 'g'], ['L', 'mL'], ['ft', 'in'], ['hr', 'min']].map(([a, b]) => {
+    const A = UES[a], B = UES[b], end = '.';
+    return [[`{n} ${a} = {n} ${b}`, `$1 ${A} = $2 ${B}`], [`{n} ${a} = {n} ${b}, so {n} ${a} = {n} ${b}${end}`, `$1 ${A} = $2 ${B}, así que $3 ${A} = $4 ${B}${end}`],
+      [`{n} ${a} = {n} ${b}, so {n} ${a} = {n} ${b} and {n} ${a} = {n} ${b}${end}`, `$1 ${A} = $2 ${B}, así que $3 ${A} = $4 ${B} y $5 ${A} = $6 ${B}${end}`]];
+  })).concat([['{*} < {*}', '$1 < $2'], ['{*} > {*}', '$1 > $2']]);
+  I.add('es', { exact: Object.assign({}, names, {
+    'Does it make 10? Sort the cards:': '¿Suman 10? Clasifica las tarjetas:', 'Makes 10': 'Suman 10', 'Does not make 10': 'No suman 10', 'Does not make 10?': '¿No suman 10?',
+    'Partners of 10 are 1 and 9, 2 and 8, 3 and 7, 4 and 6, 5 and 5.': 'Las parejas de 10 son 1 y 9, 2 y 8, 3 y 7, 4 y 6, 5 y 5.',
+    'Think of a ten frame. Do the two numbers fill all 10 boxes with none left over?': 'Piensa en un marco de diez. ¿Los dos números llenan las 10 casillas sin que sobre nada?',
+    'Start at the bigger number and count on. Do you stop at 10?': 'Empieza en el número mayor y sigue contando. ¿Te detienes en 10?',
+    'Count from 0 to 10. Which number do you say first?': 'Cuenta de 0 a 10. ¿Qué número dices primero?', 'Put that card first. Then keep counting to find the next one.': 'Pon esa tarjeta primero. Luego sigue contando para hallar la siguiente.',
+    'After 100 the counting starts again:': 'Después de 100 se vuelve a empezar:', 'In order from least to greatest:': 'En orden de menor a mayor:', 'In order from greatest to least:': 'En orden de mayor a menor:',
+    'All the pieces are the same size: fourths.': 'Todas las partes son del mismo tamaño: cuartos.', 'All the pieces are the same size: sixths.': 'Todas las partes son del mismo tamaño: sextos.', 'All the pieces are the same size: eighths.': 'Todas las partes son del mismo tamaño: octavos.',
+    'Change every card to the same unit:': 'Cambia todas las tarjetas a la misma unidad:', 'Find the numbers that are written. Each tick is 1 more.': 'Busca los números escritos. Cada marca es 1 más.',
+    'Build the same number as': 'Forma el mismo número que', 'Use as few blocks as you can.': 'Usa la menor cantidad de bloques que puedas.', '. Use as few blocks as you can.': '. Usa la menor cantidad de bloques que puedas.',
+    '10 ones can be traded for 1 ten.': '10 unidades se pueden cambiar por 1 decena.', 'Say the number slowly. The first part tells the tens.': 'Di el número despacio. La primera parte dice las decenas.',
+    'Round each number to the nearest': 'Redondea cada número a la posición de', '. Sort the cards:': '. Clasifica las tarjetas:',
+    'Is the product even or odd? Sort the facts:': '¿El producto es par o impar? Clasifica las operaciones:', 'Even product': 'Producto par', 'Odd product': 'Producto impar',
+    'If a factor is even, the product makes pairs, so it is even.': 'Si un factor es par, el producto forma parejas, así que es par.', 'The product is odd only when both factors are odd.': 'El producto es impar solo cuando los dos factores son impares.',
+    'Work out each product and look at its ones digit: 0, 2, 4, 6 or 8 means even.': 'Halla cada producto y mira el dígito de las unidades: 0, 2, 4, 6 u 8 significa par.', 'Look for a pattern: what happens when one factor is even?': 'Busca un patrón: ¿qué pasa cuando un factor es par?',
+    'Put the fractions in order from': 'Ordena las fracciones de', 'Put the measurements in order from': 'Ordena las medidas de',
+    'The pieces are the same size, so more pieces make a bigger fraction.': 'Las partes son del mismo tamaño, así que más partes forman una fracción mayor.', 'More pieces of the same size make a bigger fraction.': 'Más partes del mismo tamaño forman una fracción mayor.',
+    'The number of pieces is the same.': 'El número de partes es el mismo.', 'The more parts the whole is cut into, the smaller each piece is.': 'Mientras más partes tiene el entero, más pequeña es cada parte.',
+    'The top numbers are the same, so compare the size of the pieces.': 'Los números de arriba son iguales, así que compara el tamaño de las partes.', 'Cutting a whole into more pieces makes each piece smaller.': 'Al dividir un entero en más partes, cada parte es más pequeña.',
+    'First count the digits. A whole number with more digits is bigger.': 'Primero cuenta los dígitos. Un número entero con más dígitos es mayor.', 'Same number of digits? Compare the first place where they are different.': '¿Tienen la misma cantidad de dígitos? Compara la primera posición en que son diferentes.',
+    'Compare each fraction to 1/2. Sort the fractions:': 'Compara cada fracción con 1/2. Clasifica las fracciones:', 'Less than 1/2': 'Menor que 1/2', 'Greater than 1/2': 'Mayor que 1/2',
+    'A fraction equals 1/2 when the top is half of the bottom.': 'Una fracción es igual a 1/2 cuando el número de arriba es la mitad del de abajo.', 'Find half of the bottom number.': 'Halla la mitad del número de abajo.', 'Is the top number less than half of the bottom number, or more?': '¿El número de arriba es menos o más que la mitad del número de abajo?',
+    'Sort the angles:': 'Clasifica los ángulos:', 'Each card shows the two parts of one angle. Sort the angles:': 'Cada tarjeta muestra las dos partes de un ángulo. Clasifica los ángulos:', 'Acute': 'Agudo', 'Obtuse': 'Obtuso',
+    'An acute angle is less than 90°.': 'Un ángulo agudo mide menos de 90°.', 'An obtuse angle is more than 90° and less than 180°.': 'Un ángulo obtuso mide más de 90° y menos de 180°.', 'Add the two parts to find the whole angle.': 'Suma las dos partes para hallar el ángulo entero.',
+    'Add the two parts first.': 'Primero suma las dos partes.', 'A square corner is 90°.': 'Una esquina recta mide 90°.', 'Less than 90° is acute. More than 90° is obtuse.': 'Menos de 90° es agudo. Más de 90° es obtuso.',
+    'Do not work it out. Will the answer be': 'No hagas el cálculo. ¿El resultado será', 'Look at the second number. Is it less than 1 or greater than 1?': 'Mira el segundo número. ¿Es menor que 1 o mayor que 1?',
+    'Dividing by a fraction less than 1 gives more, because you count how many small parts fit.': 'Dividir entre una fracción menor que 1 da más, porque cuentas cuántas partes pequeñas caben.'
+  }), rules: [
+    ['Start at {n} and count on {n} jump to reach {n}.', 'Empieza en $1 y cuenta $2 salto hacia adelante para llegar a $3.'], ['Start at {n} and count on {n} jumps to reach {n}.', 'Empieza en $1 y cuenta $2 saltos hacia adelante para llegar a $3.'],
+    ['Start at {n} and count back {n} jump to reach {n}.', 'Empieza en $1 y cuenta $2 salto hacia atrás para llegar a $3.'], ['Start at {n} and count back {n} jumps to reach {n}.', 'Empieza en $1 y cuenta $2 saltos hacia atrás para llegar a $3.'],
+    ['Start at {n} and count on to {n}.', 'Empieza en $1 y cuenta hacia adelante hasta $2.'], ['Start at {n} and count back to {n}.', 'Empieza en $1 y cuenta hacia atrás hasta $2.'],
+    ['{n} tens {n} ones', '$1 decenas $2 unidades'], ['{n} ten {n} ones', '$1 decena $2 unidades'], ['{n} tens {n} one', '$1 decenas $2 unidad'], ['{n} ten {n} one', '$1 decena $2 unidad'],
+    ['{n} + {n} is {n}: {n} tens and {*}.', '$1 + $2 es $3: $4 decenas y $5.'], ['{n} + {n} is {n}: {n} ten and {*}.', '$1 + $2 es $3: $4 decena y $5.'],
+    ['{n} ones', '$1 unidades'], ['{n} one', '$1 unidad'], ['How many tens make {n}?', '¿Cuántas decenas forman $1?'], ['{n} is {n} tens.', '$1 es $2 decenas.'], ['{n} is {n} ten.', '$1 es $2 decena.'],
+    ['10 ones make 1 ten, so {n} tens {n} ones is the same as {n} tens {*}.', '10 unidades forman 1 decena, así que $1 decenas $2 unidades es lo mismo que $3 decenas $4.'], ['That is {n}.', 'Eso es $1.'],
+    ['How many tens are in {n}?', '¿Cuántas decenas hay en $1?'], ['How many ones are left?', '¿Cuántas unidades quedan?'],
+    ['Rounds to {n}', 'Se redondea a $1'], ['The middle of {n} and {n} is {n}.', 'La mitad entre $1 y $2 es $3.'], ['Numbers below the middle round to {n}.', 'Los números menores que la mitad se redondean a $1.'], ['Numbers at the middle or above round to {n}.', 'Los números iguales o mayores que la mitad se redondean a $1.'],
+    ['Which number is halfway between {n} and {n}?', '¿Qué número está a la mitad entre $1 y $2?'], ['Is the number below {n}?', '¿El número es menor que $1?'], ['Then it is closer to {n}.', 'Entonces está más cerca de $1.'],
+    ['In order from greatest to least: {*}', 'En orden de mayor a menor: $1'], ['Less than {n}', 'Menor que $1'], ['Greater than {n}', 'Mayor que $1'], ['less than {n}', 'menor que $1'], ['greater than {n}', 'mayor que $1'],
+    ['Multiplying {n} by a number less than 1 gives less than {n}.', 'Multiplicar $1 por un número menor que 1 da menos de $2.'], ['Multiplying by a number greater than 1 gives more than {n}.', 'Multiplicar por un número mayor que 1 da más de $1.'],
+    ['Taking only part of {n} gives less.', 'Tomar solo una parte de $1 da menos.'],
+    ['Half of {n} is {n}, and {n} is less than that, so {n} is less than {n}.', 'La mitad de $1 es $2, y $3 es menos que eso, así que $4 es menor que $5.'], ['Half of {n} is {n}, and {n} is more than that, so {n} is greater than {n}.', 'La mitad de $1 es $2, y $3 es más que eso, así que $4 es mayor que $5.']
+  ].concat(nameRules, unitRules) });
 })(typeof window !== 'undefined' ? window : globalThis);

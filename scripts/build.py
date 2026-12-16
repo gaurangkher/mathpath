@@ -20,7 +20,7 @@ import argparse, datetime, os, re, shutil, subprocess, sys, zipfile
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 
 # Top-level files shipped to the site.
-FILES = ['index.html', 'styles.css', 'app.js', 'curriculum.js', 'curriculum35.js',
+FILES = ['index.html', 'styles.css', 'app.js', 'errlog.js', 'curriculum.js', 'curriculum35.js',
          'qtypes.js', 'variety.js', 'interact.js', 'contest.js', 'notes.js', 'activities.js', 'dashboard.js', 'mockstats.js', 'habit.js', 'plan.js', 'speech.js', 'worked.js', 'play.js', 'lessons.js', 'backup.js', 'analytics.js', 'install.js', 'i18n.js', 'i18n_es.js', 'sw.js', 'manifest.webmanifest']
 # Directories copied recursively (png only).
 DIRS = {'icons': ('.png',)}
@@ -82,6 +82,13 @@ def main():
     if n != 1:
         sys.exit("build: could not find `const CACHE = 'mathpath-...';` in sw.js")
     open(sw, 'w', encoding='utf-8').write(text)
+
+    # 2b. stamp the version that problem reports show (errlog.js, MPA-31)
+    el = os.path.join(SITE, 'errlog.js')
+    text2, n = re.subn(r"const VERSION = 'dev';", f"const VERSION = '{ver}';", open(el, encoding='utf-8').read())
+    if n != 1:
+        sys.exit("build: could not find `const VERSION = 'dev';` in errlog.js")
+    open(el, 'w', encoding='utf-8').write(text2)
 
     # 3. every file the service worker precaches must exist in the site
     assets = re.search(r'const ASSETS = \[(.*?)\];', text, re.S).group(1)

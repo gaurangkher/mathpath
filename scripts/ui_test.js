@@ -24,6 +24,7 @@
    the summary has no names and validates, turning off deletes it. Install (MPA-36): the Home card, "Not now", the install page and
    the welcome when run from the home screen. Spanish (MPA-25): Home, a topic page and a Kindergarten round in Spanish, scored the same,
    read aloud in Spanish, then back to English (Kindergarten shard).
+   Problem log (MPA-31): made-up errors are recorded without names, listed, copied and cleared; a missing script shows a message.
    Any JavaScript error or console error fails the run.
 
    Usage:  node scripts/ui_test.js [--grade 2] [--levels 1,3] [--topics g2_8,g3_9] [--quiet]
@@ -217,7 +218,7 @@ const plain = s => String(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(
   }
   const okNow = async () => !!(await page.$('.fb.ok'));
   const iaVal = () => page.evaluate(() => MP.IA.value());
-  if (!ONLY_T && !ONLY_G) {
+  if (!ONLY_T && (!ONLY_G || ONLY_G === '2')) {   /* in the Grade 2 shard, so CI runs it too */
     ctx = 'hands-on number line';
     let q = await toIa('g2_15', 'nline');
     if (!q) fail(ctx, 'no number-line question in a round'); else {
@@ -529,6 +530,35 @@ const plain = s => String(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(
     page.once('dialog', d => d.accept());
     await page.uncheck('#anToggle'); await page.waitForTimeout(60);
     if ((await stA()).an) fail(ctx, 'turning counting off did not delete the counts');
+
+    /* MPA-31: an error in the app is recorded without names, shown to grown-ups, copied and cleared; a page that cannot open says so.
+       Runs in its own browser profile, because errors are made on purpose here. */
+    ctx = 'problem log';
+    {
+      const c2 = await browser.newContext({ viewport: { width: 420, height: 900 } }), p2 = await c2.newPage();
+      await p2.goto(base);
+      await p2.evaluate(() => localStorage.setItem('mathpath:v1', JSON.stringify({ v: 2, profiles: { Zelda: { name: 'Zelda', av: '🦊', prog: {} } }, current: 'Zelda' })));
+      await p2.goto(`${base}#/t/g1_5`); await p2.reload(); await p2.waitForSelector('.lesson', { timeout: 3000 }).catch(() => fail(ctx, 'topic page did not open'));
+      await p2.evaluate(() => { for (let i = 0; i < 3; i++) setTimeout(() => { throw new Error('made up problem for Zelda'); }); Promise.reject(new TypeError('promise problem')); });
+      await p2.waitForTimeout(80);
+      const list = await p2.evaluate(() => MPERR.read()), raw = JSON.stringify(list);
+      if (list.length !== 2 || !list.some(e => e.n === 3 && /made up problem for \(name\)/.test(e.m)) || !list.some(e => /TypeError: promise problem/.test(e.m))) fail(ctx, 'errors not recorded as expected: ' + raw);
+      if (/Zelda|Mozilla|http/.test(raw) || !list.every(e => e.p === 't/g1_5')) fail(ctx, 'recorded a name, address or full user agent, or the wrong screen: ' + raw);
+      await p2.goto(`${base}#/grownups`); await p2.fill('#pin1', '2468'); if (await p2.$('#pin2')) await p2.fill('#pin2', '2468');
+      await p2.click('.gate .btn.go'); await p2.waitForSelector('[data-act="errcopy"]', { timeout: 3000 }).catch(() => fail(ctx, 'problems not listed on the Grown-ups page'));
+      if (!/App problems \(2\)/.test(await p2.$eval('#app', e => e.innerText))) fail(ctx, 'problem count not shown');
+      await p2.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true }));
+      await p2.click('[data-act="errcopy"]'); if (!/problem report \(2\)/.test(await p2.$eval('#errOut', e => e.value).catch(() => ''))) fail(ctx, 'copy gave no text');
+      await p2.click('[data-act="errclear"]'); await p2.waitForTimeout(30);
+      if (await p2.evaluate(() => MPERR.read().length) || !/App problems \(0\)/.test(await p2.$eval('#app', e => e.innerText))) fail(ctx, 'clear did not empty the list');
+      /* a script that does not load: the page says so, keeps the progress, and opens again once the file is back */
+      await c2.route('**/app.js', r => r.abort());
+      await p2.evaluate(() => navigator.serviceWorker.getRegistrations().then(rs => Promise.all(rs.map(r => r.unregister())))); await p2.evaluate(() => caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))));
+      await p2.reload(); await p2.waitForSelector('#rescue', { timeout: 4000 }).catch(() => fail(ctx, 'no message when the app could not load'));
+      if (!(await p2.evaluate(() => MPERR.read().some(e => /did not load/.test(e.m) && e.w === 'app.js')))) fail(ctx, 'a script that did not load was not recorded');
+      await c2.unroute('**/app.js'); await p2.click('#rescueBtn'); await p2.waitForSelector('.grades', { timeout: 4000 }).catch(() => fail(ctx, 'Try again did not open Home'));
+      await c2.close();
+    }
 
     ctx = 'install';
     await page.goto(base); await page.waitForSelector('.instnote', { timeout: 3000 }).catch(() => fail(ctx, 'no install card on Home after a finished round'));

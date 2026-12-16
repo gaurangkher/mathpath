@@ -390,9 +390,11 @@
     for (let tries = 0; tries < 600 && !sol; tries++) {
       const vals = em.map(() => ri(1, V)), eqs = [];
       for (let e = 0; e < n; e++) { const co = em.map(() => ri(e === 0 && n === 2 ? 1 : 0, 3)); if (co.every(c => c === 0)) co[ri(0, n - 1)] = 1; eqs.push(co); }
-      let cnt = 0; const rec = (i, cur) => { if (i === n) { if (eqs.every(co => co.reduce((s, c, j) => s + c * cur[j], 0) === co.reduce((s, c, j) => s + c * vals[j], 0))) cnt++; return; } for (let v = 1; v <= V; v++) { cur[i] = v; rec(i + 1, cur); } };
-      rec(0, []);
-      if (cnt === 1 && new Set(vals).size === n && eqs.every(co => co.reduce((a, b) => a + b, 0) <= 5) && !eqs.some(co => co[target] > 0 && co.every((c, j) => j === target || c === 0)) && eqs.every(co => co.filter(c => c > 0).length >= 2 || n === 3)) sol = { vals, eqs };
+      /* one answer only: the equations must fix every fruit (determinant not 0), not just within the sizes drawn here, because the
+         question only says "a whole number" (MPA-31 found two equal equations whose other answer was above the limit) */
+      const det = n === 2 ? eqs[0][0] * eqs[1][1] - eqs[0][1] * eqs[1][0]
+        : eqs[0][0] * (eqs[1][1] * eqs[2][2] - eqs[1][2] * eqs[2][1]) - eqs[0][1] * (eqs[1][0] * eqs[2][2] - eqs[1][2] * eqs[2][0]) + eqs[0][2] * (eqs[1][0] * eqs[2][1] - eqs[1][1] * eqs[2][0]);
+      if (det !== 0 && new Set(vals).size === n && eqs.every(co => co.reduce((a, b) => a + b, 0) <= 5) && !eqs.some(co => co[target] > 0 && co.every((c, j) => j === target || c === 0)) && eqs.every(co => co.filter(c => c > 0).length >= 2 || n === 3)) sol = { vals, eqs };
     }
     if (!sol) sol = n === 2 ? { vals: [3, 2], eqs: [[2, 1], [1, 1]] } : { vals: [2, 3, 4], eqs: [[1, 1, 0], [0, 1, 1], [1, 0, 1]] };
     const line = co => co.map((c, j) => c ? Array(c).fill(em[j]).join(' + ') : '').filter(Boolean).join(' + ') + ' = ' + co.reduce((s, c, j) => s + c * sol.vals[j], 0);

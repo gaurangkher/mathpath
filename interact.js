@@ -16,6 +16,8 @@
    Generators are tagged IA (f.ia) and appended to each pilot topic's generator list (after the activity generators), so saved
    question-type numbers keep pointing at the same generators. topic.i lists them; makeSet keeps slot 5 of each 10 for one.
    Pilot topics (MP.IA_TOPICS): K Topics 5, 9 and 10, G1 Topics 8–9, G2 Topics 4, 10 and 15, G3 Topic 9, G4 Topics 7 and 12, G5 Topics 1 and 10.
+   Second wave (MPA-21 roll-out): K Topic 4, G1 Topics 3 and 7, G2 Topic 5, G3 Topics 1, 5 and 10, G4 Topics 1, 8, 13 and 15, G5 Topics 11
+   and 13, with questions written for each topic's own standard (see "second wave" below).
    MPA-12 added number-line placement to K Topic 9 (0–20) and G5 Topics 1 (thousandths) and 10 (mixed numbers), so every grade has one.
 
    Widget (browser only): MP.IA.html(q) draws it, mount(el, q) wires it up, value() reads it (null = not finished yet; needMsg()
@@ -39,7 +41,13 @@
     'pv-reversed': 'Swaps the tens and ones when building a number',
     'ignore-trade': 'Builds the number the usual way instead of trading a ten (or a hundred) for smaller blocks',
     'even-tens': 'Looks at the tens digit instead of the ones digit to decide even or odd',
-    'odd-is-prime': 'Thinks every odd number is prime'
+    'odd-is-prime': 'Thinks every odd number is prime',
+    'round-wrong-digit': 'Looks at the wrong digit when rounding (the ones digit when rounding to the nearest 100)',
+    'odd-factor-odd': 'Thinks a product is odd when only one of the factors is odd',
+    'first-digit-only': 'Compares the first digits without checking how many digits each number has',
+    'ignore-units': 'Compares the numbers in measurements and ignores the units',
+    'angle-parts': 'Judges each part of an angle instead of the whole angle',
+    'mul-makes-bigger': 'Thinks multiplying always makes a number bigger (and dividing always makes it smaller)'
   });
 
   /* ---------- print pictures (also what fact keys are made from) ---------- */
@@ -156,14 +164,15 @@
   });
 
   /* ---------- drag the cards into order ---------- */
-  function orderQ(nums, fmt, dir, h) {
+  /* noun: what the cards are (default "numbers"); why: a sentence added to the explanation */
+  function orderQ(nums, fmt, dir, h, noun, why) {
     const v = nums.map(fmt), ans = nums.slice().sort((a, b) => dir === 'up' ? a - b : b - a).map(fmt);
     let items, g = 0; do items = shuf(v); while (items.join('|') === ans.join('|') && g++ < 50);
     if (items.join('|') === ans.join('|')) items = ans.slice().reverse();
     const word = dir === 'up' ? 'least to greatest' : 'greatest to least';
-    const q = Q(`Put the numbers in order from <b>${word}</b>.`, cards(items), ans.join(', '), null,
-      `In order from ${word}: ${ans.join(dir === 'up' ? ' &lt; ' : ' &gt; ')}.`, { ia: { k: 'order', items, ans, dir } });
-    q.say = `Put the numbers in order from ${word}: ${items.join(', ')}.`;
+    const q = Q(`Put the ${noun || 'numbers'} in order from <b>${word}</b>.`, cards(items), ans.join(', '), null,
+      `In order from ${word}: ${ans.join(dir === 'up' ? ' &lt; ' : ' &gt; ')}.${why ? ' ' + why : ''}`, { ia: { k: 'order', items, ans, dir } });
+    q.say = `Put the ${noun || 'numbers'} in order from ${word}: ${items.join(', ')}.`;
     return hint(q, h || [hp('', 'Compare the biggest place first. If it is the same, compare the next place.'), hp('', `Find the ${dir === 'up' ? 'least' : 'greatest'} number first and move it to the start.`)]);
   }
   const distinct = (k, f) => { const s = new Set(); let g = 0; while (s.size < k && g++ < 400) s.add(f()); return [...s]; };
@@ -307,6 +316,170 @@
     return q;
   });
 
+  /* ================= second wave (MPA-21 roll-out) =================
+     Same four kinds of widget, with questions for the standard of each new topic. */
+  const commas = n => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
+  /* na cards that belong in box A and nb for box B, all different, mixed up. side[x] tells groupQ where each one goes. */
+  function twoSides(na, nb, fa, fb) {
+    const A = distinct(na, fa), B = distinct(nb, fb), items = shuf(A.concat(B));
+    return { items, inA: x => A.includes(x) };
+  }
+  /* how many cards per box: Easy 2 + 2, Medium 3 + 3, Hard 6 split unevenly or evenly */
+  const split = () => L([2, 2], [3, 3], pick([[2, 4], [3, 3], [4, 2]]));
+
+  /* K.CC.C.7, numbers 0–10: Easy 3 numbers that are not neighbours; Medium 4; Hard 5, sometimes greatest first */
+  const gOrderK = IA('order', () => {
+    const lv = lvOf();
+    let nums; do nums = distinct(L(3, 4, 5), () => riU(0, 10)); while (lv === 1 && nums.some((a, i) => nums.some((b, j) => i !== j && Math.abs(a - b) < 2)));
+    return orderQ(nums, String, lv === 3 && rnd() < .5 ? 'down' : 'up', [hp('', 'Count from 0 to 10. Which number do you say first?'), hp('', 'Put that card first. Then keep counting to find the next one.')]);
+  });
+  /* 1.OA.C.6, partners of 10: Easy sums that miss 10 by 2 or more; Medium sums of 8, 9, 11 or 12; Hard only 9 and 11 */
+  const gSortTen = IA('group', () => {
+    const lv = lvOf(), [na, nb] = split(), key = s => s.split(' + ').sort().join('+');
+    let S, g = 0;
+    do S = twoSides(na, nb, () => { const a = riU(1, 9); return `${a} + ${10 - a}`; },
+      () => { const sum = L(pick([5, 6, 7, 8]), pick([8, 9, 11, 12]), pick([9, 11])), a = riU(Math.max(1, sum - 9), Math.min(9, sum - 1)); return `${a} + ${sum - a}`; });
+    while (new Set(S.items.map(key)).size < S.items.length && g++ < 200);
+    return groupQ('Does it make 10? Sort the cards: <b>Makes 10</b> or <b>Does not make 10</b>?', S.items, ['Makes 10', 'Does not make 10'], S.inA,
+      'Partners of 10 are 1 and 9, 2 and 8, 3 and 7, 4 and 6, 5 and 5.',
+      [hp('', 'Think of a ten frame. Do the two numbers fill all 10 boxes with none left over?'), hp('', 'Start at the bigger number and count on. Do you stop at 10?')]);
+  });
+  /* 1.NBT.A.1, numbers to 120: Easy a stretch of 20 below 100 labelled every 5; Medium 90–110 or 100–120 labelled at the ends and
+     the middle; Hard the same stretches with only the ends labelled */
+  const gNl120 = IA('nline', () => {
+    const lv = lvOf(), lo = L(10 * riU(2, 8), pick([90, 100]), pick([90, 100])), show = L([0, 5, 10, 15, 20], [0, 10, 20], [0, 20]);
+    const ticks = Array.from({ length: 21 }, (_, i) => String(lo + i));
+    let ans; do ans = riU(1, 19); while (show.includes(ans));
+    const s = near(show, ans), k = Math.abs(ans - s), right = ans > s, val = ticks[ans];
+    const q = nlQ(`Mark <b>${val}</b> on the number line.`, ticks, show, ans,
+      `Start at ${ticks[s]} and count ${right ? 'on' : 'back'} ${k} jump${k > 1 ? 's' : ''} to reach ${val}.${lo + 20 > 100 && ans > 100 - lo ? ' After 100 the counting starts again: 101, 102, 103.' : ''}`,
+      [hp('', 'Find the numbers that are written. Each tick is 1 more.'), hp('', `Start at ${ticks[s]} and count ${right ? 'on' : 'back'} to ${val}.`)]);
+    if (k >= 2) mis(q, [[String(ans + (right ? -1 : 1)), 'nl-count-ticks', `Count the jumps, not the tick marks: from ${ticks[s]} to ${val} is ${k} jumps.`]]);
+    return q;
+  });
+  /* 2.NBT.A.1 and A.3, forms of a two-digit number: Easy expanded form (40 + 7) with the total shown; Medium number names;
+     Hard more than 9 ones (3 tens 14 ones), built with the fewest blocks, so ten ones must be traded for a ten */
+  const ONES = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'], TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+  const gBuildForm = IA('build', () => {
+    const lv = lvOf(), t = L(riU(1, 6), riU(2, 9), riU(3, 9)), o = L(riU(1, 9), riU(1, 9), riU(0, 8)), n = 10 * t + o;
+    if (lv === 3) {
+      const q = buildQ(`Build the same number as <b>${pw(t - 1, 't')} ${pw(o + 10, 'o')}</b>. Use as few blocks as you can.`, ['t', 'o'], n, { p: 't', n: t }, false,
+        `10 ones make 1 ten, so ${pw(t - 1, 't')} ${pw(o + 10, 'o')} is the same as ${pw(t, 't')} ${pw(o, 'o')}. That is ${n}.`,
+        [hp('', '10 ones can be traded for 1 ten.'), hp('', `How many tens are in ${o + 10}? How many ones are left?`)]);
+      return mis(q, [[`${t - 1},${o + 10}`, 'ignore-trade', `That makes ${n}, but fewer blocks will do it: trade 10 ones for 1 ten.`]]);
+    }
+    const q = buildQ(`Build <b>${lv === 1 ? `${10 * t} + ${o}` : `${TENS[t]}-${ONES[o]}`}</b> with tens and ones.`, ['t', 'o'], n, null, lv === 1,
+      `${lv === 1 ? `${10 * t} + ${o}` : `${cap1(TENS[t])}-${ONES[o]}`} is ${n}: ${pw(t, 't')} and ${pw(o, 'o')}.`,
+      [hp('', lv === 1 ? `How many tens make ${10 * t}?` : 'Say the number slowly. The first part tells the tens.'), hp('', `${10 * t} is ${pw(t, 't')}.`)]);
+    if (o !== t) mis(q, [[`${o},${t}`, 'pv-reversed', `That makes ${10 * o + t}. Check which part tells the tens.`]]);
+    return q;
+  });
+  /* 3.NBT.A.1, rounding: Easy to the nearest 10 (never a 5); Medium to the nearest 100, clearly on one side; Hard to the nearest
+     100 close to the middle, with the exact middle (…50 rounds up) and ones digits that point the other way */
+  const gSortRound = IA('group', () => {
+    const lv = lvOf(), p = L(10, 100, 100), k = L(riU(1, 8), riU(1, 8), riU(1, 8)), lo = k * p, hi = lo + p, [na, nb] = split();
+    const S = twoSides(na, nb, () => lo + L(riU(1, 4), riU(3, 39), 10 * riU(3, 4) + pick([5, 6, 7, 8, 9])), () => lo + L(riU(6, 9), riU(61, 97), 10 * riU(5, 6) + riU(0, 4)));
+    if (lv === 3) { const i = S.items.findIndex(x => !S.inA(x)); if (!S.items.includes(lo + 50)) S.items[i] = lo + 50; }
+    const q = groupQ(`Round each number to the nearest <b>${p}</b>. Sort the cards: <b>${lo}</b> or <b>${hi}</b>?`, S.items.map(String), [`Rounds to ${lo}`, `Rounds to ${hi}`], x => +x - lo < p / 2,
+      `The middle of ${lo} and ${hi} is ${lo + p / 2}. Numbers below the middle round to ${lo}. Numbers at the middle or above round to ${hi}.`,
+      [hp('', `Which number is halfway between ${lo} and ${hi}?`), hp('', `Is the number below ${lo + p / 2}? Then it is closer to ${lo}.`)]);
+    if (lv === 3) { const w = q.ia.items.map(x => +x % 10 >= 5 ? 'B' : 'A').join(''); if (w !== q.ia.ans) mis(q, [[w, 'round-wrong-digit', 'To round to the nearest 100, look at the tens digit, not the ones digit.']]); }
+    return q;
+  });
+  /* 3.OA.D.9, patterns in the multiplication table: is the product even or odd? Easy facts of 2 and 5; Medium 2, 5 and 9;
+     Hard any factors 3–9, where most even products have one odd factor */
+  const gSortProd = IA('group', () => {
+    const [na, nb] = split(), key = s => s.split(' × ').sort().join('×');
+    const fact = even => () => { let a, b; do { a = L(pick([2, 5]), pick([2, 5, 9]), riU(3, 9)); b = L(riU(1, 9), riU(2, 9), riU(3, 9)); } while ((a * b % 2 === 0) !== even || (lvOf() === 3 && even && a % 2 === 0 && b % 2 === 0)); return rnd() < .5 ? `${a} × ${b}` : `${b} × ${a}`; };
+    let S, g = 0; do S = twoSides(na, nb, fact(true), fact(false)); while (new Set(S.items.map(key)).size < S.items.length && g++ < 200);
+    const q = groupQ('Is the product even or odd? Sort the facts: <b>Even product</b> or <b>Odd product</b>?', S.items, ['Even product', 'Odd product'], S.inA,
+      'If a factor is even, the product makes pairs, so it is even. The product is odd only when both factors are odd.',
+      [hp('', 'Work out each product and look at its ones digit: 0, 2, 4, 6 or 8 means even.'), hp('', 'Look for a pattern: what happens when one factor is even?')]);
+    const w = q.ia.items.map(x => x.split(' × ').some(f => +f % 2) ? 'B' : 'A').join('');
+    if (w !== q.ia.ans) mis(q, [[w, 'odd-factor-odd', 'One odd factor is not enough. The product is odd only when both factors are odd: 3 × 4 = 12 is even.']]);
+    return q;
+  });
+  /* 3.NF.A.3d, comparing fractions: Easy the same denominator; Medium 3 and Hard 4 with the same numerator (Hard sometimes greatest first) */
+  const gOrderFrac3 = IA('order', () => {
+    const lv = lvOf();
+    if (lv === 1) {
+      const d = pick([4, 6, 8]);
+      return orderQ(distinct(3, () => riU(1, d - 1)), n => `${n}/${d}`, 'up', [hp('', `All the pieces are the same size: ${d === 4 ? 'fourths' : d === 6 ? 'sixths' : 'eighths'}.`), hp('', 'More pieces of the same size make a bigger fraction.')], 'fractions', 'The pieces are the same size, so more pieces make a bigger fraction.');
+    }
+    const n = L(1, pick([1, 2, 3]), pick([1, 2])), ds = shuf([2, 3, 4, 6, 8].filter(d => d > n)).slice(0, L(3, 3, 4)), dir = lv === 3 && rnd() < .5 ? 'down' : 'up';
+    const lab = new Map(ds.map(d => [n / d, `${n}/${d}`]));
+    const q = orderQ(ds.map(d => n / d), v => lab.get(v), dir, [hp('', 'The top numbers are the same, so compare the size of the pieces.'), hp('', 'Cutting a whole into more pieces makes each piece smaller.')], 'fractions', 'The number of pieces is the same. The more parts the whole is cut into, the smaller each piece is.');
+    return mis(q, [[q.ia.ans.slice().reverse().join('|'), 'bigger-denominator', 'A bigger bottom number means more pieces in the whole, so each piece is smaller: 1/8 is less than 1/2.']]);
+  });
+  /* 4.NBT.A.2, multi-digit numbers: Easy 3 five-digit numbers with different first digits; Medium 4 six-digit numbers with the same
+     first digit; Hard 4, where the number with the biggest first digit has fewer digits */
+  const gOrderBig = IA('order', () => {
+    const lv = lvOf(); let nums;
+    if (lv === 1) nums = shuf([1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 3).map(d => d * 10000 + riU(0, 9999));
+    else if (lv === 2) { const d = riU(1, 9); nums = shuf([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 4).map(t => d * 100000 + t * 10000 + riU(0, 9999)); }
+    else { const d = riU(1, 5), t = riU(0, 9); nums = [riU(60000, 99999), riU(6, 9) * 1000 + riU(0, 999), d * 100000 + t * 10000 + 1000 * riU(0, 4) + riU(0, 999), d * 100000 + t * 10000 + 1000 * riU(5, 9) + riU(0, 999)]; }
+    const q = orderQ(nums, commas, lv === 3 && rnd() < .5 ? 'down' : 'up', [hp('', 'First count the digits. A whole number with more digits is bigger.'), hp('', 'Same number of digits? Compare the first place where they are different.')]);
+    const w = nums.map(commas).sort((x, y) => (x < y ? -1 : 1) * (q.ia.dir === 'up' ? 1 : -1));
+    if (lv === 3 && w.join('|') !== q.ia.ans.join('|')) mis(q, [[w.join('|'), 'first-digit-only', 'Count the digits first: 102,000 has 6 digits, so it is bigger than 98,000, even though 9 is bigger than 1.']]);
+    return q;
+  });
+  /* 4.NF.A.2, the benchmark 1/2: Easy fractions far from 1/2; Medium any; Hard fractions just below or just above 1/2 */
+  const HALF = { 1: [['1/4', '1/6', '1/8', '1/10', '2/10', '1/5'], ['3/4', '5/6', '7/8', '9/10', '8/10', '4/5']],
+    2: [['1/3', '2/5', '2/6', '3/8', '2/8', '3/10', '4/10', '4/12', '5/12'], ['2/3', '3/5', '4/6', '5/8', '6/8', '7/10', '6/10', '8/12', '7/12']],
+    3: [['2/5', '3/8', '4/10', '5/12', '45/100', '48/100', '49/100'], ['3/5', '5/8', '6/10', '7/12', '55/100', '52/100', '51/100']] };
+  const gSortHalf = IA('group', () => {
+    const H2 = HALF[lvOf()], [na, nb] = split(), S = twoSides(na, nb, () => H2[0][riU(0, H2[0].length - 1)], () => H2[1][riU(0, H2[1].length - 1)]), [n, d] = (S.items.find(x => x.split('/')[1] % 2 === 0) || S.items[0]).split('/').map(Number);   /* explain one with an even bottom number when there is one */
+    return groupQ('Compare each fraction to 1/2. Sort the fractions: <b>Less than 1/2</b> or <b>Greater than 1/2</b>?', S.items, ['Less than 1/2', 'Greater than 1/2'], S.inA,
+      `A fraction equals 1/2 when the top is half of the bottom. Half of ${d} is ${d / 2}, and ${n} is ${2 * n < d ? 'less' : 'more'} than that, so ${n}/${d} is ${2 * n < d ? 'less' : 'greater'} than 1/2.`,
+      [hp('', 'Find half of the bottom number.'), hp('', 'Is the top number less than half of the bottom number, or more?')]);
+  });
+  /* 4.MD.A.1 and 5.MD.A.1, measurements in two units: Easy 3 cards; Medium 4; Hard 4 that are close together. Grade 4 uses whole
+     numbers only; Grade 5 Hard has a decimal (1.5 km). dec: the decimal version */
+  const UNITS = [['m', 'cm', 100], ['km', 'm', 1000], ['kg', 'g', 1000], ['L', 'mL', 1000], ['ft', 'in', 12], ['hr', 'min', 60]];
+  const gOrderUnits = dec => IA('order', () => {
+    const lv = lvOf(), hardDec = dec && lv === 3, [U, u, f] = pick(hardDec ? UNITS.slice(0, 4) : UNITS), k = riU(2, 6), step = f === 12 ? 1 : f === 60 ? 5 : f / 20;
+    const big = v => [v, `${+(v / f).toFixed(2)} ${U}`], small = v => [v, `${commas(v)} ${u}`];
+    let cs;
+    if (lv === 1) cs = [big(k * f), big((k + 2) * f), small((k + 1) * f - step * riU(1, 4))];
+    else if (lv === 2) cs = [big(k * f), big((k + 1) * f), small(k * f + step * riU(2, 8)), small(k * f - step * riU(2, 8))];
+    else cs = [big(k * f), hardDec ? big(k * f + f / 2) : big((k + 1) * f), small(k * f + step * riU(1, 4)), small(k * f - step * riU(1, 4))];
+    const lab = new Map(cs), num = s => +s.split(' ')[0].replace(/,/g, ''), dir = lv === 3 && rnd() < .5 ? 'down' : 'up';
+    const q = orderQ(cs.map(c => c[0]), v => lab.get(v), dir, [hp('', `Change every card to the same unit: 1 ${U} = ${commas(f)} ${u}`), hp('', `${cs[0][1]} = ${commas(cs[0][0])} ${u}`)], 'measurements',
+      `1 ${U} = ${commas(f)} ${u}, so ${cs[0][1]} = ${commas(cs[0][0])} ${u}${hardDec ? ` and ${cs[1][1]} = ${commas(cs[1][0])} ${u}` : ''}.`);
+    /* read-aloud says the whole word: "385 centimeters", not "385 cm" */
+    const SAY = { m: 'meter', cm: 'centimeter', km: 'kilometer', kg: 'kilogram', g: 'gram', L: 'liter', mL: 'milliliter', ft: 'foot', in: 'inch', hr: 'hour', min: 'minute' }, many = { ft: 'feet', in: 'inches' };
+    q.say = `Put the measurements in order from ${dir === 'up' ? 'least to greatest' : 'greatest to least'}: ${q.ia.items.map(x => { const [v, un] = x.split(' '); return `${v} ${many[un] || SAY[un] + 's'}`; }).join(', ')}.`;
+    const w = cs.map(c => c[1]).sort((x, y) => (num(x) - num(y)) * (dir === 'up' ? 1 : -1));
+    if (w.join('|') !== q.ia.ans.join('|')) mis(q, [[w.join('|'), 'ignore-units', `Look at the units too. Change ${U} to ${u} first: 1 ${U} = ${commas(f)} ${u}.`]]);
+    return q;
+  });
+  /* 4.MD.C.5–7, 4.G.A.1, acute or obtuse: Easy tens far from 90°; Medium any size; Hard an angle given as two parts to add */
+  const gSortAngle = IA('group', () => {
+    const lv = lvOf(), [na, nb] = split();
+    const two = s => { const a = riU(25, 65); return `${a}° + ${s - a}°`; };
+    const S = twoSides(na, nb, () => L(`${10 * riU(1, 6)}°`, `${riU(15, 85)}°`, two(riU(75, 88))), () => L(`${10 * riU(12, 17)}°`, `${riU(95, 170)}°`, two(riU(92, 110))));
+    const q = groupQ(`${lv === 3 ? 'Each card shows the two parts of one angle. ' : ''}Sort the angles: <b>Acute</b> or <b>Obtuse</b>?`, S.items, ['Acute', 'Obtuse'], S.inA,
+      `An acute angle is less than 90°. An obtuse angle is more than 90° and less than 180°.${lv === 3 ? ' Add the two parts to find the whole angle.' : ''}`,
+      [hp('', lv === 3 ? 'Add the two parts first.' : 'A square corner is 90°.'), hp('', 'Less than 90° is acute. More than 90° is obtuse.')]);
+    if (lv === 3) mis(q, [[q.ia.ans.replace(/B/g, 'A'), 'angle-parts', 'Each part is less than 90°, but the whole angle is both parts together. Add them first.']]);
+    return q;
+  });
+  /* 5.NF.B.5 and B.7, multiplication as scaling: does the answer come out less or greater than the number you start with? Decide without working it
+     out. Easy unit fractions and whole numbers; Medium proper and improper fractions; Hard factors close to 1, mixed numbers and
+     dividing by a whole number or a unit fraction */
+  const gSortScale = IA('group', () => {
+    const n = L(pick([6, 8, 10, 12]), pick([12, 20, 24]), pick([12, 24, 36, 48])), [na, nb] = split(), d = () => pick([3, 4, 5, 6, 8]);
+    const S = twoSides(na, nb,
+      () => { const x = d(); return L(`${n} × 1/${x}`, `${n} × ${riU(1, x - 1)}/${x}`, rnd() < .35 ? `${n} ÷ ${pick([2, 3, 4])}` : `${n} × ${x - 1}/${x}`); },
+      () => { const x = d(); return L(`${n} × ${riU(2, 9)}`, `${n} × ${x + riU(1, x - 1)}/${x}`, rnd() < .35 ? `${n} ÷ 1/${pick([2, 3, 4])}` : rnd() < .5 ? `${n} × ${x + 1}/${x}` : `${n} × 1 1/${x}`); });
+    const q = groupQ(`Do not work it out. Will the answer be <b>less than ${n}</b> or <b>greater than ${n}</b>?`, S.items, [`Less than ${n}`, `Greater than ${n}`], S.inA,
+      `Multiplying ${n} by a number less than 1 gives less than ${n}. Multiplying by a number greater than 1 gives more than ${n}.${lvOf() === 3 ? ' Dividing by a fraction less than 1 gives more, because you count how many small parts fit.' : ''}`,
+      [hp('', 'Look at the second number. Is it less than 1 or greater than 1?'), hp('', `${n} × 1 = ${n}. Taking only part of ${n} gives less.`)]);
+    const w = q.ia.items.map(x => x.includes('×') ? 'B' : 'A').join('');
+    if (w !== q.ia.ans) mis(q, [[w, 'mul-makes-bigger', `Multiplying does not always make a number bigger: ${n} × 1/2 is only half of ${n}.`]]);
+    return q;
+  });
+
   /* ---------- scoring ---------- */
   function check(q, v) {
     const ia = q && q.ia; if (!ia || v == null) return false;
@@ -325,8 +498,10 @@
   /* the answer as a widget value (for the content audit and tests) */
   function ansValue(q) { const ia = q.ia; return ia.k === 'nline' ? String(ia.ans) : ia.k === 'order' ? ia.ans.join('|') : ia.k === 'group' ? ia.ans : ia.std.join(','); }
 
-  /* ---------- pilot topics ---------- */
-  const IAS = { k5: [gSortK], k10: [gBuildK], g1_8: [gBuild1], g1_9: [gNlWhole, gOrder100], g2_4: [gSortEO], g2_10: [gBuild2, gOrder1000], g2_15: [gNlWhole], g3_9: [gNlFrac], g4_7: [gSortMult], g4_12: [gNlDec], g5_1: [gOrderDec, gNlDec3], g5_10: [gNlMixed], k9: [gNlK] };
+  /* ---------- topics ---------- */
+  const IAS = { k5: [gSortK], k10: [gBuildK], g1_8: [gBuild1], g1_9: [gNlWhole, gOrder100], g2_4: [gSortEO], g2_10: [gBuild2, gOrder1000], g2_15: [gNlWhole], g3_9: [gNlFrac], g4_7: [gSortMult], g4_12: [gNlDec], g5_1: [gOrderDec, gNlDec3], g5_10: [gNlMixed], k9: [gNlK],
+    k4: [gOrderK], g1_3: [gSortTen], g1_7: [gNl120], g2_5: [gBuildForm], g3_1: [gSortRound], g3_5: [gSortProd], g3_10: [gOrderFrac3], g4_1: [gOrderBig], g4_8: [gSortHalf],
+    g4_13: [gOrderUnits(false)], g4_15: [gSortAngle], g5_11: [gSortScale], g5_13: [gOrderUnits(true)] };
   Object.entries(IAS).forEach(([id, gs]) => { const t = T.find(x => x.id === id); if (t) { t.gens = t.gens.concat(gs); t.i = gs; } });
   MP.IA_TOPICS = Object.keys(IAS).filter(id => T.some(t => t.id === id));
 

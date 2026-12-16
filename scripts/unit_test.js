@@ -19,6 +19,7 @@
      i18n.js      translation engine (MPA-25): exact and pattern entries, noun gender, sentence-by-sentence with no half-translated
                   text, HTML segments and the blank, previous-word context, learner names kept, comma-decimal locales; Spanish
                   read-aloud maths (speech.js); every topic name has a Spanish title
+     errlog.js    problem log (MPA-31): names, quoted data, addresses and full user agents never kept; same problem counted once
                   notes.js / activities.js: entry shape, real topic ids, no raw HTML characters in notes, every K–5 topic covered
    Run: node scripts/unit_test.js   (exit 1 on any failure; CI runs it in the content-audit job) */
 'use strict';
@@ -148,7 +149,14 @@ ok(/official/.test(ic) && ic.endsWith('END:VCALENDAR\r\n'), 'calendar reminds to
 globalThis.window = globalThis;
 ['curriculum.js', 'curriculum35.js', 'qtypes.js', 'variety.js', 'interact.js'].forEach(f => require(path.join(__dirname, '..', f)));
 const { IA: IAM, IA_TOPICS } = globalThis.MP;
-eq(IA_TOPICS.length, 13, 'thirteen pilot topics (MPA-12 added K Topic 9 and G5 Topic 10)');
+eq(IA_TOPICS.length, 26, '26 topics with hands-on questions (13 pilot topics, 13 from the roll-out)');
+eq(['K', '1', '2', '3', '4', '5'].map(g => IA_TOPICS.filter(id => MP.T.find(x => x.id === id).g === g).length >= 4), [true, true, true, true, true, true], 'every grade has at least four topics with hands-on questions');
+/* the size a card stands for, worked out from its label alone (numbers with commas, fractions, measurements in their smaller unit) */
+const UNIT = { m: 100, cm: 1, km: 1e6, kg: 1000, g: 1, L: 1000, mL: 1, ft: 12, in: 1, hr: 60, min: 1 };
+const cardSize = (x, all) => {
+  const [v, u] = x.replace(/,/g, '').split(' '), n = v.includes('/') ? v.split('/')[0] / v.split('/')[1] : +v;
+  return u ? n * (u === 'm' && all.some(y => / km$/.test(y)) ? 1000 : UNIT[u]) : n;
+};
 /* MPA-12: number-line placement in every grade K–5 */
 eq(['K', '1', '2', '3', '4', '5'].filter(g => IA_TOPICS.some(id => { const t = MP.T.find(x => x.id === id); return t.g === g && t.i.some(f => f.ia === 'nline'); })).length, 6, 'every grade K–5 has a number-line placement question');
 ok(IA_TOPICS.every(id => { const t = MP.T.find(x => x.id === id); return t.i && t.i.length && t.i.every(f => f.ia && t.gens.includes(f)); }), 'pilot topics list their hands-on generators (topic.i)');
@@ -165,7 +173,7 @@ IA_TOPICS.forEach(id => {
       if (q.c || !q.a || /undefined|NaN/.test(q.t + q.a + q.e + q.v)) iaBad.push(where + ' broken text');
       if (q.m && Object.keys(q.m).some(k => IAM.check(q, k))) iaBad.push(where + ' a misconception tag is a right answer');
       if (ia.k === 'nline') { if (ia.show.includes(ia.ans) || ia.ans <= 0 || ia.ans >= ia.ticks.length - 1) iaBad.push(where + ' answer tick is labelled or an end'); if (IAM.check(q, String(ia.ans + 1))) iaBad.push(where + ' wrong tick accepted'); }
-      if (ia.k === 'order') { if (ia.items.join('|') === right) iaBad.push(where + ' starts in order'); if (new Set(ia.items).size !== ia.items.length || ia.items.length < 3) iaBad.push(where + ' duplicate or too few cards'); const nm = ia.ans.map(Number); if (nm.some((x, i) => i && (ia.dir === 'up' ? x <= nm[i - 1] : x >= nm[i - 1]))) iaBad.push(where + ' answer not sorted'); }
+      if (ia.k === 'order') { if (ia.items.join('|') === right) iaBad.push(where + ' starts in order'); if (new Set(ia.items).size !== ia.items.length || ia.items.length < 3) iaBad.push(where + ' duplicate or too few cards'); const nm = ia.ans.map(x => cardSize(x, ia.ans)); if (nm.some(isNaN)) iaBad.push(where + ' card size not readable'); if (nm.some((x, i) => i && (ia.dir === 'up' ? x <= nm[i - 1] : x >= nm[i - 1]))) iaBad.push(where + ' answer not sorted'); }
       if (ia.k === 'group') { if (!/A/.test(ia.ans) || !/B/.test(ia.ans)) iaBad.push(where + ' one box is empty'); if (IAM.check(q, ia.ans.replace(/./g, c => c === 'A' ? 'B' : 'A'))) iaBad.push(where + ' swapped boxes accepted'); }
       if (ia.k === 'build') {
         if (ia.std.some(x => x < 0 || x > IAM.CAP)) iaBad.push(where + ' needs more than 19 blocks of a kind');
@@ -181,6 +189,19 @@ const bq = MP.makeOne('g1_8', MP.T.find(x => x.id === 'g1_8').gens.indexOf(IAM.g
 const bt = bq.ia.target;
 ok(IAM.check(bq, `${Math.floor(bt / 10) - 1},${bt % 10 + 10}`) || bt < 10, 'build accepts a traded ten when no exact count is asked');
 ok(!IAM.check(bq, `${Math.floor(bt / 10)},${bt % 10 + 1}`), 'build rejects the wrong total');
+/* roll-out topics: every sorting answer is worked out again from the card text, not from how the question was made */
+const val = x => { const f = y => { const [w, r] = y.includes(' ') ? y.split(' ') : ['0', y]; return +w + (r.includes('/') ? r.split('/')[0] / r.split('/')[1] : +r); }; const [a, op, b] = x.split(/ ([×÷+]) /); return op ? (op === '×' ? f(a) * f(b) : op === '÷' ? f(a) / f(b) : f(a) + f(b)) : f(a); };
+const inA = {
+  g1_3: x => val(x) === 10, g3_1: (x, b) => { const [lo, hi] = b.map(s => +s.match(/\d+/)[0]); return Math.round(+x / (hi - lo)) * (hi - lo) === lo; },
+  g3_5: x => val(x) % 2 === 0, g4_8: x => val(x) < .5, g4_15: x => val(x.replace(/°/g, '')) < 90, g5_11: (x, b) => val(x) < +b[0].match(/\d+/)[0]
+};
+const sortBad = [];
+Object.entries(inA).forEach(([id, f]) => { const gi = MP.T.find(x => x.id === id).gens.findIndex(g => g.ia === 'group'); [1, 2, 3].forEach(lv => { for (let s = 0; s < 150; s++) {
+  const { ia } = MP.makeOne(id, gi, 900 + s * 17 + lv, lv);
+  if (new Set(ia.items).size !== ia.items.length || ia.items.length !== (lv === 1 ? 4 : 6)) sortBad.push(`${id} L${lv} cards ${ia.items}`);
+  ia.items.forEach((x, i) => { if (f(x, ia.bins) !== (ia.ans[i] === 'A')) sortBad.push(`${id} L${lv} ${x} in the wrong box`); if ({ g4_8: .5, g4_15: 90 }[id] === val(x.replace(/°/g, ''))) sortBad.push(`${id} L${lv} ${x} is on the boundary`); });
+} }); });
+eq(sortBad.slice(0, 5), [], 'roll-out sorting answers are right when worked out from the cards');
 const pr3 = MP.makeOne('g4_7', MP.T.find(x => x.id === 'g4_7').gens.indexOf(IAM.gens.gSortMult), 11, 3);
 ok(pr3.ia.items.every((x, i) => (pr3.ia.ans[i] === 'A') === IAM.isPrime(+x)), 'prime sorting is right');
 
@@ -227,6 +248,64 @@ ok(kq.length === 30 && kq.every(q => /Only one way works/.test(q.e)), 'knights p
 /* cryptarithm: rebuild the sum from the solution printed in the explanation */
 const cq = []; for (let s = 0; s < 200 && cq.length < 40; s++) { const q = MP.makeOne('ka56_6', 5, s, 3); if (/letter stands/.test(q.t)) cq.push(q); }
 ok(cq.length === 40 && cq.every(q => { const m = q.e.match(/Check: ([\d + ]+) = (\d+)\./); return m && m[1].split(' + ').reduce((a, x) => a + +x, 0) === +m[2]; }), 'cryptarithm checks add up');
+/* MPA-31: the six older families that do not re-check themselves (number patterns, repeating patterns, who-has-what, fruit equations, angles,
+   two-group counts) are solved here from the printed question alone, by trying every case or from the rule the numbers show */
+{
+  const bare = h => String(h).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(), done = {}, bad = [];
+  const perms = a => a.length < 2 ? [a] : a.flatMap((x, i) => perms([...a.slice(0, i), ...a.slice(i + 1)]).map(r => [x, ...r]));
+  const solve = {
+    seq(q) {
+      const m = bare(q.t).match(/^(?:What number comes next\?|A pattern starts like this:) ([\d, ]+), …(?: What is the (\d+)\w\w number)?/); if (!m) return;
+      const v = m[1].split(',').map(Number), n = m[2] ? +m[2] : v.length + 1, d = v.slice(1).map((x, i) => x - v[i]), dd = d.slice(1).map((x, i) => x - d[i]), all = a => a.every(x => x === a[0]);
+      const fit = [];
+      if (all(d)) fit.push(a => a[a.length - 1] + d[0]);
+      else if (all(dd)) fit.push(a => 2 * a[a.length - 1] - a[a.length - 2] + dd[0]);
+      else if (v.every((x, i) => !i || x * v[0] === v[i - 1] * v[1])) fit.push(a => a[a.length - 1] * v[1] / v[0]);
+      else if (d.every((x, i) => x === d[i % 2])) fit.push(a => a[a.length - 1] + d[(a.length - 1) % 2]);
+      if (!fit.length) return 'no rule fits'; while (v.length < n) v.push(fit[0](v)); return v[n - 1];
+    },
+    repeat(q) {
+      const t = bare(q.t), which = t.match(/^The pattern repeats forever\. Which shape is number (\d+)/), many = t.match(/^The pattern repeats forever\. How many (\S+) are there in the first (\d+) shapes/); if (!which && !many) return;
+      const p = bare(q.v).split(' ').filter(x => x !== '…'); let len = 1; while (!p.every((x, i) => x === p[i % len])) len++;
+      return which ? p[(which[1] - 1) % len] : Array.from({ length: +many[2] }, (_, i) => p[i % len]).filter(x => x === many[1]).length;
+    },
+    logic(q) {
+      const m = bare(q.t).match(/^(.+?) each (?:have a different pet|eat a different fruit|wear a different color hat|play a different sport): (.+?)\. (.+) (?:Which \w+ goes with (\w+)\?|Who goes with (?:the )?(\w+)(?: hat)?\?)$/); if (!m) return;
+      const cut = x => x.replace(/,? and /, ', ').split(', ').map(y => y.replace(/^an? /, '')), who = cut(m[1]), items = cut(m[2]);
+      const clues = m[3].split('. ').map(c => { const w = c.replace(/\.$/, '').split(' '), it = w.filter(x => items.includes(x))[0]; return { i: who.indexOf(w[0]), it, pos: !/ not /.test(c) }; });
+      if (clues.some(c => c.i < 0 || !c.it)) return 'clue not understood';
+      const fit = perms(items).filter(r => clues.every(c => (r[c.i] === c.it) === c.pos)), ans = new Set(fit.map(r => m[4] ? r[who.indexOf(m[4])] : who[r.indexOf(m[5])]));
+      return ans.size === 1 ? [...ans][0] : `${ans.size} answers possible`;
+    },
+    fruit(q) {
+      if (!/^Each fruit stands for a whole number/.test(bare(q.t))) return;
+      const lines = q.v.replace(/<\/?(div|b)\b[^>]*>/g, '').split('<br>').map(x => x.trim().split(' = ')), want = lines.pop()[0], eqs = lines.map(([l, r]) => [l.split(' + '), +r]), em = [...new Set(eqs.flatMap(e => e[0]))], ans = new Set();
+      /* any whole numbers at all, 0 too: a fruit can be at most the smallest total it is part of */
+      const co = eqs.map(([l, r]) => [em.map(e => l.filter(x => x === e).length), r]), top = em.map((_, k) => Math.min(...co.filter(([c]) => c[k]).map(([c, r]) => Math.floor(r / c[k])))), v = em.map(() => 0);
+      const go = k => { if (k === em.length) { if (co.every(([c, r]) => c.reduce((x, n, i) => x + n * v[i], 0) === r)) ans.add(v[em.indexOf(want)]); return; } for (let x = 0; x <= top[k]; x++) { v[k] = x; go(k + 1); } v[k] = 0; };
+      go(0); return ans.size === 1 ? [...ans][0] : `${[...ans]} possible`;
+    },
+    angle(q) {
+      const t = bare(q.t); let m;
+      if ((m = t.match(/^An isosceles triangle .* sides is (\d+)°/))) { for (let b = 1; b < 90; b++) if (2 * b + +m[1] === 180) return b; }
+      if ((m = t.match(/in the ratio (\d+) : (\d+) : (\d+)\./))) { for (let u = 1; u < 180; u++) if (u * (+m[1] + +m[2] + +m[3]) === 180) return u * Math.max(m[1], m[2], m[3]); }
+      if ((m = t.match(/along a straight line .* are (\d+)° and (\d+)°/))) return 180 - m[1] - m[2];
+      if ((m = t.match(/clock at (\d+) o'clock/))) return Math.min(m[1] * 30, 360 - m[1] * 30);
+    },
+    groups(q) {
+      const t = bare(q.t), x = t.match(/ has (\d+) children\. (\d+) like \w+, (\d+) like \w+, and (\d+) like both\. How many like neither/), y = t.match(/^In a group of (\d+) children, (\d+) like \w+, (\d+) like \w+, and (\d+) like neither\. How many like \w+ but not/); if (!x && !y) return;
+      /* try every size of the overlap */
+      const [T, A, B, z] = (x || y).slice(1).map(Number); for (let both = 0; both <= Math.min(A, B); both++) { const none = T - A - B + both; if (none >= 0 && (x ? both === z : none === z)) return x ? none : A - both; }
+      return 'no case fits';
+    }
+  };
+  CT.forEach(t => t.gens.forEach((_, gi) => [1, 2, 3].forEach(lv => { for (let s = 0; s < 40; s++) {
+    const q = MP.makeOne(t.id, gi, 61000 + s * 19 + lv, lv);
+    for (const [k, f] of Object.entries(solve)) { const r = f(q); if (r === undefined) continue; done[k] = (done[k] || 0) + 1; if (String(r) !== String(q.a).replace(/,/g, '')) bad.push(`${t.id} type ${gi} L${lv} ${k}: solved ${r}, answer ${q.a}: ${bare(q.t).slice(0, 160)} ${bare(q.v).slice(0, 80)}`); break; }
+  } })));
+  eq(bad.slice(0, 5), [], 'contest answers match when solved again from the question');
+  ok(Object.keys(solve).every(k => done[k] > 100), 'every one of the six families was solved again: ' + JSON.stringify(done));
+}
 /* MPA-43: contest problems tag typical wrong answers (posts vs gaps, steps done forward, halving unequal parts, …): every tag is a
    known misconception id with a message, never the answer, and in multiple choice the tagged value is one of the choices */
 let mBad = [], mTag = 0; const mIds = new Set();
@@ -591,6 +670,34 @@ require(path.join(__dirname, '..', 'install.js'));
   const names = Object.values(ACTS).map(a => a.name);
   eq(names.filter((x, i) => names.indexOf(x) !== i), [], 'activity names are unique');
   ok(GRADES.length > 0, 'grades loaded');
+}
+
+/* ---------- errlog.js (MPA-31): problem log with no personal data ---------- */
+{
+  require(path.join(__dirname, '..', 'errlog.js'));
+  const E = globalThis.MPERR, kids = ['Mia', 'Ana María', 'Al'];
+  eq(E.clean("Cannot read properties of undefined (reading 'lvs')", kids), "Cannot read properties of undefined (reading 'lvs')", 'code words in an error are kept');
+  eq(E.clean('Uncaught TypeError: no topic for Mia', kids), 'Uncaught TypeError: no topic for (name)', 'a learner name is replaced');
+  ok(!/Ana|María/.test(E.clean('bad profile ana maría: x', kids)), 'names with spaces, accents or other case are replaced');
+  ok(/Also/.test(E.clean('Also broken', kids)), 'a short name is not replaced inside another word');
+  eq(E.clean('Unexpected token \'a\', "{"name":"Zed Smith"" is not valid JSON', []).includes('Smith'), false, 'saved data quoted by a JSON error is dropped');
+  eq(E.clean('note "my son cannot see it" failed', []), 'note "…" failed', 'quoted free text is dropped');
+  ok(!/Zed/.test(E.clean('cut short "Zed Smith was', [])), 'an unfinished quote is dropped');
+  ok(!/@|example/.test(E.clean('mail me@example.com', [])), 'e-mail addresses are dropped');
+  eq(E.clean('Failed to load https://site.example/a/app.js?x=secret now', []), 'Failed to load (app.js) now', 'web addresses keep only the file name');
+  ok(E.clean('x '.repeat(900), []).length <= 160, 'long messages are cut');
+  eq([E.file('https://a.b/c/app.js?v=1'), E.file('https://a.b/secret'), E.file('')], ['app.js', '', ''], 'file name only');
+  eq([E.screen('#/q/g2_8?l=1'), E.screen(''), E.screen('#/w?c=4-c-x'), E.screen('#/x/Mia%20Smith/hello')], ['q/g2_8', 'home', 'w', 'x'], 'screen is the route and topic only');
+  const UA = { 'Chrome 128 / Android': 'Mozilla/5.0 (Linux; Android 14; SM-X200) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36', 'Safari 17 / iPad': 'Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1', 'Edge 127 / Windows': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36 Edg/127.0.0.0' };
+  Object.entries(UA).forEach(([want, ua]) => eq(E.browser(ua), want, 'browser family and device kind only'));
+  const e1 = { m: 'a', w: 'app.js:1:1', p: 'home', v: '1', b: 'x', d: '2026-12-01' };
+  const l2 = E.push(E.push([], e1), Object.assign({}, e1, { d: '2026-12-02' }));
+  eq([l2.length, l2[0].n, l2[0].d], [1, 2, '2026-12-02'], 'the same problem is one entry with a count and the last day');
+  eq(E.push(l2, Object.assign({}, e1, { v: '2' })).length, 2, 'a new build starts a new entry');
+  let many = []; for (let i = 0; i < 50; i++) many = E.push(many, Object.assign({}, e1, { m: 'm' + i }));
+  eq([many.length, many[E.MAX - 1].m], [E.MAX, 'm49'], 'only the newest problems are kept');
+  eq([E.valid(null), E.valid('x'), E.valid([1, null, { m: 5, n: 1 }, { m: 'ok', n: 2, extra: 'Mia' }])], [[], [], [{ m: 'ok', w: '', p: '', v: '', b: '', n: 2, d: '' }]], 'damaged storage is ignored and unknown fields are dropped');
+  ok(/app\.js:1:1/.test(E.text(l2)) && /2×/.test(E.text(l2)), 'report text lists place and count');
 }
 
 console.log(`${n - fails}/${n} checks passed`);

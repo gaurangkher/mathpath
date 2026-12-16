@@ -184,7 +184,13 @@ carries `q.ia` (see the file header); `q.v` is the print version, so worksheets 
 place-value chart, and the answer key prints the answer. Build accepts any blocks that make the number unless the question asks for an
 exact count ("Build 43 using exactly 3 tens"). Levels: Easy has more labels on the number line, fewer cards and the running total of
 blocks; Hard has only the end labels, numbers made from the same digits to order (or greatest first), uneven sorts with a trickier rule and a trade in build.
-Pilot topics (`MP.IA_TOPICS`): K Topics 5, 9 and 10, G1 Topics 8–9, G2 Topics 4, 10 and 15, G3 Topic 9, G4 Topics 7 and 12, G5 Topics 1 and 10.
+The second wave adds 13 topics, each with a question type written for its own standard: ordering numbers to 10 (K Topic 4), partners of 10
+(G1 Topic 3), the number line to 120 (G1 Topic 7), building a number from its expanded form, its name or more than 9 ones (G2 Topic 5), rounding
+to a box (G3 Topic 1), even and odd products (G3 Topic 5), ordering fractions (G3 Topic 10), ordering multi-digit numbers (G4 Topic 1), comparing
+to 1/2 (G4 Topic 8), ordering measurements in two units (G4 Topic 13, G5 Topic 13), acute or obtuse (G4 Topic 15) and multiplying as scaling
+(G5 Topic 11). New mix-ups tracked: looking at the wrong digit when rounding, ignoring units, comparing only first digits, “one odd factor
+makes an odd product”, judging the parts of an angle, and “multiplying always makes bigger”.
+First topics (all 26 are in `MP.IA_TOPICS`): K Topics 5, 9 and 10, G1 Topics 8–9, G2 Topics 4, 10 and 15, G3 Topic 9, G4 Topics 7 and 12, G5 Topics 1 and 10.
 Their generators are appended to the topic and listed in `topic.i`; question 6 of each practice round (slot 5 of each 10 in worksheets)
 is a hands-on one. The audit fails (`no-hands-on`) if a pilot round has none or a hands-on answer key does not score as right; the unit
 tests generate every type at every level, and the browser test plays each kind once with real keyboard and pointer input.
@@ -283,6 +289,12 @@ free text or identifiers, and nothing is sent: the grown-up can view, download o
 reviews shared files in `tools/analytics-dashboard.html` (open the file in a browser; each file is checked by `MP.AN.validate()`).
 Event plan and privacy notes: `docs/analytics.md`.
 
+Problem log (MPA-31): `errlog.js`, loaded first. Uncaught errors, unhandled promise rejections and app files that did not load are kept on this
+device (`mathpath:v1:errors`, at most 20, the same problem counted once) with the message, file and line, screen, build version, and browser family.
+Learner names, quoted text, addresses, the time of day and the full user agent are left out, and nothing is sent: Grown-ups → **App
+problems** lists them, and a grown-up can copy the list for the team or clear it. If the app cannot open at all, the page says so and offers
+“Try again”.
+
 Languages (MPA-25): `i18n.js` translates each screen as it is drawn from tables such as `i18n_es.js` (Spanish, US), so the app
 and the question generators stay in English and answers, progress and worksheet codes never depend on the language. Each learner
 has a language (Grown-ups → Settings, or the picker on "Who's learning today?"), and the Grown-ups pages can use their own. Text
@@ -302,6 +314,7 @@ node scripts/ui_test.js --grade 2       # one grade; also --topics g2_8,g3_9, --
 npm i --no-save axe-core
 node scripts/a11y_audit.js              # WCAG 2.2 AA audit: axe-core rules, picture text alternatives, keyboard, target size, display options
 node scripts/offline_test.js            # builds the site; offline after a first visit, no service worker + no other sites (store wrapper), manifest icons and screenshots
+node scripts/perf_test.js --check       # performance budget on a simulated low-end tablet (limits in scripts/perf_budget.json; --runs N, --md FILE, --json FILE)
 node scripts/store_screenshots.js       # store screenshot sets and feature graphic in dist/store/ (--manifest also refreshes icons/screen-*.png)
 ```
 
@@ -313,6 +326,14 @@ grown-up PIN and dashboard. It also opens “Show me how” after a missed quest
 the play page, a story adventure and a fact game (MPA-15). It opens every short lesson and steps through it (MPA-20), and backs up,
 restores (with a lowered-stars file and a hostile file), deletes all data and reloads with unreadable saved data (MPA-32). It plays a Kindergarten round with a Spanish learner (MPA-25). Any JavaScript or console error fails it. CI runs it as the `ui-test` job, one shard per grade, next to
 `content-audit`; the Netlify deploy on `main` now waits for both.
+
+Performance budget (MPA-31): `scripts/perf_test.js` builds the site and opens it in Chromium with a 6× slower CPU and a 1.6 Mbit/s, 150 ms
+connection. It checks the download size, time to the first screen, the next visit offline, starting a round, the next question and
+opening a worksheet against `scripts/perf_budget.json`; it is not in CI yet: `git apply docs/ci-perf-budget.patch`
+adds the `perf-budget` job and makes the deploy wait for it. The contest
+brute-force checks run in `scripts/unit_test.js` (it turns on `MP.debug`, so a contest generator solves its problem a second way; the six families
+without a built-in check are solved again from the printed question). Still open
+in MPA-31: a staging site.
 
 ## Notes
 

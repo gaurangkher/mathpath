@@ -643,6 +643,16 @@
       <div class="row"><button class="btn alt sm" data-act="repcopy">📋 Copy the list</button><button class="btn alt sm" data-act="repclear">Clear the list</button></div><textarea id="repOut" class="txt" rows="4" readonly hidden></textarea>`;
   }
 
+  /* ---------- problem log (MPA-31) ---------- errors the app ran into on this device (errlog.js); shown to grown-ups, never sent */
+  const ERRS = window.MPERR;
+  function errRows() {
+    const list = ERRS.read();
+    if (!list.length) return '<p class="muted" style="margin:0">No problems recorded. If MathPath runs into an error on this device, it is listed here so you can send it to the MathPath team.</p>';
+    return `<p class="muted" style="margin:0">Errors MathPath ran into on this device. The list stays on this device and is never sent automatically. It has no names, answers or typed text. Copy it and send it to the MathPath team so the problem can be fixed.</p>
+      <table class="prog"><tr><th>Problem</th><th>Times</th></tr>${list.slice().reverse().map(e => `<tr><td><small class="muted">${esc(e.d)} · ${esc(e.p)} · ${esc(e.b)}</small><br><span style="overflow-wrap:anywhere">${esc(e.m)}</span>${e.w ? `<br><small>${esc(e.w)}</small>` : ''}</td><td>${e.n}</td></tr>`).join('')}</table>
+      <div class="row"><button class="btn alt sm" data-act="errcopy">📋 Copy the problems</button><button class="btn alt sm" data-act="errclear">Clear the problems</button></div><textarea id="errOut" class="txt" rows="4" readonly hidden aria-label="Problem list"></textarea>`;
+  }
+
   /* ---------- placement check (MPA-11) ----------
      A short staircase across Kindergarten to Grade 5. Each step is a block of 3 Medium questions from 3 different strands
      of one grade (PROBE: operations, place value or fractions, and measurement or geometry). It starts at Grade 2, or at the
@@ -1578,6 +1588,7 @@
         ${me() && !listMisses().length ? '<p class="muted" style="margin:0;font-size:.9rem">🎯 A worksheet from mistakes appears here once there are missed questions on the review list.</p>' : ''}</div>
       ${me() ? `<div class="card stack"><h3 style="margin:0">🧭 Placement check</h3>${me().place && me().place.grade ? `<p style="margin:0">Last result (${new Date(me().place.date).toLocaleDateString()}): start in <b>${gradeOf(me().place.grade).name}</b> with ${me().place.topics.map(topic).filter(Boolean).map(t => `<a href="#/t/${t.id}">${esc(t.name)}</a>`).join(', ')}. ${me().place.right} of ${me().place.n} answers were right.</p>` : `<p class="muted" style="margin:0">${me().place && me().place.skipped ? 'Skipped: the learner chose where to start.' : 'Not taken yet.'} The check takes about 6 to 15 questions and never changes stars.</p>`}<div class="row"><a class="btn alt sm" href="#/place">🧭 ${me().place && me().place.grade ? 'Take it again' : 'Take the check'}</a></div></div>` : ''}
       <div class="card stack"><h3 style="margin:0">🚩 Reported questions (${(store.reports || []).length})</h3>${repRows()}</div>
+      ${ERRS ? `<div class="card stack"><h3 style="margin:0">🛠️ App problems (${ERRS.read().length})</h3>${errRows()}</div>` : ''}
       ${me() ? `<div class="card stack"><h3 style="margin:0">🤔 Common mix-ups</h3><p class="muted" style="margin:0">Wrong answers that match a typical mistake. Useful for choosing what to practice together.</p>${misRows()}</div>` : ''}
       <div class="card">${rows}<button class="btn alt sm" data-act="reset" style="margin-top:14px">Reset progress for this learner</button></div>
       <p class="muted" style="font-size:.85rem">Progress is stored only on this device (see Back up and restore above). Grade 1, 2, 3 and 5 topic titles and order follow enVisionMath Common Core (Pearson, 2012–2015). Kindergarten and Grade 4 use the 14- and 16-topic Common Core lists from secondary sources and may differ slightly from your edition. Questions are original practice items, not copied from the books. MathPath is an independent project and is not affiliated with or endorsed by Pearson or Savvas Learning Company.</p></div>`;
@@ -1676,6 +1687,12 @@
       return;
     }
     if (a === 'repclear') { if (confirm('Clear the list of reported questions on this device?')) { store.reports = []; save(); viewGrown(); } return; }
+    if (a === 'errcopy') {
+      const txt = ERRS.text(ERRS.read()), ta = document.getElementById('errOut'), show = () => { ta.hidden = false; ta.value = txt; ta.select(); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(() => { el.textContent = '✅ Copied'; }, show); else show();
+      return;
+    }
+    if (a === 'errclear') { ERRS.clear(); return viewGrown(); }
     if (a === 'placeskip') { me().place = Object.assign({}, me().place && me().place.grade ? me().place : {}, { skipped: Date.now() }); save(); return /^#?\/?$/.test(location.hash) ? viewHome() : go('/'); }
     if (a === 'mgo') { M.i = +el.dataset.i; M.confirm = false; return drawMock(); }
     if (a === 'mch') { M.ans[M.i] = M.ans[M.i] === el.dataset.v ? '' : el.dataset.v; return drawMock(); }

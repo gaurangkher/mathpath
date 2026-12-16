@@ -1,0 +1,6 @@
+{
+  "note": "Performance budget (MPA-31), checked by scripts/perf_test.js. Sizes in KB; times in milliseconds on the simulated low-end tablet. Raise a number only on purpose, in a commit that says why.",
+  "device": { "cpuSlowdown": 6, "downloadKbps": 1600, "uploadKbps": 750, "latencyMs": 150, "width": 800, "height": 1280 },
+  "size": { "totalGzipKB": 420, "scriptGzipKB": 410, "scriptRawKB": 1300, "requests": 32 },
+  "time": { "firstPaint": 1500, "ready": 4500, "readyOffline": 1500, "startRound": 500, "nextQuestion": 150, "worksheet": 1000 }
+}

@@ -1,0 +1,45 @@
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+index 1a2739e..af9ab77 100644
+--- a/.github/workflows/build.yml
++++ b/.github/workflows/build.yml
+@@ -51,7 +51,7 @@ jobs:
+       - uses: actions/setup-node@v4
+         with:
+           node-version: '22'
+-      - name: Unit tests (daily goal and streak, contest skills map)
++      - name: Unit tests (helpers, and every contest generator re-solved a second way)
+         run: node scripts/unit_test.js
+       - name: Audit question content
+         run: node scripts/content_audit.js --check --md --json content-audit.json
+@@ -125,10 +125,30 @@ jobs:
+       - name: Offline and wrapper test
+         run: node scripts/offline_test.js
+ 
++  perf-budget:
++    # MPA-31: builds the site as shipped and measures it on a simulated low-end tablet (slow CPU and slow mobile connection):
++    # download size, first screen, next visit offline, starting a round, next question, opening a worksheet. Fails when a number is
++    # over scripts/perf_budget.json. The table is on the run's Summary page.
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++      - uses: actions/setup-node@v4
++        with:
++          node-version: '22'
++      - name: Install Playwright Chromium
++        run: |
++          npm install --no-save --no-package-lock playwright@1.49.1
++          npx playwright install --with-deps chromium
++      - name: Performance budget
++        run: node scripts/perf_test.js --check --md perf.md
++      - name: Report
++        if: always()
++        run: cat perf.md >> "$GITHUB_STEP_SUMMARY" || true
++
+   deploy:
+     # Uploads the zip built above to Netlify. Runs only for pushes to main (not PRs or tags)
+     # and only after the build job succeeded.
+-    needs: [build, content-audit, ui-test, a11y-audit, offline-test]
++    needs: [build, content-audit, ui-test, a11y-audit, offline-test, perf-budget]
+     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+     runs-on: ubuntu-latest
+     concurrency:
