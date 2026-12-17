@@ -60,7 +60,9 @@ problems at Hard (MPA-48). Needs only Node.js.
 CI runs it as the `content-audit` job and fails the build on any ERROR; the report is on the workflow run's Summary page.
 
 Level profiles: generators say what Easy / Medium / Hard mean with `L(e, m, h)`, `pair()` and `diff()` in
-`curriculum.js` (see the comment there). Medium is unchanged. Practice rounds de-duplicate by `factKeys()`
+`curriculum.js` (see the comment there), or give each level its own range with `rl([lo, hi], [lo, hi], [lo, hi])`; `band(lo, hi)` and
+`lpick(list)` are for ranges and lists fixed by the topic. Every K–5 generator does this now; the old lean toward one end of a shared
+range is left only in the contest generators, and the audit fails (`implicit-level`) if a K–5 one uses it. Medium is unchanged. Practice rounds de-duplicate by `factKeys()`
 (the math, not the HTML), cap repeated answers at 2 per 10, and skip facts the learner saw in their last
 ~3 rounds of the topic (`profile.seen`).
 

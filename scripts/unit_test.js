@@ -205,6 +205,23 @@ eq(sortBad.slice(0, 5), [], 'roll-out sorting answers are right when worked out 
 const pr3 = MP.makeOne('g4_7', MP.T.find(x => x.id === 'g4_7').gens.indexOf(IAM.gens.gSortMult), 11, 3);
 ok(pr3.ia.items.every((x, i) => (pr3.ia.ans[i] === 'A') === IAM.isPrime(+x)), 'prime sorting is right');
 
+/* ---------- explicit level profiles (MPA-44) ---------- */
+{
+  const T5 = MP.T.filter(t => /^[K1-5]$/.test(t.g)), txt = q => q.t.replace(/<[^>]*>/g, ''), gen = (id, gi, lv, k = 200) => Array.from({ length: k }, (_, s) => MP.makeOne(id, gi, 50 + s * 31 + lv, lv));
+  const lean = []; T5.forEach(t => t.gens.forEach((f, gi) => { const b = MP.skews(); [1, 3].forEach(lv => { for (let s = 0; s < 10; s++) MP.makeOne(t.id, gi, 60 + s, lv); }); if (MP.skews() > b) lean.push(`${t.id}#${gi}`); }));
+  eq(lean, [], 'every K–5 question type has level ranges of its own');
+  const gap = (id, gi, lv) => gen(id, gi, lv).map(q => q.c.map(Number)).map(([a, b]) => Math.abs(a - b));
+  ok(gap('k4', 1, 1).every(d => d >= 2) && gap('k4', 1, 3).every(d => d <= 2), 'comparing numbers to 10: Easy numbers are apart, Hard numbers are close');
+  ok(gen('g1_9', 1, 3).every(q => new Set(q.c.map(x => x[0])).size === 1), 'ordering to 99 at Hard: the tens match, so the ones decide');
+  ok(gen('g3_3', 0, 3).every(q => { const [a, b] = txt(q).match(/\d+/g).map(Number); return a % 10 + b % 10 >= 10 && a + b <= 999; }), 'three-digit addition at Hard always regroups and stays within 999');
+  const tri = [1, 2, 3].flatMap(lv => gen('g3_13', 0, lv)).filter(q => /triangle/.test(q.t)).map(q => txt(q).match(/\d+/g).map(Number).sort((a, b) => a - b));
+  ok(tri.length > 50 && tri.every(([a, b, c]) => a + b > c), 'perimeter triangles can exist (two sides are longer than the third)');
+  const mins = [1, 2, 3].flatMap(lv => gen('g3_12', 2, lv));
+  ok(mins.every(q => txt(q).match(/:(\d+)/g).every(m => +m.slice(1) < 60) && +q.a > 0), 'elapsed time never shows 60 minutes past the hour');
+  const isP = x => { for (let d = 2; d * d <= x; d++) if (x % d === 0) return false; return x > 1; };
+  ok([1, 2, 3].flatMap(lv => gen('g4_7', 2, lv)).every(q => (q.a === 'prime') === isP(+txt(q).match(/\d+/)[0])), 'prime or composite is right up to 99');
+}
+
 /* ---------- contest.js: hint ladder, named strategies, new problem families (MPA-27) ---------- */
 require(path.join(__dirname, '..', 'contest.js'));
 MP.debug = true;   /* generators re-solve every problem a second way (brute force, unfolding, column addition …) and throw on a mismatch */

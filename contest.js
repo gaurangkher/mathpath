@@ -8,7 +8,7 @@
 (function (root) {
   'use strict';
   const MP = root.MP, H = MP._h, T = MP.T;
-  const { ri, pick, shuf, rnd, Q, S, MINUS, NAMES } = H;
+  const { ri, pickSkew: pick, shuf, rnd, Q, S, MINUS, NAMES } = H;
   const riU = MP.riU, L = () => MP.lv();
   const X = '×';
   const chk = (a, b, m) => { if (a !== b && MP.debug) throw new Error('CHECK ' + m + ': ' + a + ' vs ' + b); };

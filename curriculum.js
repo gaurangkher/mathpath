@@ -15,18 +15,20 @@
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
-  /* difficulty level: 1 = easy (smaller numbers), 2 = medium (default, unchanged), 3 = hard (larger numbers).
-     Wide ranges are skewed toward the low or high end; the range bounds never change, so answers stay valid. */
-  let _lv = 2;
+  /* difficulty level: 1 = easy, 2 = medium (default), 3 = hard. Every K-5 generator says what its levels mean (MPA-44, see rl / band / lpick below).
+     ri on a wide range and pickSkew lean toward the low or high end of the SAME range. Only the contest generators and the
+     choice of question type still use that lean; ri counts it in _skews so the content audit can fail a K-5 generator that does. */
+  let _lv = 2, _skews = 0;
   const lv = () => _lv;
   const riU = (a, b) => a + Math.floor(rnd() * (b - a + 1));
   const ri = (a, b) => {
     let u = rnd();
-    if (_lv !== 2 && b - a >= 4) u = _lv === 1 ? Math.pow(u, 2.4) : 1 - Math.pow(1 - u, 2.4);
+    if (_lv !== 2 && b - a >= 4) { _skews++; u = _lv === 1 ? Math.pow(u, 2.4) : 1 - Math.pow(1 - u, 2.4); }
     return a + Math.floor(u * (b - a + 1));
   };
-  /* lists of 4+ items are usually ordered simplest-first, so easy leans toward the start and hard toward the end */
-  const pick = a => {
+  /* pick is even at every level. pickSkew: lists of 4+ items are usually ordered simplest-first, so easy leans toward the start and hard toward the end */
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  const pickSkew = a => {
     let u = rnd();
     if (_lv !== 2 && a.length >= 4) u = _lv === 1 ? Math.pow(u, 1.8) : 1 - Math.pow(1 - u, 1.8);
     return a[Math.floor(u * a.length)];
@@ -41,6 +43,22 @@
        diff(lo, max, hmax)  a − b with the same profile; Hard bridging means the ones digit of a is smaller than b (13 − 5).
      Dependent operands are drawn from the level's target region, never by skewing each draw on its own. */
   const L = (e, m, h) => _lv === 1 ? e : _lv === 3 ? h : m;
+  /*   rl(e, m, h)       a whole number from the level's own range, each given as [lo, hi] (h may be left out when Hard has its own branch)
+       band(lo, hi)      for ranges fixed by the topic or its standard: Easy the lower three quarters, Medium all of it, Hard the upper three
+                         quarters (a range of 10 numbers or fewer, like 0 to 5, stays whole: levels then differ by the form of the question)
+       lpick(list)       from a list ordered simplest first: Easy the first 60%, Medium all of it, Hard the last 60%
+     Each draws exactly one random number, so a Medium worksheet code keeps giving the same questions. */
+  const rl = (e, m, h) => { const r = L(e, m, h || m); return riU(r[0], r[1]); };
+  const band = (lo, hi) => { const w = hi - lo > 9 ? Math.round((hi - lo) * .25) : 0; return riU(L(lo, lo, lo + w), L(hi - w, hi, hi)); };
+  const lpick = a => { const k = Math.ceil(a.length * .6); return pick(L(a.slice(0, k), a, a.slice(a.length - k))); };
+  /* a number to compare with a: Easy and Medium anywhere in lo–hi (Easy differs in the first digit); Hard shares a's first digit, so
+     the next place decides */
+  const rival = (a, lo, hi) => {
+    const w = 10 ** (String(hi).length - 1), f = Math.floor(a / w);
+    if (_lv === 3) return riU(Math.max(lo, f * w), Math.min(hi, f * w + w - 1));
+    let b = riU(lo, hi); while (_lv === 1 && Math.floor(b / w) === f) b = riU(lo, hi);
+    return b;
+  };
   const BR = .75;   /* share of bridging facts at Hard when the Hard range is within 20 */
   function pair(lo, max, hmax) {
     if (_lv === 3) {
@@ -340,21 +358,24 @@
   }
 
   /* ---------- generators ---------- */
-  const gCount = (lo, hi) => () => { const n = ri(lo, hi), em = pick(EM); return Q('How many?', objs(em, n), n, nChoices(n, { min: 0, max: Math.max(10, hi + 2), spread: 2 }), `Touch and count each one. There are ${n}.`, { say: 'How many?' }); };
-  const gFrame = (lo, hi) => () => { const n = ri(lo, hi); return Q('How many dots are in the ten frame?', tenFrame(n), n, nChoices(n, { min: 0, max: 10, spread: 2 }), `${n} dots. ${10 - n} empty spaces make 10.`); };
+  const gCount = (lo, hi) => () => { const n = rl([lo, hi > 10 ? hi - 1 : hi], [lo, hi], [hi > 10 ? lo + 2 : lo, hi]), em = pick(EM); return Q('How many?', objs(em, n), n, nChoices(n, { min: 0, max: Math.max(10, hi + 2), spread: L(4, 2, 2) }), `Touch and count each one. There are ${n}.`, { say: 'How many?' }); };
+  const gFrame = (lo, hi) => () => { const n = band(lo, hi); return Q('How many dots are in the ten frame?', tenFrame(n), n, nChoices(n, { min: 0, max: 10, spread: L(4, 2, 2) }), `${n} dots. ${10 - n} empty spaces make 10.`); };
+  /* two different numbers to compare: Easy at least 2 apart, Medium any, Hard 1 or 2 apart */
+  const twoNums = (lo, hi) => { const a = riU(lo, hi), bad = b => a === b || (_lv === 1 && Math.abs(a - b) < 2) || (_lv === 3 && Math.abs(a - b) > 2); let b = riU(lo, hi); while (bad(b)) b = riU(lo, hi); return [a, b]; };
   const gMoreFewer = (lo, hi) => () => {
-    let a = ri(lo, hi), b = ri(lo, hi); while (a === b) b = ri(lo, hi);
+    const [a, b] = twoNums(lo, hi);
     const more = rnd() < .5, em = pick(EM);
     const v = `<div class="two"><div class="grp"><b>A</b>${objs(em, a)}</div><div class="grp"><b>B</b>${objs(em, b)}</div></div>`;
     return Q(`Which group has <b>${more ? 'more' : 'fewer'}</b>?`, v, more ? (a > b ? 'A' : 'B') : (a < b ? 'A' : 'B'), ['A', 'B'], `A has ${a}. B has ${b}.`);
   };
   const gGreater = max => () => {
-    let a = ri(0, max), b = ri(0, max); while (a === b) b = ri(0, max);
+    const [a, b] = twoNums(0, max);
     const g = rnd() < .5;
     return Q(`Which number is <b>${g ? 'greater' : 'less'}</b>?`, `<div class="big2"><span>${a}</span><span>${b}</span></div>`, g ? Math.max(a, b) : Math.min(a, b), [a, b], `${Math.max(a, b)} is greater than ${Math.min(a, b)}.`);
   };
   const gNeighbor = (lo, hi) => () => {
-    const t = pick(['after', 'before', 'between']), n = ri(lo + 1, hi - 1);
+    /* Easy: counting forward. Hard: counting back or filling the gap */
+    const t = pick(L(['after', 'after', 'between', 'before'], ['after', 'before', 'between'], ['before', 'before', 'between', 'after'])), n = band(lo + 1, hi - 1);
     if (t === 'after') return Q(`What number comes <b>after</b> ${n}?`, '', n + 1, nChoices(n + 1, { min: lo, max: hi + 1, spread: 2 }), `Counting: ${n}, ${n + 1}.`);
     if (t === 'before') return Q(`What number comes <b>before</b> ${n}?`, '', n - 1, nChoices(n - 1, { min: Math.max(0, lo - 1), max: hi, spread: 2 }), `Counting: ${n - 1}, ${n}.`);
     return Q(`What number is <b>between</b> ${n - 1} and ${n + 1}?`, '', n, nChoices(n, { min: lo, max: hi, spread: 2 }), `${n - 1}, ${n}, ${n + 1}.`);
@@ -368,7 +389,7 @@
     return Q(`${a} ${MINUS} ${b} = {_}`, objs(em, a, 5, b), a - b, choice ? nChoices(a - b, { min: 0, max: Math.max(max, a), spread: 2 }) : null, `Start with ${a}. Take away ${b} (the faded ones). ${a - b} are left.`);
   };
   const gPartner10 = choice => () => {
-    const a = ri(1, 9), b = 10 - a;
+    const a = rl([4, 9], [1, 9], [1, 7]), b = 10 - a;
     return Q(`${a} and {_} make 10.`, tenFrame(a), b, choice ? nChoices(b, { min: 0, max: 10, spread: 2 }) : null, `${a} dots + ${b} empty spaces fill the frame to make 10.`);
   };
   const gDecompose = () => {
@@ -376,14 +397,14 @@
     return Q(`You have ${a}. You need ${n}. How many more? {_}`, objs(em, a), n - a, nChoices(n - a, { min: 0, max: 10, spread: 2 }), `${a} and ${n - a} make ${n}.`);
   };
   const gTeen = () => {
-    const e = ri(1, 9);
+    const e = rl([1, 6], [1, 9], [3, 9]);
     if (_lv === 3) return Q(`${10 + e} = 10 + {_}`, tenFrame(10), e, nChoices(e, { min: 1, max: 9, spread: 2 }), `${10 + e} is one ten and ${e} ones, so ${10 + e} = 10 + ${e}.`);
     return Q(`10 and ${e} is {_}`, `<div class="two">${tenFrame(10)}${tenFrame(e)}</div>`, 10 + e, nChoices(10 + e, { min: 11, max: 19, spread: 2 }), `One full ten and ${e} ones make ${10 + e}.`);
   };
   const gSkip = (steps, maxv, choice) => () => {
     const step = pick(steps);
     let start;
-    if (step === 1) start = ri(1, maxv - 6); else start = step * ri(step >= 100 ? 1 : 0, Math.max(1, Math.floor((maxv - step * 5) / step)));
+    if (step === 1) start = band(1, maxv - 6); else start = step * band(step >= 100 ? 1 : 0, Math.max(1, Math.floor((maxv - step * 5) / step)));
     if (step === 1 && maxv <= 20 && start < 1) start = 1;
     const seq = [0, 1, 2, 3, 4].map(i => start + i * step), bi = ri(1, 4), ans = seq[bi];
     const txt = seq.map((n, i) => i === bi ? '{_}' : n).join(', ');
@@ -402,12 +423,13 @@
   };
   const gSides = set => () => { const s = pick(set), n = SH2[s]; return Q('How many sides does this shape have?', shape(s), n, nChoices(n, { min: 3, max: 8, spread: 2 }), `A ${s} has ${n} sides.`); };
   const gLonger = () => {
-    const a = ri(3, 12); let b = ri(3, 12); while (Math.abs(a - b) < 2) b = ri(3, 12);
+    /* Easy at least 4 units apart, Hard only 2 or 3 */
+    const far = L([4, 9], [2, 9], [2, 3]), a = riU(3, 12), off = b => Math.abs(a - b) < far[0] || Math.abs(a - b) > far[1]; let b = riU(3, 12); while (off(b)) b = riU(3, 12);
     const lg = rnd() < .5;
     return Q(`Which is <b>${lg ? 'longer' : 'shorter'}</b>?`, bars2(a, b), lg ? (a > b ? 'A' : 'B') : (a < b ? 'A' : 'B'), ['A', 'B'], `A is ${a} units long and B is ${b} units long.`);
   };
   const gSort = () => {
-    const ems = shuf(EM).slice(0, 3), cnt = ems.map(() => ri(1, 5)), list = [];
+    const ems = shuf(EM).slice(0, 3), cnt = ems.map(() => rl([1, 4], [1, 5], [2, 6])), list = [];
     ems.forEach((e, i) => { for (let k = 0; k < cnt[i]; k++) list.push(e); });
     const v = '<div class="objs mix">' + shuf(list).map(e => `<span class="o">${e}</span>`).join('') + '</div>';
     const t = ri(0, 2);
@@ -447,11 +469,11 @@
     return Q(`${a} + ${a + 1} = {_}`, '', 2 * a + 1, null, `Near doubles: ${a} + ${a} = ${2 * a}, then 1 more is ${2 * a + 1}.`);
   };
   const gMake10 = () => {
-    const a = ri(6, 9), b = ri(11 - a, 9), need = 10 - a;
+    const a = rl([8, 9], [6, 9], [6, 8]), b = riU(11 - a, L(6, 9, 9)), need = 10 - a;
     return Q(`${a} + ${b} = {_}`, '', a + b, null, `Make a ten: ${a} + ${need} = 10, then 10 + ${b - need} = ${a + b}.`);
   };
   const gTensOnes = () => {
-    const t = ri(1, 9), o = ri(0, 9), n = t * 10 + o, k = ri(0, 2);
+    const t = rl([1, 5], [1, 9], [4, 9]), o = riU(0, 9), n = t * 10 + o, k = ri(0, 2);
     const swap = o ? [o * 10 + t, 'digit-swap', `The tens come first. ${t} tens and ${o} ones is ${n}, not ${o * 10 + t}.`] : null;
     if (k === 0) return mis(Q('What number do the blocks show?', baseTen(0, t, o), n, nChoices(n, { min: 10, max: 99, spread: 3, unit: rnd() < .5 ? 1 : 10 }), `${t} tens and ${o} ones is ${n}.`),
       [swap, [t + o, 'blocks-as-ones', `Each long block is a ten, worth 10. Count the tens by 10s: ${t * 10}, then add ${o} ones.`]].filter(Boolean), true);
@@ -459,18 +481,19 @@
     return mis(Q(`${t} tens and ${o} ones = {_}`, '', n, null, `${t * 10} + ${o} = ${n}.`), [swap, [t + o, 'tens-as-ones', `${t} tens is ${t * 10}, not ${t}. Then add ${o} ones.`]].filter(Boolean));
   };
   const gCompareNum = (lo, hi) => () => {
-    const a = ri(lo, hi); let b = rnd() < .2 ? a : ri(lo, hi);
+    const a = band(lo, hi), b = rnd() < .2 ? a : rival(a, lo, hi);
     const ans = a < b ? '<' : a > b ? '>' : '=';
     return mis(Q('Which symbol goes in the circle?', `<div class="big2">${a} <span class="circ">○</span> ${b}</div>`, ans, ['<', '>', '='], `${a} is ${ans === '<' ? 'less than' : ans === '>' ? 'greater than' : 'equal to'} ${b}.`),
       ans === '=' ? [] : [[ans === '<' ? '>' : '<', 'symbol-reversed', symWhy(Math.max(a, b), ans)]]);
   };
   const gOrder3 = (lo = 100, hi = 999) => () => {
-    const s = new Set(); while (s.size < 3) s.add(ri(lo, hi));
+    /* Hard: all three share the first digit, so the next place decides */
+    const s = new Set(), first = _lv === 3 ? band(lo, hi) : 0; while (s.size < 3) s.add(_lv === 3 ? rival(first, lo, hi) : band(lo, hi));
     const arr = [...s], g = rnd() < .5;
     return Q(`Which number is the <b>${g ? 'greatest' : 'least'}</b>?`, '', g ? Math.max(...arr) : Math.min(...arr), arr, lo >= 100 ? 'Compare hundreds first, then tens, then ones.' : 'Compare the tens first. If the tens match, compare the ones.');
   };
   const gMoreLess = (lo, hi, steps, dir) => () => {
-    const st = pick(steps), more = dir ? dir === 'more' : rnd() < .5; let n = ri(lo, hi);
+    const st = pick(steps), more = dir ? dir === 'more' : rnd() < .5; let n = band(lo, hi);
     if (!more && n - st < 0) n += st;
     const how = st === 1 ? 'Count on or back by 1' : st === 10 ? 'The tens digit changes by 1' : 'The hundreds digit changes by 1';
     const place = st === 1 ? 'ones' : st === 10 ? 'tens' : 'hundreds', off = st === 1 ? 10 : st / 10;
@@ -484,9 +507,9 @@
       const a = riU(11, 79), b = 10 * riU(1, Math.floor((99 - a) / 10)); return mis(Q(`${a} + ${b} = {_}`, '', a + b, null, `Add the tens: ${a} + ${b} = ${a + b}. The ones stay the same.`), [[a + b / 10, 'tens-as-ones', `${b} is ${b / 10} ten${b > 10 ? 's' : ''}, so the tens digit goes up by ${b / 10}. The ones stay the same.`]]);
     }
     const m = ri(0, 2);
-    if (m === 0) { const a = 10 * ri(1, 5), b = 10 * ri(1, 4); return Q(`${a} + ${b} = {_}`, '', a + b, null, `${a / 10} tens + ${b / 10} tens = ${(a + b) / 10} tens = ${a + b}.`); }
-    if (m === 1) { const a = ri(11, 60), b = 10 * ri(1, Math.floor((99 - a) / 10)); return mis(Q(`${a} + ${b} = {_}`, '', a + b, null, `Add the tens: ${a} + ${b} = ${a + b}.`), [[a + b / 10, 'tens-as-ones', `${b} is ${b / 10} ten${b > 10 ? 's' : ''}, so the tens digit goes up by ${b / 10}. The ones stay the same.`]]); }
-    const a = ri(11, 89), b = ri(1, Math.min(9, 99 - a)); return Q(`${a} + ${b} = {_}`, '', a + b, null, `${a} + ${b} = ${a + b}.`);
+    if (m === 0) { const a = 10 * rl([1, 3], [1, 5]), b = 10 * rl([1, 3], [1, 4]); return Q(`${a} + ${b} = {_}`, '', a + b, null, `${a / 10} tens + ${b / 10} tens = ${(a + b) / 10} tens = ${a + b}.`); }
+    if (m === 1) { const a = rl([11, 40], [11, 60]), b = 10 * riU(1, Math.min(L(3, 9, 9), Math.floor((99 - a) / 10))); return mis(Q(`${a} + ${b} = {_}`, '', a + b, null, `Add the tens: ${a} + ${b} = ${a + b}.`), [[a + b / 10, 'tens-as-ones', `${b} is ${b / 10} ten${b > 10 ? 's' : ''}, so the tens digit goes up by ${b / 10}. The ones stay the same.`]]); }
+    const a = rl([11, 49], [11, 89]), b = riU(1, Math.min(L(5, 9, 9), 99 - a)); return Q(`${a} + ${b} = {_}`, '', a + b, null, `${a} + ${b} = ${a + b}.`);
   };
   const gSubTens = () => {
     /* Hard (MPA-44, 1.NBT.C.6): 2-digit − 1-digit across a ten (53 − 6), or 2-digit − multiple of ten (84 − 30) */
@@ -494,19 +517,19 @@
       if (rnd() < .5) { const a = riU(21, 99), b = riU(a % 10 + 1, 9); if (a % 10 < b && a - b > 9) return mis(Q(`${a} ${MINUS} ${b} = {_}`, '', a - b, null, `Not enough ones. ${a} ${MINUS} ${a % 10} = ${a - a % 10}, then take away ${b - a % 10} more: ${a - b}.`), misSub(a, b)); }
       const a = riU(31, 99), b = 10 * riU(1, Math.floor((a - 1) / 10)); return mis(Q(`${a} ${MINUS} ${b} = {_}`, '', a - b, null, `Take away ${b / 10} ${b / 10 === 1 ? 'ten' : 'tens'}: ${a} ${MINUS} ${b} = ${a - b}. The ones stay the same.`), [[a - b / 10, 'tens-as-ones', `${b} is ${b / 10} ten${b > 10 ? 's' : ''}. Take them from the tens digit; the ones stay the same.`]]);
     }
-    if (rnd() < .5) { const a = 10 * ri(2, 9), b = 10 * ri(1, a / 10 - 1); return Q(`${a} ${MINUS} ${b} = {_}`, '', a - b, null, `${a / 10} tens ${MINUS} ${b / 10} tens = ${(a - b) / 10} tens = ${a - b}.`); }
-    const a = ri(21, 99), b = 10 * ri(1, Math.floor((a - 1) / 10)); return mis(Q(`${a} ${MINUS} ${b} = {_}`, '', a - b, null, `Take away ${b / 10} ${b / 10 === 1 ? 'ten' : 'tens'}: ${a} ${MINUS} ${b} = ${a - b}. The ones stay the same.`), [[a - b / 10, 'tens-as-ones', `${b} is ${b / 10} ten${b > 10 ? 's' : ''}. Take them from the tens digit; the ones stay the same.`]]);
+    if (rnd() < .5) { const a = 10 * rl([2, 5], [2, 9]), b = 10 * riU(1, a / 10 - 1); return Q(`${a} ${MINUS} ${b} = {_}`, '', a - b, null, `${a / 10} tens ${MINUS} ${b / 10} tens = ${(a - b) / 10} tens = ${a - b}.`); }
+    const a = rl([21, 59], [21, 99]), b = 10 * riU(1, Math.floor((a - 1) / 10)); return mis(Q(`${a} ${MINUS} ${b} = {_}`, '', a - b, null, `Take away ${b / 10} ${b / 10 === 1 ? 'ten' : 'tens'}: ${a} ${MINUS} ${b} = ${a - b}. The ones stay the same.`), [[a - b / 10, 'tens-as-ones', `${b} is ${b / 10} ten${b > 10 ? 's' : ''}. Take them from the tens digit; the ones stay the same.`]]);
   };
   const gPartner5 = () => {
     if (_lv === 3) { const n = riU(6, 9), a = riU(1, n - 1); return Q(`${a} and {_} make ${n}.`, '', n - a, nChoices(n - a, { min: 0, max: 9, spread: 2 }), `${a} and ${n - a} make ${n}.`); }
-    const a = ri(0, 5), b = 5 - a; return Q(`${a} and {_} make 5.`, objs(pick(EM), a), b, nChoices(b, { min: 0, max: 5, spread: 2 }), `${a} and ${b} make 5.`); };
+    const a = rl([1, 5], [0, 5]), b = 5 - a; return Q(`${a} and {_} make 5.`, objs(pick(EM), a), b, nChoices(b, { min: 0, max: 5, spread: 2 }), `${a} and ${b} make 5.`); };
   const gThinkAdd = () => {
-    let c, b; if (_lv === 3) [c, b] = diff(2, 18, 18); else { c = ri(6, 18); b = ri(2, Math.min(9, c - 1)); }
+    let c, b; if (_lv === 3) [c, b] = diff(2, 18, 18); else { c = rl([6, 13], [6, 18]); b = riU(2, Math.min(L(5, 9, 9), c - 1)); }
     const a = c - b; return Q(`${c} ${MINUS} ${b} = {_}`, `<div class="big2" style="font-size:1.4rem">Think: ${b} + ? = ${c}</div>`, a, null, `${b} + ${a} = ${c}, so ${c} ${MINUS} ${b} = ${a}.`);
   };
   const gSortMost = () => {
     const ems = shuf(EM).slice(0, 3); let cnt;
-    do { cnt = ems.map(() => ri(1, 6)); } while (new Set(cnt).size < 3);
+    do { cnt = ems.map(() => rl([1, 5], [1, 6], [3, 7])); } while (new Set(cnt).size < 3);
     const list = []; ems.forEach((e, i) => { for (let k = 0; k < cnt[i]; k++) list.push(e); });
     const v = '<div class="objs mix">' + shuf(list).map(e => `<span class="o">${e}</span>`).join('') + '</div>', most = rnd() < .5, idx = cnt.indexOf(most ? Math.max(...cnt) : Math.min(...cnt));
     return Q(`Which group has the <b>${most ? 'most' : 'fewest'}</b>?`, v, ems[idx], ems, `Count each group: ${ems.map((e, i) => cnt[i] + ' ' + e).join(', ')}.`);
@@ -521,9 +544,9 @@
     const tr = c === a - b;
     return Q('Is this true or false?', `<div class="big2">${a} ${MINUS} ${b} = ${c}</div>`, tr ? 'true' : 'false', ['true', 'false'], `${a} ${MINUS} ${b} = ${a - b}, so it is ${tr ? 'true' : 'false'}.`);
   };
-  const gTeenEq = () => { const e = ri(1, 9); return Q(`10 + ${e} = {_}`, tenFrame(e), 10 + e, nChoices(10 + e, { min: 11, max: 19, spread: 2 }), `10 and ${e} more is ${10 + e}.`); };
-  const gTeenTens = () => { const e = ri(1, 9), n = 10 + e; return Q(`${n} is 1 ten and {_} ones.`, '', e, nChoices(e, { min: 0, max: 9, spread: 2 }), `${n} is 1 ten and ${e} ones.`); };
-  const gTeenDecomp = () => { const n = ri(11, 19), o = n - 10; return Q(`${n} is 10 and {_} more.`, `<div class="two">${tenFrame(10)}${tenFrame(o)}</div>`, o, nChoices(o, { min: 1, max: 9, spread: 2 }), `${n} is one ten and ${o} ones.`); };
+  const gTeenEq = () => { const e = rl([1, 6], [1, 9], [3, 9]); return Q(`10 + ${e} = {_}`, tenFrame(e), 10 + e, nChoices(10 + e, { min: 11, max: 19, spread: 2 }), `10 and ${e} more is ${10 + e}.`); };
+  const gTeenTens = () => { const e = rl([1, 6], [1, 9], [3, 9]), n = 10 + e; return Q(`${n} is 1 ten and {_} ones.`, '', e, nChoices(e, { min: 0, max: 9, spread: 2 }), `${n} is 1 ten and ${e} ones.`); };
+  const gTeenDecomp = () => { const n = rl([11, 16], [11, 19], [13, 19]), o = n - 10; return Q(`${n} is 10 and {_} more.`, `<div class="two">${tenFrame(10)}${tenFrame(o)}</div>`, o, nChoices(o, { min: 1, max: 9, spread: 2 }), `${n} is one ten and ${o} ones.`); };
   const PAIRS = [['🐘', '🐭', 'heavier', 'lighter'], ['🚛', '🚲', 'heavier', 'lighter'], ['🦒', '🐰', 'taller', 'shorter'], ['🌲', '🌱', 'taller', 'shorter'], ['🏢', '🏠', 'taller', 'shorter'], ['🐻', '🐦', 'heavier', 'lighter']];
   const gAttr = () => {
     const p = pick(PAIRS), big = rnd() < .5, w = big ? p[2] : p[3], flip = rnd() < .5, x = flip ? p[1] : p[0], y = flip ? p[0] : p[1];
@@ -540,12 +563,12 @@
     return Q(`Which unit is best to measure the length of <b>${it[0]}</b>?`, '', it[1], shuf([it[1], it[2]]), `${it[1]} are the better size of unit for ${it[0]}.`);
   };
   const gMeasureDiff = () => {
-    const o = pick([['rope', 'ribbon'], ['pencil', 'crayon'], ['scarf', 'belt'], ['stick', 'twig']]), u = pick(['cm', 'in']), a = ri(6, 18), b = ri(2, a - 2);
+    const o = pick([['rope', 'ribbon'], ['pencil', 'crayon'], ['scarf', 'belt'], ['stick', 'twig']]), u = pick(['cm', 'in']), a = rl([6, 12], [6, 18], [9, 18]), b = riU(2, a - 2);
     const nm = pick(NAMES); return Q(`${nm}'s ${o[0]} is ${a} ${u} long. The ${o[1]} is ${b} ${u} long. How much longer is ${nm}'s ${o[0]}? {_} ${u}`, bars2(Math.min(a, 13), Math.min(b, 13)), a - b, null, `${a} ${MINUS} ${b} = ${a - b}.`);
   };
   const fmt = (h, m) => `${h}:${String(m).padStart(2, '0')}`;
   const gClock = mode => () => {
-    const h = ri(1, 12), m = mode === 'hour' ? 0 : mode === 'half' ? pick([0, 30]) : 5 * ri(0, 11), ans = fmt(h, m);
+    const h = riU(1, 12), m = mode === 'hour' ? 0 : mode === 'half' ? pick([0, 30]) : 5 * rl([0, 6], [0, 11], [5, 11]), ans = fmt(h, m);
     const pool = new Set([fmt(h, (m + 30) % 60), fmt(h % 12 + 1, m), fmt(h === 1 ? 12 : h - 1, m), fmt(h, m === 0 ? 30 : 0), fmt(m / 5 || 12, (h * 5) % 60), fmt(h, (m + 5) % 60)]);
     pool.delete(ans);
     const ch = shuf([ans, ...shuf([...pool]).slice(0, 3)]);
@@ -564,9 +587,9 @@
     let run = 0; const steps = list.map(k => (run += parseInt(COIN[k].l, 10)));
     return mis(Q('How many cents in all? {_}¢', coins(list), run, null, `Count on: ${steps.map(x => x + '¢').join(', ')}.`), [[list.length, 'coins-counted', `There are ${list.length} coins, but each coin is worth a different amount. Add their values, biggest coins first.`]]);
   };
-  const gRuler = () => { const len = ri(2, 9), u = pick(['in', 'cm']); return Q(`How long is the crayon? {_} ${u === 'in' ? 'inches' : 'centimeters'}`, ruler(len, u), len, null, `The crayon starts at 0 and ends at ${len}.`); };
-  const gUnits = () => { const n = ri(2, 9), em = pick(['📎', '🧱', '🍪']); return Q(`How many ${em} long is the pencil? {_}`, unitBar(n, em), n, null, `Count the ${em} under the pencil: ${n}.`); };
-  const gTally = () => { const n = ri(2, 20); return Q('How many tally marks? {_}', tally(n), n, null, `Count by fives: each group is 5. Then count the extras.`); };
+  const gRuler = () => { const len = rl([2, 6], [2, 9], [4, 9]), u = pick(['in', 'cm']); return Q(`How long is the crayon? {_} ${u === 'in' ? 'inches' : 'centimeters'}`, ruler(len, u), len, null, `The crayon starts at 0 and ends at ${len}.`); };
+  const gUnits = () => { const n = rl([2, 6], [2, 9], [4, 9]), em = pick(['📎', '🧱', '🍪']); return Q(`How many ${em} long is the pencil? {_}`, unitBar(n, em), n, null, `Count the ${em} under the pencil: ${n}.`); };
+  const gTally = () => { const n = rl([2, 12], [2, 20], [11, 25]); return Q('How many tally marks? {_}', tally(n), n, null, `Count by fives: each group is 5. Then count the extras.`); };
   const gGraph = kind => () => {
     const sets = [[['🍎', 'Apples'], ['🍌', 'Bananas'], ['🍇', 'Grapes'], ['🍊', 'Oranges']], [['🐶', 'Dogs'], ['🐱', 'Cats'], ['🐰', 'Rabbits'], ['🐟', 'Fish']], [['⚽', 'Soccer'], ['🏒', 'Hockey'], ['⚾', 'Baseball'], ['🎾', 'Tennis']]];
     const base = pick(sets), k = kind === 'pic' ? 3 : 4, vals = shuf([2, 3, 4, 5, 6, 7, 8, 9]).slice(0, k);
@@ -588,7 +611,7 @@
       other ? [[other, 'unshaded-parts', `That names the white parts. Count the shaded parts: ${s} of ${p}.`]] : [], true);
   };
   const gEvenOdd = max => () => {
-    const n = ri(2, max), em = pick(EM), ans = n % 2 ? 'odd' : 'even';
+    const n = band(2, max), em = pick(EM), ans = n % 2 ? 'odd' : 'even';
     return Q(`Is ${n} even or odd?`, n <= 20 ? objs(em, n, 2) : '', ans, ['even', 'odd'], `Make pairs. ${ans === 'even' ? 'Nothing is left over, so it is even.' : 'One is left over, so it is odd.'}`);
   };
   const gArray = () => {
@@ -598,8 +621,8 @@
     return Q(`${Array(r).fill(c).join(' + ')} = {_}`, array(r, c), r * c, null, `${r} rows of ${c}: ${Array(r).fill(c).join(' + ')} = ${r * c}.`);
   };
   const gPV3 = () => {
-    const h = ri(1, 9), t = ri(0, 9), o = ri(0, 9), n = h * 100 + t * 10 + o, k = ri(0, 3);
-    if (k === 0) { const hh = ri(1, 5); const m = hh * 100 + t * 10 + o; return Q('What number do the blocks show?', baseTen(hh, t, o), m, nChoices(m, { min: 100, max: 999, spread: 3, unit: pick([1, 10, 100]) }), `${hh} hundreds, ${t} tens, ${o} ones = ${m}.`); }
+    const h = rl([1, 5], [1, 9], [4, 9]), t = riU(0, 9), o = riU(0, 9), n = h * 100 + t * 10 + o, k = ri(0, 3);
+    if (k === 0) { const hh = rl([1, 3], [1, 5], [2, 5]); const m = hh * 100 + t * 10 + o; return Q('What number do the blocks show?', baseTen(hh, t, o), m, nChoices(m, { min: 100, max: 999, spread: 3, unit: pick([1, 10, 100]) }), `${hh} hundreds, ${t} tens, ${o} ones = ${m}.`); }
     if (k === 1) return Q(`${h * 100} + ${t * 10} + ${o} = {_}`, '', n, null, `Put the hundreds, tens and ones together: ${n}.`);
     if (k === 2) { const place = pick(['hundreds', 'tens', 'ones']), d = place === 'hundreds' ? h : place === 'tens' ? t : o; return Q(`What digit is in the ${place} place of ${n}?`, '', d, nChoices(d, { min: 0, max: 9, spread: 3 }), `In ${n}: ${h} hundreds, ${t} tens, ${o} ones.`); }
     return Q(`${h} hundreds ${t} tens ${o} ones = {_}`, '', n, null, `${h * 100} + ${t * 10} + ${o} = ${n}.`);
@@ -612,7 +635,7 @@
       return mis(Q(`${a} + ${b} = {_}`, '', a + b, null, `Add tens: ${Math.floor(a / 10) * 10} + ${Math.floor(b / 10) * 10} = ${(Math.floor(a / 10) + Math.floor(b / 10)) * 10}. Add ones: ${a % 10} + ${b % 10} = ${a % 10 + b % 10}. Total ${a + b}.`), misAdd(a, b));
     }
     let a, b, g = 0;
-    do { a = ri(11, 88); b = ri(11, 88); g++; } while (g < 500 && (a + b > 99 || ((a % 10) + (b % 10) >= 10) !== regroup));
+    do { a = rl([11, 55], [11, 88]); b = rl([11, 55], [11, 88]); g++; } while (g < 500 && (a + b > 99 || ((a % 10) + (b % 10) >= 10) !== regroup));
     return mis(Q(`${a} + ${b} = {_}`, '', a + b, null, `Add tens: ${Math.floor(a / 10) * 10} + ${Math.floor(b / 10) * 10} = ${(Math.floor(a / 10) + Math.floor(b / 10)) * 10}. Add ones: ${a % 10} + ${b % 10} = ${a % 10 + b % 10}. Total ${a + b}.`), misAdd(a, b));
   };
   const gSub2d = regroup => () => {
@@ -625,7 +648,7 @@
       return mis(Q(`${a} ${MINUS} ${b} = {_}`, '', a - b, null, `Not enough ones, so trade 1 ten for 10 ones. ${a} ${MINUS} ${b} = ${a - b}.`), misSub(a, b));
     }
     let a, b, g = 0;
-    do { a = ri(21, 99); b = ri(11, a - 1); g++; } while (g < 500 && ((a % 10) < (b % 10)) !== regroup);
+    do { a = rl([21, 65], [21, 99]); b = riU(11, a - 1); g++; } while (g < 500 && ((a % 10) < (b % 10)) !== regroup);
     return mis(Q(`${a} ${MINUS} ${b} = {_}`, '', a - b, null, regroup ? `Not enough ones, so trade 1 ten for 10 ones. ${a} ${MINUS} ${b} = ${a - b}.` : `Subtract tens and ones: ${a} ${MINUS} ${b} = ${a - b}.`), misSub(a, b));
   };
   /* Hard (MPA-47, 2.NBT.B.7): regroup in both the ones and the tens (367 + 285, 532 − 276) most of the time */
@@ -633,17 +656,17 @@
   const gAdd3 = () => {
     if (_lv === 3 && rnd() < .6) { const [a, b] = both3(false); return mis(Q(`${a} + ${b} = {_}`, '', a + b, null, `Ones: ${a % 10} + ${b % 10} = ${a % 10 + b % 10}, regroup 1 ten. Tens: regroup again into hundreds. ${a} + ${b} = ${a + b}.`), misAdd(a, b)); }
     const m = ri(0, 2); let a, b;
-    if (m === 0) { a = ri(1, 8) * 100; b = ri(1, 9 - a / 100) * 100; }
-    else if (m === 1) { a = ri(1, 80) * 10; b = ri(1, Math.min(90, Math.floor((999 - a) / 10))) * 10; }
-    else { a = ri(101, 899); b = ri(11, Math.min(99, 999 - a)); }
+    if (m === 0) { a = rl([1, 4], [1, 8], [3, 8]) * 100; b = riU(1, 9 - a / 100) * 100; }
+    else if (m === 1) { a = rl([1, 40], [1, 80], [30, 80]) * 10; b = riU(1, Math.min(90, Math.floor((999 - a) / 10))) * 10; }
+    else { a = rl([101, 499], [101, 899], [350, 899]); b = riU(11, Math.min(99, 999 - a)); }
     return mis(Q(`${a} + ${b} = {_}`, '', a + b, null, `Add by place value: ${a} + ${b} = ${a + b}.`), misAdd(a, b));
   };
   const gSub3 = () => {
     if (_lv === 3 && rnd() < .6) { const [a, b] = both3(true); return mis(Q(`${a} ${MINUS} ${b} = {_}`, '', a - b, null, `Not enough ones: trade 1 ten for 10 ones. Then not enough tens: trade 1 hundred for 10 tens. ${a} ${MINUS} ${b} = ${a - b}.`), misSub(a, b)); }
     const m = ri(0, 2); let a, b;
-    if (m === 0) { a = ri(2, 9) * 100; b = ri(1, a / 100 - 1) * 100; }
-    else if (m === 1) { a = ri(20, 99) * 10; b = ri(1, a / 10 - 1) * 10; }
-    else { a = ri(150, 999); b = ri(11, 99); }
+    if (m === 0) { a = rl([2, 6], [2, 9], [5, 9]) * 100; b = riU(1, a / 100 - 1) * 100; }
+    else if (m === 1) { a = rl([20, 59], [20, 99], [50, 99]) * 10; b = riU(1, a / 10 - 1) * 10; }
+    else { a = rl([150, 499], [150, 999], [400, 999]); b = rl([11, 49], [11, 99], [40, 99]); }
     return mis(Q(`${a} ${MINUS} ${b} = {_}`, '', a - b, null, `Subtract by place value: ${a} ${MINUS} ${b} = ${a - b}.`), misSub(a, b));
   };
   const gShapes2 = () => {
@@ -1087,7 +1110,7 @@
   });
   /* compare numbers in a story (1.NBT.B.3, 2.NBT.A.4) */
   const gStoryCmp = (lo, hi) => W(() => {
-    const [P, R] = shuf(NAMES), th = pick(THINGS)[0], a = ri(lo, hi); let b = ri(lo, hi); while (b === a) b = ri(lo, hi);
+    const [P, R] = shuf(NAMES), th = pick(THINGS)[0], a = band(lo, hi); let b = rival(a, lo, hi); while (b === a) b = rival(a, lo, hi);
     const more = rnd() < .5, ans = (more ? a > b : a < b) ? P : R;
     return mis(Q(`${P} has ${a} ${th}. ${R} has ${b} ${th}. Who has <b>${more ? 'more' : 'fewer'}</b> ${th}?`, '', ans, [P, R], `${Math.max(a, b)} is greater than ${Math.min(a, b)}${hi > 99 ? ': compare the hundreds, then the tens' : ': compare the tens first'}.`, { say: `${P} has ${a} ${th}. ${R} has ${b} ${th}. Who has ${more ? 'more' : 'fewer'}?` }), []);
   });
@@ -1095,15 +1118,15 @@
   const gStoryTens = (sub, hi, hardHi) => W(() => {
     const P = pick(NAMES), hiN = _lv === 3 && hardHi ? hardHi : hi || 99;
     if (_lv === 3 && hardHi && rnd() < .7) { const t = pick([10, 100]), b = riU(sub ? 100 + t : 110, sub ? hardHi : hardHi - t); return mis(Q(sub ? `${P} has ${b} points in a game. ${P} loses ${t} points. How many points does ${P} have now? {_}` : `${P} has ${b} points in a game. ${P} wins ${t} more points. How many points does ${P} have now? {_}`, '', sub ? b - t : b + t, null, `${t} ${sub ? 'less' : 'more'} changes the ${t === 10 ? 'tens' : 'hundreds'} digit by 1.`, { say: `${P} has ${b} points and ${sub ? 'loses' : 'wins'} ${t}. How many points now?` }), [[sub ? b - t / 10 : b + t / 10, 'wrong-place', `${t} is 1 ${t === 10 ? 'ten' : 'hundred'}, so change the ${t === 10 ? 'tens' : 'hundreds'} digit.`]]); }
-    if (rnd() < .5) { const pg = ri(11, hiN - 10 * L(1, 1, 3)), t = 10 * L(1, ri(1, 2), riU(2, 3)), b = sub ? pg + t : pg; return mis(Q(sub ? `${P} is on page ${b} of a book. ${P} goes back ${t} pages. What page is ${P} on now? {_}` : `${P} is on page ${b} of a book. ${P} reads ${t} more pages. What page is ${P} on now? {_}`, '', sub ? b - t : b + t, null, `${t / 10} ten${t > 10 ? 's' : ''} ${sub ? 'less' : 'more'}: the tens digit changes by ${t / 10}.`, { say: `${P} is on page ${b}. ${P} ${sub ? 'goes back' : 'reads'} ${t} ${sub ? '' : 'more '}pages. What page now?` }), [[sub ? b - t / 10 : b + t / 10, 'wrong-place', `${t} pages is ${t / 10} ten${t > 10 ? 's' : ''}, so change the tens digit.`]]); }
-    const a = 10 * ri(2, 9), b = 10 * ri(1, sub ? a / 10 - 1 : Math.max(1, Math.min(9, 10 - a / 10))), th = pick(THINGS)[0];
+    if (rnd() < .5) { const pg = band(11, hiN - 10 * L(1, 1, 3)), t = 10 * L(1, ri(1, 2), riU(2, 3)), b = sub ? pg + t : pg; return mis(Q(sub ? `${P} is on page ${b} of a book. ${P} goes back ${t} pages. What page is ${P} on now? {_}` : `${P} is on page ${b} of a book. ${P} reads ${t} more pages. What page is ${P} on now? {_}`, '', sub ? b - t : b + t, null, `${t / 10} ten${t > 10 ? 's' : ''} ${sub ? 'less' : 'more'}: the tens digit changes by ${t / 10}.`, { say: `${P} is on page ${b}. ${P} ${sub ? 'goes back' : 'reads'} ${t} ${sub ? '' : 'more '}pages. What page now?` }), [[sub ? b - t / 10 : b + t / 10, 'wrong-place', `${t} pages is ${t / 10} ten${t > 10 ? 's' : ''}, so change the tens digit.`]]); }
+    const a = 10 * rl([2, 5], [2, 9], [4, 9]), b = 10 * riU(1, sub ? a / 10 - 1 : Math.max(1, Math.min(9, 10 - a / 10))), th = pick(THINGS)[0];
     if (!sub && a + b > 100) return gStoryTens(true, hi, hardHi)();
     return Q(sub ? `${P} has ${a} ${th}. ${P} gives ${b} ${th} to a friend. How many ${th} are left? {_}` : `${P} has ${a} ${th}. ${P} gets ${b} more ${th}. How many ${th} does ${P} have now? {_}`, '', sub ? a - b : a + b, null, `${a / 10} tens ${sub ? MINUS : '+'} ${b / 10} tens = ${(sub ? a - b : a + b) / 10} tens.`, { say: `${P} has ${a} ${th} and ${sub ? 'gives away' : 'gets'} ${b}. How many now?` });
   });
   /* equal groups and even/odd stories (2.OA.C.3–4) */
   const gStoryGroups = () => {
     const P = pick(NAMES);
-    if (rnd() < .4) { const n = ri(L(4, 6, 11), L(10, 20, 20)); return Q(`${P} has ${n} socks. Can ${P} put all of them in pairs with none left over?`, '', n % 2 ? 'no' : 'yes', ['yes', 'no'], n % 2 ? `${n} is odd: ${Math.floor(n / 2)} pairs and 1 left over.` : `${n} is even: ${n / 2} pairs, none left over.`, { say: `${P} has ${n} socks. Can ${P} put them all in pairs with none left over?` }); }
+    if (rnd() < .4) { const n = riU(L(4, 6, 11), L(10, 20, 20)); return Q(`${P} has ${n} socks. Can ${P} put all of them in pairs with none left over?`, '', n % 2 ? 'no' : 'yes', ['yes', 'no'], n % 2 ? `${n} is odd: ${Math.floor(n / 2)} pairs and 1 left over.` : `${n} is even: ${n / 2} pairs, none left over.`, { say: `${P} has ${n} socks. Can ${P} put them all in pairs with none left over?` }); }
     const r = ri(2, L(3, 4, 5)), c = ri(2, 5), th = pick([['chairs', 'rows'], ['plants', 'rows'], ['cupcakes', 'rows'], ['stamps', 'rows']]);
     return mis(Q(`${P} puts ${th[0]} in ${r} ${th[1]}. There are ${c} ${th[0]} in each row. How many ${th[0]} are there in all? {_}`, _lv === 1 ? array(r, c) : '', r * c, null, `Add the rows: ${Array(r).fill(c).join(' + ')} = ${r * c}.`, { say: `${P} puts ${th[0]} in ${r} rows with ${c} in each row. How many in all?` }), [[r + c, 'mul-as-add', `There are ${r} rows with ${c} in each. Add ${c} ${r} times.`]]);
   };
@@ -1124,7 +1147,7 @@
   };
   /* count-on story (K.CC.A.2, 1.NBT.A.1) */
   const gStoryCount = hi => W(() => {
-    const P = pick(NAMES), a = ri(Math.round(hi * .3), hi - 10), b = L(ri(2, 3), ri(2, 5), riU(5, 9));
+    const P = pick(NAMES), a = band(Math.round(hi * .3), hi - 10), b = L(ri(2, 3), ri(2, 5), riU(5, 9));
     return mis(Q(`${P} counts ${a} jumps with a jump rope. Then ${P} does ${b} more jumps. What number does ${P} count to? {_}`, '', a + b, null, `Count on ${b} from ${a}: ${Array.from({ length: b }, (_, i) => a + i + 1).join(', ')}.`, { say: `${P} counts ${a} jumps, then ${b} more. What number does ${P} count to?` }), [[a + b - 1, 'count-start', `Start at ${a} and count ${b} more numbers after it.`]]);
   });
   /* ---------- named addition and subtraction strategies (MPA-46) ----------
@@ -1395,9 +1418,9 @@
   add('2', 'g2_15', 'Measuring Length', '📏', '2.MD.A.1–4, 2.MD.B.5–6', ['Line the object up with 0. Read the number at its end.', 'Inches, feet, centimeters and meters are units of length. A number line is like a ruler: equal jumps for equal amounts.'], () => ruler(6, 'in') + '<p>6 inches</p>', [gRuler, gUnitPick, gMeasureDiff, gMeasureWord, gNumLine2]);
   add('2', 'g2_16', 'Time, Graphs, and Data', '⏰', '2.MD.C.7, 2.MD.D.9–10', ['Count by 5s around the clock for minutes. a.m. is morning; p.m. is afternoon and night.', 'Read each bar or picture row. To compare, subtract. A line plot puts one ✕ above the number line for each thing measured.'], () => clock(4, 25) + '<p>4:25</p>', [gClock('five'), gAmPm, gGraph('bar'), gGraph('pic'), gLinePlotM]);
 
-  /* MPA-44: topics whose standard caps the numbers (K.OA within 10, 1.OA.C.6 make ten, 1.NBT.C within 100) cannot reach further at Hard;
+  /* MPA-44: topics whose standard caps the numbers (K.OA within 10, K.CC to 20 and 100, 1.OA.C.6 make ten, 1.NBT.C within 100) cannot reach further at Hard;
      their Hard is harder by structure instead (both parts big, missing parts, no counters). The audit reads cap. */
-  Object.entries({ k6: 10, k7: 10, k8: 10, g1_3: 10, g1_10: 100, g1_11: 100 }).forEach(([id, c]) => { const t = T.find(x => x.id === id); if (t) t.cap = c; });
+  Object.entries({ k6: 10, k7: 10, k8: 10, k9: 20, k11: 100, g1_3: 10, g1_10: 100, g1_11: 100 }).forEach(([id, c]) => { const t = T.find(x => x.id === id); if (t) t.cap = c; });
 
   /* MPA-48: word problems in every K-2 operations topic and the G2 money and measurement topics. Story generators are
      appended to the topic and listed in topic.w; makeSet reserves 3 of every 10 slots of a topic for them (slots 2, 5, 8). */
@@ -1467,7 +1490,7 @@
     const val = c => Number(String(c).replace(/,/g, '')), numeric = q.c.every(c => String(c).trim() !== '' && !isNaN(val(c)));
     let drop;
     if (numeric) { const a = val(q.a); drop = q.c.filter(c => c !== q.a).sort((x, y) => Math.abs(val(x) - a) - Math.abs(val(y) - a))[0]; }
-    else drop = pick(q.c.filter(c => c !== q.a));
+    else drop = pickSkew(q.c.filter(c => c !== q.a));
     /* keep misconception distractors (MPA-43) when a plain one can go instead */
     if (q.m && q.m[mkey(drop)]) { const plain = q.c.filter(c => c !== q.a && !q.m[mkey(c)]); if (plain.length) drop = numeric ? plain.sort((x, y) => Math.abs(val(x) - val(q.a)) - Math.abs(val(y) - val(q.a)))[0] : plain[0]; }
     q.c = q.c.filter(c => c !== drop);
@@ -1491,7 +1514,7 @@
         /* MPA-40: slot 6 of every 10 is an activity-style question (match the model, spot the mistake, two ways) when the topic has them (topic.a) */
         /* MPA-21: slot 5 of every 10 is a hands-on question (drag to order or sort, number-line placement, build a number) when the topic has them (topic.i) */
         const plain = gens.filter(f => !(t.w && f.word) && !(t.s && f.strat) && !(t.a && f.act) && !(t.i && f.ia)), pg = plain.length ? plain : gens;
-        const fn = t.w && k % 3 === 1 && tries < 160 ? pick(t.w) : t.s && k % 5 === 3 && tries < 160 ? pick(t.s) : t.a && k % 10 === 6 && tries < 160 ? pick(t.a) : t.i && k % 10 === 5 && tries < 160 ? pick(t.i) : rnd() < .6 ? pg[k % pg.length] : pick(pg), q = autoHint(easier(fn()));
+        const fn = t.w && k % 3 === 1 && tries < 160 ? pickSkew(t.w) : t.s && k % 5 === 3 && tries < 160 ? pickSkew(t.s) : t.a && k % 10 === 6 && tries < 160 ? pickSkew(t.a) : t.i && k % 10 === 5 && tries < 160 ? pickSkew(t.i) : rnd() < .6 ? pg[k % pg.length] : pickSkew(pg), q = autoHint(easier(fn()));
         const ks = factKeys(q), a = mkey(q.a);
         const fresh = !ks.some(k => seen.has(k)), okAns = (ansN[a] || 0) < cap, notRecent = !avoid || !ks.some(k => avoid.has(k));
         const ok = tries < 60 ? fresh && okAns && notRecent : tries < 120 ? fresh && okAns : tries < 200 ? fresh : true;
@@ -1517,8 +1540,8 @@
   }
 
   /* helpers exported for curriculum35.js (Grades 3-5) */
-  const _h = { numLine, tenFrame2, alt, plural, hint, hp, hMany, autoHint, barModel, openLine, hAdd, hSub, hMiss, L, pair, diff, riU, mis, misAdd, misSub, symWhy, mkey, ri, pick, shuf, rnd, nChoices, wChoices, Q, S, MINUS, EM, NAMES, THINGS, objs, bars2, fraction, shape, clock, array, tenFrame, baseTen, coins, tally, barGraph, pictureGraph, ruler };
+  const _h = { numLine, tenFrame2, alt, plural, hint, hp, hMany, autoHint, barModel, openLine, hAdd, hSub, hMiss, L, rl, band, lpick, rival, pair, diff, riU, mis, misAdd, misSub, symWhy, mkey, ri, pick, pickSkew, shuf, rnd, nChoices, wChoices, Q, S, MINUS, EM, NAMES, THINGS, objs, bars2, fraction, shape, clock, array, tenFrame, baseTen, coins, tally, barGraph, pictureGraph, ruler };
   const _g = { gStory, W, SG, gSBreak, gSComp, gSCountUp, tagTopics, gPV3, gAdd3, gSub3, gArray, gCompareNum, gOrder3, gClock, gShapes2, gGraph, gSides, gWord, gSkip, gMoreLess, gName2D, gFracName, gAddEq, gSubEq };
-  root.MP = { T, GRADES, MIS, STORY_TYPES, STRATS, mkey, factKeys, makeSet, makeOne, seed, rnd, ri, riU, pick, shuf, lv, MINUS, _h, _g };
+  root.MP = { T, GRADES, MIS, STORY_TYPES, STRATS, mkey, factKeys, makeSet, makeOne, seed, rnd, ri, riU, pick, shuf, lv, skews: () => _skews, MINUS, _h, _g };
   if (typeof module !== 'undefined') module.exports = root.MP;
 })(typeof window !== 'undefined' ? window : globalThis);

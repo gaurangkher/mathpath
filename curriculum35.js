@@ -5,7 +5,7 @@
   'use strict';
   const MP = root.MP, H = MP._h, G = MP._g, T = MP.T;
   const { hint, hp } = H, plural = H.plural;
-  const { L, riU, ri, pick, shuf, rnd, nChoices, wChoices, Q, S, MINUS, EM, NAMES, THINGS, objs, bars2, fraction, shape, clock, array, mis, misAdd, misSub, symWhy } = H;
+  const { L, rl, band, lpick, riU, ri, pick, shuf, rnd, nChoices, wChoices, Q, S, MINUS, EM, NAMES, THINGS, objs, bars2, fraction, shape, clock, array, mis, misAdd, misSub, symWhy } = H;
   const X = '×', DIV = '÷';
   const add = (g, id, name, icon, std, learn, demo, gens) => T.push({ g, id, name, icon, std, learn, demo, gens });
   const fmtN = n => n.toLocaleString('en-US');
@@ -136,47 +136,49 @@
 
   /* ================= GRADE 3 ================= */
   const gRound = pl => () => {
-    const p = pick(pl), n = p === 10 ? ri(11, L(994, 994, 9994)) : p === 100 ? ri(101, L(9899, 9899, 99899)) : ri(1001, L(98999, 98999, 999499)), nm = { 10: 'ten', 100: 'hundred', 1000: 'thousand' }[p], ans = Math.round(n / p) * p;
+    const p = pick(pl), n = p === 10 ? rl([11, 299], [11, 994], [1001, 9994]) : p === 100 ? rl([101, 999], [101, 9899], [5000, 99899]) : rl([1001, 9499], [1001, 98999], [50000, 999499]), nm = { 10: 'ten', 100: 'hundred', 1000: 'thousand' }[p], ans = Math.round(n / p) * p;
     return Q(`Round ${fmtN(n)} to the nearest ${nm}. {_}`, '', ans, null, `Look at the digit to the right. 5 or more rounds up; 4 or less stays. ${fmtN(n)} → ${fmtN(ans)}.`);
   };
   const gEst = () => {
     const sub = rnd() < .4; let a, b;
-    if (sub) { a = ri(40, 98); b = ri(12, a - 10); } else { a = ri(12, 88); b = ri(12, 88); }
+    if (sub) { a = rl([40, 69], [40, 98], [65, 98]); b = riU(12, a - 10); } else { a = rl([12, 49], [12, 88], [35, 88]); b = rl([12, 49], [12, 88], [35, 88]); }
     return Q(`Estimate ${a} ${sub ? MINUS : '+'} ${b} by rounding each number to the nearest ten. {_}`, '', sub ? r10(a) - r10(b) : r10(a) + r10(b), null, `${a} → ${r10(a)} and ${b} → ${r10(b)}. ${r10(a)} ${sub ? MINUS : '+'} ${r10(b)} = ${sub ? r10(a) - r10(b) : r10(a) + r10(b)}.`);
   };
   const dig = (n, i) => Math.floor(n / 10 ** i) % 10;
   const gAddCarry = (d, cap) => () => {
     const lo = 10 ** (d - 1), hi = 10 ** d - 1; let a, b, g = 0;
-    do { a = ri(lo, hi); b = ri(lo, hi); g++; } while (g < 400 && (a + b > (cap || 1e9) || !(dig(a, 0) + dig(b, 0) >= 10 || dig(a, 1) + dig(b, 1) >= 10)));
+    /* Easy: small hundreds, one regrouping is enough. Hard: regroup in the ones and the tens, with a total near the top of the range */
+    const half = () => rl([lo, Math.round(hi * .45)], [lo, hi], [Math.round(hi * .25), Math.round(hi * .75)]);
+    do { a = half(); b = half(); g++; } while (g < 400 && (a + b > (cap || 1e9) || !(MP.lv() === 3 ? dig(a, 0) + dig(b, 0) >= 10 && dig(a, 1) + dig(b, 1) >= 9 : dig(a, 0) + dig(b, 0) >= 10 || dig(a, 1) + dig(b, 1) >= 10)));
     return mis(Q(`${fmtN(a)} + ${fmtN(b)} = {_}`, '', a + b, null, `Add the ones, then tens, then hundreds. Regroup when a place makes 10 or more. ${fmtN(a)} + ${fmtN(b)} = ${fmtN(a + b)}.`), misAdd(a, b));
   };
   const gSubBorrow = d => () => {
     const lo = 10 ** (d - 1), hi = 10 ** d - 1; let a, b, g = 0;
-    do { a = ri(lo, hi); b = ri(lo, hi); if (b > a) [a, b] = [b, a]; g++; } while (g < 400 && (a === b || !(dig(a, 0) < dig(b, 0) || dig(a, 1) < dig(b, 1))));
+    do { a = rl([lo, Math.round(hi * .6)], [lo, hi], [Math.round(hi * .25), hi]); b = rl([lo, Math.round(hi * .6)], [lo, hi], [Math.round(hi * .25), hi]); if (b > a) [a, b] = [b, a]; g++; } while (g < 400 && (a === b || !(MP.lv() === 3 ? dig(a, 0) < dig(b, 0) && dig(a, 1) <= dig(b, 1) : dig(a, 0) < dig(b, 0) || dig(a, 1) < dig(b, 1))));
     return mis(Q(`${fmtN(a)} ${MINUS} ${fmtN(b)} = {_}`, '', a - b, null, `Subtract each place. If the top digit is smaller, regroup 1 from the next place. ${fmtN(a)} ${MINUS} ${fmtN(b)} = ${fmtN(a - b)}.`), misSub(a, b));
   };
   const gMulGroups = () => {
-    const g = ri(2, 6), n = ri(2, 6), em = pick(EM), k = ri(0, 2);
+    const g = rl([2, 4], [2, 6], [3, 7]), n = rl([2, 5], [2, 6], [4, 7]), em = pick(EM), k = ri(0, 2);
     if (k === 0) return Q(`There are ${g} equal groups of ${n}. How many in all? {_}`, groupsPic(g, n, em), g * n, null, `${g} groups of ${n} is ${g} ${X} ${n} = ${g * n}.`);
     if (k === 1) return Q(`${Array(g).fill(n).join(' + ')} = {_} ${X} ${n}`, '', g, null, `Adding ${n} ${g} times is ${g} ${X} ${n}.`);
     return Q(`${g} ${X} ${n} = {_}`, array(g, n), g * n, null, `${g} rows of ${n} make ${g * n}.`);
   };
   const gMulFact = (set, miss) => () => {
-    const a = pick(set), b = ri(1, 10), p = a * b;
+    const a = lpick(set), b = rl([1, 6], [1, 10], [3, 10]), p = a * b;
     if (miss && rnd() < .4) return Q(`${a} ${X} {_} = ${p}`, '', b, null, `${a} ${X} ${b} = ${p}.`);
     const sw = rnd() < .5; return mis(Q(`${sw ? b : a} ${X} ${sw ? a : b} = {_}`, '', p, null, `${a} ${X} ${b} = ${p}. Skip count by ${a}: ${Array.from({ length: b }, (_, i) => (i + 1) * a).join(', ')}.`), [[a + b, 'mul-as-add', `${X} means equal groups, not adding. ${b} groups of ${a} is ${p}.`]]);
   };
-  const gDistrib = () => { const a = ri(3, 9), b = ri(6, 9); return Q(`${a} ${X} ${b} = (${a} ${X} 5) + (${a} ${X} ${b - 5}). {_}`, '', a * b, null, `${a} ${X} 5 = ${a * 5} and ${a} ${X} ${b - 5} = ${a * (b - 5)}. ${a * 5} + ${a * (b - 5)} = ${a * b}.`); };
+  const gDistrib = () => { const a = rl([3, 6], [3, 9], [5, 9]), b = rl([6, 8], [6, 9], [7, 9]); return Q(`${a} ${X} ${b} = (${a} ${X} 5) + (${a} ${X} ${b - 5}). {_}`, '', a * b, null, `${a} ${X} 5 = ${a * 5} and ${a} ${X} ${b - 5} = ${a * (b - 5)}. ${a * 5} + ${a * (b - 5)} = ${a * b}.`); };
   const gDivShare = () => {
-    const g = ri(2, 6), n = ri(2, 6), em = pick(EM), t = THINGS[ri(0, THINGS.length - 1)][0];
+    const g = rl([2, 4], [2, 6], [3, 6]), n = rl([2, 5], [2, 6], [4, 8]), em = pick(EM), t = THINGS[riU(0, THINGS.length - 1)][0];
     return Q(`${g * n} ${t} are shared equally into ${g} groups. How many in each group? {_}`, objs(em, g * n, n), n, null, `${g * n} ${DIV} ${g} = ${n}.`);
   };
   const gDivFact = () => {
-    const a = ri(2, 9), b = ri(1, 9), p = a * b;
+    const a = rl([2, 5], [2, 9], [4, 9]), b = rl([1, 7], [1, 9], [3, 9]), p = a * b;
     if (rnd() < .3) return Q(`${p} ${DIV} {_} = ${b}`, '', a, null, `${a} ${X} ${b} = ${p}, so ${p} ${DIV} ${a} = ${b}.`);
     return Q(`${p} ${DIV} ${a} = {_}`, '', b, null, `Think: ${a} ${X} ? = ${p}. ${a} ${X} ${b} = ${p}.`);
   };
-  const gFactFamMul = () => { const a = ri(2, 9), b = ri(2, 9); return Q(`${a} ${X} ${b} = ${a * b}, so ${a * b} ${DIV} ${b} = {_}`, '', a, null, `Multiplication and division are partners.`); };
+  const gFactFamMul = () => { const a = rl([2, 5], [2, 9], [4, 9]), b = rl([2, 6], [2, 9], [4, 9]); return Q(`${a} ${X} ${b} = ${a * b}, so ${a * b} ${DIV} ${b} = {_}`, '', a, null, `Multiplication and division are partners.`); };
   /* MPA-39 staged hints for fractions: fraction strip → number line → the rule */
   const ORD = { 2: 'halves', 3: 'thirds', 4: 'fourths', 5: 'fifths', 6: 'sixths', 8: 'eighths', 10: 'tenths', 12: 'twelfths' }, ordn = d => ORD[d] || d + 'ths';
   const hFracPart = (d, s, kind) => [
@@ -192,13 +194,13 @@
       strips ? hp(`<div class="two">${fnl(b, a)}${fnl(d, c)}</div>`, 'Put both on number lines. The one farther from 0 is greater.') : null, hp('', rule)];
   }
   const gFracVis = dens => () => {
-    const d = pick(dens), s = ri(1, d - 1), kind = pick(['circle', 'rect']), ans = `${s}/${d}`, pool = [ans]; let g = 0;
-    while (pool.length < 4 && g++ < 200) { const dd = rnd() < .6 ? d : pick(dens), ss = ri(1, dd - 1), t = `${ss}/${dd}`; if (ss * d !== s * dd && !pool.includes(t) && pool.every(x => { const [xn, xd] = x.split('/').map(Number); return xn * dd !== ss * xd; })) pool.push(t); }
+    const d = lpick(dens), s = riU(1, d - 1), kind = pick(['circle', 'rect']), ans = `${s}/${d}`, pool = [ans]; let g = 0;
+    while (pool.length < 4 && g++ < 200) { const dd = rnd() < .6 ? d : pick(dens), ss = riU(1, dd - 1), t = `${ss}/${dd}`; if (ss * d !== s * dd && !pool.includes(t) && pool.every(x => { const [xn, xd] = x.split('/').map(Number); return xn * dd !== ss * xd; })) pool.push(t); }
     return hint(Q('What fraction of the shape is shaded?', fraction(d, s, kind), ans, shuf(pool), `${d} equal parts, ${s} shaded: ${s}/${d}.`), hFracPart(d, s, kind));
   };
   const gFracNL = dens => () => {
-    const d = pick(dens), k = ri(1, d - 1), ans = `${k}/${d}`, pool = [ans]; let g = 0;
-    while (pool.length < 4 && g++ < 200) { const dd = rnd() < .6 ? d : pick(dens), kk = ri(1, dd - 1), t = `${kk}/${dd}`; if (kk * d !== k * dd && !pool.includes(t) && pool.every(x => { const [xn, xd] = x.split('/').map(Number); return xn * dd !== kk * xd; })) pool.push(t); }
+    const d = lpick(dens), k = riU(1, d - 1), ans = `${k}/${d}`, pool = [ans]; let g = 0;
+    while (pool.length < 4 && g++ < 200) { const dd = rnd() < .6 ? d : pick(dens), kk = riU(1, dd - 1), t = `${kk}/${dd}`; if (kk * d !== k * dd && !pool.includes(t) && pool.every(x => { const [xn, xd] = x.split('/').map(Number); return xn * dd !== kk * xd; })) pool.push(t); }
     return hint(Q('What fraction does the point show?', fnl(d, k), ans, shuf(pool), `The space from 0 to 1 is split into ${d} equal parts. The point is ${k} parts from 0.`), [
       hp(fraction(d, 0, 'rect'), `Fold a paper strip into ${d} equal parts. Each part is 1/${d} of the strip.`),
       hp(fraction(d, k, 'rect'), `The number line is like the strip. Shade one part for each jump from 0 to the point.`),
@@ -214,12 +216,12 @@
   };
   const gFracCmp = (dens, vis) => () => {
     const t = ri(0, 2);
-    if (t === 0) { const d = pick(dens.filter(x => x >= 3)); let a = ri(1, d - 1), c = ri(1, d - 1); if (a === c) c = a % (d - 1) + 1; return cmpQ(a, d, c, d, vis); }
+    if (t === 0) { const d = lpick(dens.filter(x => x >= 3)); let a = riU(1, d - 1), c = riU(1, d - 1); if (a === c) c = a % (d - 1) + 1; return cmpQ(a, d, c, d, vis); }
     if (t === 1) { const a = ri(1, 4), cand = dens.filter(x => x > a); const b = pick(cand); let d = pick(cand); if (d === b) d = cand.find(x => x !== b) || b + 1; return cmpQ(a, b, a, d, vis); }
-    const base = pick([[1, 2], [1, 3], [2, 3], [1, 4], [3, 4]]), k = pick([2, 3]); return cmpQ(base[0], base[1], base[0] * k, base[1] * k, vis);
+    const base = lpick([[1, 2], [1, 3], [2, 3], [1, 4], [3, 4]]), k = pick([2, 3]); return cmpQ(base[0], base[1], base[0] * k, base[1] * k, vis);
   };
   const gFracEq = (dens, ks, vis) => () => {
-    const d = pick(dens), n = ri(1, d - 1), k = pick(ks);
+    const d = lpick(dens), n = riU(1, d - 1), k = lpick(ks);
     return hint(Q(`${fr(n, d)} = ${fr('{_}', d * k)}`, vis ? `<div class="two">${fraction(d, n, 'rect')}${fraction(d * k, n * k, 'rect')}</div>` : '', n * k, null, `Multiply the top and bottom by ${k}: ${n}/${d} = ${n * k}/${d * k}.`), [
       d * k <= 24 ? hp(`<div class="two">${fraction(d, n, 'rect')}${fraction(d * k, 0, 'rect')}</div>`, `Make ${n}/${d} with a fraction strip. Next to it, a strip of the same size cut into ${d * k} parts: each ${d === 2 ? 'half' : `1/${d}`} is now ${k} smaller parts.`) : null,
       hp(fnl(d, n), `${n}/${d} on a number line. Split every part into ${k}: the point does not move, but now there are ${k} times as many parts before it.`),
@@ -236,41 +238,43 @@
   };
   const tstr = (h, m) => `${h}:${String(m).padStart(2, '0')}`;
   const gTimeMin = () => {
-    const h = ri(1, 12), m = ri(0, 59), ans = tstr(h, m), pool = new Set();
+    const h = riU(1, 12), m = rl([0, 29], [0, 59], [31, 59]), ans = tstr(h, m), pool = new Set();
     [[h, (m + 1) % 60], [h, (m + 59) % 60], [h % 12 + 1, m], [h === 1 ? 12 : h - 1, m], [h, (m + 5) % 60], [h, (m + 55) % 60]].forEach(([a, b]) => pool.add(tstr(a, b)));
     pool.delete(ans);
     return Q('What time does the clock show?', clock(h, m), ans, shuf([ans, ...shuf([...pool]).slice(0, 3)]), `The short hand is at ${h}. The long hand shows ${m} minutes past.`);
   };
   const addMin = (h, m, add) => { let t = h * 60 + m + add; let hh = Math.floor(t / 60) % 12; if (hh === 0) hh = 12; return tstr(hh, t % 60); };
   const gElapsed = () => {
-    const h = ri(1, 12), m = 5 * ri(0, 11), dm = 5 * ri(1, 17), ans = addMin(h, m, dm), pool = new Set();
+    const h = riU(1, 12), m = 5 * rl([0, 5], [0, 11], [5, 11]), dm = 5 * rl([1, 6], [1, 17], [7, 23]), ans = addMin(h, m, dm), pool = new Set();
     [5, -5, 10, -10, 15, 30].forEach(d => pool.add(addMin(h, m, dm + d)));
     pool.delete(ans);
     return Q(`Start time: ${tstr(h, m)}. ${dm} minutes later, what is the time?`, '', ans, shuf([ans, ...shuf([...pool]).slice(0, 3)]), `Count on ${dm} minutes from ${tstr(h, m)}.`);
   };
   const gElapsedMin = () => {
-    const h = ri(1, 11), m1 = 5 * ri(0, 6), dm = 5 * ri(1, 6), m2 = m1 + dm;
+    /* stays within the hour: the clock never shows 3:60 */
+    const h = riU(1, 11), m1 = 5 * rl([0, 2], [0, 6], [3, 7]), dm = Math.min(5 * rl([1, 4], [1, 6], [3, 7]), 55 - m1), m2 = m1 + dm;
     return Q(`How many minutes pass from ${tstr(h, m1)} to ${tstr(h, m2)}? {_}`, clock(h, m1) + clock(h, m2), dm, null, `${m2} ${MINUS} ${m1} = ${dm} minutes.`);
   };
   const gPerim = () => {
     const k = ri(0, 2);
-    if (k === 0) { const l = ri(3, 12), w = ri(2, 9); return Q('Find the perimeter. {_} units', rectLabeled(l, w), 2 * (l + w), null, `Add all four sides: ${l} + ${w} + ${l} + ${w} = ${2 * (l + w)}.`); }
-    if (k === 1) { const s = ri(2, 12); return Q('This square has sides of ' + s + ' units. What is its perimeter? {_} units', rectLabeled(s, s, { leftLabel: s }), 4 * s, null, `4 equal sides: 4 ${X} ${s} = ${4 * s}.`); }
-    const a = ri(3, 9), b = ri(3, 9), c = ri(3, 9);
+    if (k === 0) { const l = rl([3, 8], [3, 12], [8, 20]), w = rl([2, 6], [2, 9], [6, 14]); return Q('Find the perimeter. {_} units', rectLabeled(l, w), 2 * (l + w), null, `Add all four sides: ${l} + ${w} + ${l} + ${w} = ${2 * (l + w)}.`); }
+    if (k === 1) { const s = rl([2, 8], [2, 12], [8, 25]); return Q('This square has sides of ' + s + ' units. What is its perimeter? {_} units', rectLabeled(s, s, { leftLabel: s }), 4 * s, null, `4 equal sides: 4 ${X} ${s} = ${4 * s}.`); }
+    /* the third side is shorter than the other two together, or the triangle could not exist */
+    const R = L([3, 7], [3, 9], [7, 18]), a = riU(...R), b = riU(...R), c = riU(Math.max(R[0], Math.abs(a - b) + 1), Math.min(R[1], a + b - 1));
     return Q(`A triangle has sides ${a}, ${b} and ${c} units. What is its perimeter? {_} units`, '', a + b + c, null, `${a} + ${b} + ${c} = ${a + b + c}.`);
   };
-  const gPerimMissing = () => { const l = ri(4, 14), w = ri(2, 10); return Q(`A rectangle has a perimeter of ${2 * (l + w)} units. One side is ${l} units. How long is the next side? {_} units`, '', w, null, `Half of the perimeter is ${l + w}. ${l + w} ${MINUS} ${l} = ${w}.`); };
+  const gPerimMissing = () => { const l = rl([4, 9], [4, 14], [9, 25]), w = rl([2, 6], [2, 10], [6, 18]); return Q(`A rectangle has a perimeter of ${2 * (l + w)} units. One side is ${l} units. How long is the next side? {_} units`, '', w, null, `Half of the perimeter is ${l + w}. ${l + w} ${MINUS} ${l} = ${w}.`); };
   const gArea = () => {
     const k = ri(0, 2);
-    if (k === 0) { const l = ri(2, 9), w = ri(2, 6); return Q('Each square is 1 square unit. What is the area? {_} square units', gridRect(l, w), l * w, null, `${w} rows of ${l}: ${w} ${X} ${l} = ${l * w}.`); }
-    if (k === 1) { const l = ri(3, 12), w = ri(2, 9); return Q('Find the area. {_} square units', rectLabeled(l, w), l * w, null, `Area = length ${X} width = ${l} ${X} ${w} = ${l * w}.`); }
-    const l = ri(3, 9), w = ri(2, 9), n = pick(NAMES); return Q(`${n}'s garden is ${l} feet long and ${w} feet wide. What is the area? {_} square feet`, '', l * w, null, `${l} ${X} ${w} = ${l * w}.`);
+    if (k === 0) { const l = rl([2, 6], [2, 9], [5, 9]), w = rl([2, 4], [2, 6], [3, 6]); return Q('Each square is 1 square unit. What is the area? {_} square units', gridRect(l, w), l * w, null, `${w} rows of ${l}: ${w} ${X} ${l} = ${l * w}.`); }
+    if (k === 1) { const l = rl([3, 6], [3, 12], [6, 12]), w = rl([2, 5], [2, 9], [4, 9]); return Q('Find the area. {_} square units', rectLabeled(l, w), l * w, null, `Area = length ${X} width = ${l} ${X} ${w} = ${l * w}.`); }
+    const l = rl([3, 6], [3, 9], [5, 12]), w = rl([2, 5], [2, 9], [4, 9]), n = pick(NAMES); return Q(`${n}'s garden is ${l} feet long and ${w} feet wide. What is the area? {_} square feet`, '', l * w, null, `${l} ${X} ${w} = ${l * w}.`);
   };
-  const gAreaMissing = () => { const l = ri(3, 9), w = ri(2, 9); return Q(`A rectangle has an area of ${l * w} square units. Its length is ${l} units. What is its width? {_} units`, '', w, null, `${l} ${X} ? = ${l * w}, so ${l * w} ${DIV} ${l} = ${w}.`); };
+  const gAreaMissing = () => { const l = rl([3, 5], [3, 9], [5, 9]), w = rl([2, 6], [2, 9], [4, 9]); return Q(`A rectangle has an area of ${l * w} square units. Its length is ${l} units. What is its width? {_} units`, '', w, null, `${l} ${X} ? = ${l * w}, so ${l * w} ${DIV} ${l} = ${w}.`); };
   const LM = [['a bucket of water', 'liters', 'milliliters'], ['a spoonful of medicine', 'milliliters', 'liters'], ['a bag of apples', 'kilograms', 'grams'], ['a paper clip', 'grams', 'kilograms'], ['a bathtub of water', 'liters', 'milliliters'], ['a big dog', 'kilograms', 'grams'], ['a juice box', 'milliliters', 'liters'], ['an eraser', 'grams', 'kilograms']];
   const gUnitLM = () => { const it = pick(LM); return Q(`Which unit is best to measure <b>${it[0]}</b>?`, '', it[1], shuf([it[1], it[2]]), `${it[1]} is the better size of unit for ${it[0]}.`); };
   const gWordLM = () => {
-    const u = pick([['liters', 'L'], ['grams', 'g'], ['kilograms', 'kg'], ['milliliters', 'mL']]), a = ri(8, 60), b = ri(3, a - 2), n = pick(NAMES), ad = rnd() < .5;
+    const u = pick([['liters', 'L'], ['grams', 'g'], ['kilograms', 'kg'], ['milliliters', 'mL']]), a = rl([8, 30], [8, 60], [40, 95]), b = riU(3, a - 2), n = pick(NAMES), ad = rnd() < .5;
     return Q(ad ? `${n} pours ${a} ${u[0]} into one tub and ${b} ${u[0]} into another. How many ${u[0]} in all? {_} ${u[1]}` : `A box has ${a} ${u[0]}. ${n} uses ${b} ${u[0]}. How many ${u[0]} are left? {_} ${u[1]}`, '', ad ? a + b : a - b, null, ad ? `${a} + ${b} = ${a + b}.` : `${a} ${MINUS} ${b} = ${a - b}.`);
   };
   const gScaledPic = () => {
@@ -294,58 +298,58 @@
   const distinctDigits = (n, first) => { let d; do { d = shuf([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]); } while (first && d[0] === 0); return d.slice(0, n); };
   const PLACES = ['ones', 'tens', 'hundreds', 'thousands', 'ten thousands', 'hundred thousands'];
   const gPVBig = nd => () => {
-    const ds = distinctDigits(nd, true), n = Number(ds.join('')), pos = ri(0, nd - 1), d = ds[nd - 1 - pos];
+    const ds = distinctDigits(nd, true), n = Number(ds.join('')), pos = rl([0, nd - 3], [0, nd - 1], [2, nd - 1]), d = ds[nd - 1 - pos];
     if (rnd() < .5) return Q(`What digit is in the ${PLACES[pos]} place of ${fmtN(n)}? {_}`, '', d, null, `Count places from the right: ones, tens, hundreds, thousands…`);
     if (d === 0) return Q(`What digit is in the ${PLACES[pos]} place of ${fmtN(n)}? {_}`, '', d, null, `The digit is 0.`);
     return Q(`What is the value of the digit ${d} in ${fmtN(n)}? {_}`, '', d * 10 ** pos, null, `The ${d} is in the ${PLACES[pos]} place, so its value is ${fmtN(d * 10 ** pos)}.`);
   };
   const gTenTimes = () => {
-    const k = L(ri(1, 4), ri(1, 4), riU(3, 5)), a = ri(2, 9), base = a * 10 ** k;
+    const k = L(ri(1, 4), ri(1, 4), riU(3, 5)), a = riU(2, 9), base = a * 10 ** k;
     if (rnd() < .5) return Q(`${fmtN(base)} is 10 times as much as {_}.`, '', base / 10, null, `${fmtN(base / 10)} ${X} 10 = ${fmtN(base)}.`);
     return Q(`${fmtN(a * 10 ** (k - 1))} ${X} 10 = {_}`, '', base, null, `Each digit moves one place to the left.`);
   };
   const gCompareBig = () => {
-    const nd = L(ri(4, 6), ri(4, 6), 6), a = ri(10 ** (nd - 1), 10 ** nd - 1); let b = ri(10 ** (nd - 1), 10 ** nd - 1); if (rnd() < L(.5, .5, .85)) b = a + pick([-1, 1]) * ri(1, 900) * 10 ** ri(0, 1); if (b < 10 ** (nd - 1) || b > 999999) b = a - 100;
+    const nd = L(riU(4, 5), riU(4, 6), 6), a = riU(10 ** (nd - 1), 10 ** nd - 1); let b = riU(10 ** (nd - 1), 10 ** nd - 1); if (rnd() < L(.5, .5, .85)) b = a + pick([-1, 1]) * riU(1, 900) * 10 ** ri(0, 1); if (b < 10 ** (nd - 1) || b > 999999) b = a - 100;
     const ans = a < b ? '<' : a > b ? '>' : '=';
     return mis(Q('Which symbol goes in the circle?', `<div class="big2" style="font-size:1.7rem">${fmtN(a)} <span class="circ">○</span> ${fmtN(b)}</div>`, ans, ['<', '>', '='], `Compare from the left. The first place that is different decides.`), ans === '=' ? [] : [[ans === '<' ? '>' : '<', 'symbol-reversed', symWhy(fmtN(Math.max(a, b)), ans)]]);
   };
-  const gAddBig = nd => () => { const a = ri(10 ** (nd - 1), 10 ** nd - 1), b = ri(10 ** (nd - 1), 10 ** nd - 1); return mis(Q(`${fmtN(a)} + ${fmtN(b)} = {_}`, '', a + b, null, `Line up the places and add from the right. ${fmtN(a)} + ${fmtN(b)} = ${fmtN(a + b)}.`), misAdd(a, b)); };
-  const gSubBig = nd => () => { let a = ri(10 ** (nd - 1), 10 ** nd - 1), b = ri(10 ** (nd - 1), 10 ** nd - 1); if (b > a) [a, b] = [b, a]; if (a === b) a++; return mis(Q(`${fmtN(a)} ${MINUS} ${fmtN(b)} = {_}`, '', a - b, null, `Subtract from the right, regrouping when needed. ${fmtN(a)} ${MINUS} ${fmtN(b)} = ${fmtN(a - b)}.`), misSub(a, b)); };
-  const gMul1 = nd => () => { const a = ri(10 ** (nd - 1), 10 ** nd - 1), b = ri(2, 9); return Q(`${fmtN(a)} ${X} ${b} = {_}`, '', a * b, null, `Multiply each place by ${b} and regroup. ${fmtN(a)} ${X} ${b} = ${fmtN(a * b)}.`); };
+  const gAddBig = nd => () => { const a = band(10 ** (nd - 1), 10 ** nd - 1), b = band(10 ** (nd - 1), 10 ** nd - 1); return mis(Q(`${fmtN(a)} + ${fmtN(b)} = {_}`, '', a + b, null, `Line up the places and add from the right. ${fmtN(a)} + ${fmtN(b)} = ${fmtN(a + b)}.`), misAdd(a, b)); };
+  const gSubBig = nd => () => { let a = band(10 ** (nd - 1), 10 ** nd - 1), b = band(10 ** (nd - 1), 10 ** nd - 1); if (b > a) [a, b] = [b, a]; if (a === b) a++; return mis(Q(`${fmtN(a)} ${MINUS} ${fmtN(b)} = {_}`, '', a - b, null, `Subtract from the right, regrouping when needed. ${fmtN(a)} ${MINUS} ${fmtN(b)} = ${fmtN(a - b)}.`), misSub(a, b)); };
+  const gMul1 = nd => () => { const a = band(10 ** (nd - 1), 10 ** nd - 1), b = rl([2, 5], [2, 9], [4, 9]); return Q(`${fmtN(a)} ${X} ${b} = {_}`, '', a * b, null, `Multiply each place by ${b} and regroup. ${fmtN(a)} ${X} ${b} = ${fmtN(a * b)}.`); };
   const gMulMult10 = () => {
-    if (rnd() < .5) { const a = ri(2, 9), b = ri(2, 9), z = pick([10, 100]); return Q(`${a} ${X} ${b * z} = {_}`, '', a * b * z, null, `${a} ${X} ${b} = ${a * b}, then add ${z === 10 ? 'one zero' : 'two zeros'}: ${a * b * z}.`); }
-    const a = ri(2, 9), b = ri(2, 9); return Q(`${a * 10} ${X} ${b * 10} = {_}`, '', a * b * 100, null, `${a} ${X} ${b} = ${a * b}, then add two zeros: ${a * b * 100}.`);
+    if (rnd() < .5) { const a = rl([2, 5], [2, 9], [4, 9]), b = rl([2, 5], [2, 9], [4, 9]), z = pick([10, 100]); return Q(`${a} ${X} ${b * z} = {_}`, '', a * b * z, null, `${a} ${X} ${b} = ${a * b}, then add ${z === 10 ? 'one zero' : 'two zeros'}: ${a * b * z}.`); }
+    const a = rl([2, 5], [2, 9], [4, 9]), b = rl([2, 5], [2, 9], [4, 9]); return Q(`${a * 10} ${X} ${b * 10} = {_}`, '', a * b * 100, null, `${a} ${X} ${b} = ${a * b}, then add two zeros: ${a * b * 100}.`);
   };
-  const gMul2 = () => { const a = ri(11, 99), b = ri(11, 99); return Q(`${a} ${X} ${b} = {_}`, '', a * b, null, `Split ${b} into ${Math.floor(b / 10) * 10} + ${b % 10}. ${a} ${X} ${Math.floor(b / 10) * 10} = ${a * Math.floor(b / 10) * 10} and ${a} ${X} ${b % 10} = ${a * (b % 10)}. Add: ${a * b}.`); };
-  const gMulWord = () => { const n = pick(NAMES), a = ri(11, 40), b = ri(11, 30), th = pick(THINGS)[0]; return Q(`${n} packs ${a} ${th} in each box. ${n} fills ${b} boxes. How many ${th} in all? {_}`, '', a * b, null, `${a} ${X} ${b} = ${a * b}.`); };
+  const gMul2 = () => { const a = rl([11, 39], [11, 99], [35, 99]), b = rl([11, 39], [11, 99], [35, 99]); return Q(`${a} ${X} ${b} = {_}`, '', a * b, null, `Split ${b} into ${Math.floor(b / 10) * 10} + ${b % 10}. ${a} ${X} ${Math.floor(b / 10) * 10} = ${a * Math.floor(b / 10) * 10} and ${a} ${X} ${b % 10} = ${a * (b % 10)}. Add: ${a * b}.`); };
+  const gMulWord = () => { const n = pick(NAMES), a = rl([11, 20], [11, 40], [25, 60]), b = rl([11, 15], [11, 30], [18, 45]), th = pick(THINGS)[0]; return Q(`${n} packs ${a} ${th} in each box. ${n} fills ${b} boxes. How many ${th} in all? {_}`, '', a * b, null, `${a} ${X} ${b} = ${a * b}.`); };
   const gDivQ = (dMin, dMax, qMin, qMax, cap) => () => {
-    const d = ri(dMin, dMax), q = ri(qMin, qMax), r = rnd() < .45 ? 0 : ri(1, d - 1), n = q * d + r;
+    const d = band(dMin, dMax), q = band(qMin, qMax), r = rnd() < .45 ? 0 : riU(1, d - 1), n = q * d + r;
     if (n > cap) return gDivQ(dMin, dMax, qMin, Math.max(qMin, Math.floor(cap / d) - 1), cap)();
     if (r === 0) return Q(`${fmtN(n)} ${DIV} ${d} = {_}`, '', q, null, `Think: ${d} ${X} ${q} = ${n}.`);
     if (rnd() < .5) return Q(`${fmtN(n)} ${DIV} ${d}: the quotient is {_}`, '', q, null, `${d} ${X} ${q} = ${q * d}, with ${r} left over.`);
     return Q(`${fmtN(n)} ${DIV} ${d}: the remainder is {_}`, '', r, null, `${d} ${X} ${q} = ${q * d}. ${n} ${MINUS} ${q * d} = ${r}.`);
   };
-  const gDivWord = () => { const d = ri(3, 9), q = ri(10, 60), r = ri(1, d - 1), n = d * q + r, nm = pick(NAMES), th = pick(THINGS)[0]; return Q(`${nm} shares ${n} ${th} equally among ${d} friends. How many does each friend get? {_}`, '', q, null, `${n} ${DIV} ${d} = ${q} with ${r} left over.`); };
+  const gDivWord = () => { const d = rl([3, 5], [3, 9], [5, 9]), q = rl([10, 25], [10, 60], [30, 90]), r = riU(1, d - 1), n = d * q + r, nm = pick(NAMES), th = pick(THINGS)[0]; return Q(`${nm} shares ${n} ${th} equally among ${d} friends. How many does each friend get? {_}`, '', q, null, `${n} ${DIV} ${d} = ${q} with ${r} left over.`); };
   const gTwoStep = () => {
-    const n = pick(NAMES), th = pick(THINGS)[0], a = ri(3, 9), b = ri(4, 12);
-    if (rnd() < .5) { const c = ri(1, a * b - 1); return Q(`${n} buys ${a} packs of ${b} ${th}, then gives away ${c}. How many ${th} are left? {_}`, '', a * b - c, null, `${a} ${X} ${b} = ${a * b}. ${a * b} ${MINUS} ${c} = ${a * b - c}.`); }
-    const c = ri(2, 30); return Q(`${n} has ${a} bags with ${b} ${th} in each, and ${c} more loose ${th}. How many ${th} in all? {_}`, '', a * b + c, null, `${a} ${X} ${b} = ${a * b}. ${a * b} + ${c} = ${a * b + c}.`);
+    const n = pick(NAMES), th = pick(THINGS)[0], a = rl([3, 5], [3, 9], [5, 9]), b = rl([4, 8], [4, 12], [8, 15]);
+    if (rnd() < .5) { const c = riU(1, a * b - 1); return Q(`${n} buys ${a} packs of ${b} ${th}, then gives away ${c}. How many ${th} are left? {_}`, '', a * b - c, null, `${a} ${X} ${b} = ${a * b}. ${a * b} ${MINUS} ${c} = ${a * b - c}.`); }
+    const c = rl([2, 10], [2, 30], [15, 60]); return Q(`${n} has ${a} bags with ${b} ${th} in each, and ${c} more loose ${th}. How many ${th} in all? {_}`, '', a * b + c, null, `${a} ${X} ${b} = ${a * b}. ${a * b} + ${c} = ${a * b + c}.`);
   };
-  const gTimesMore = () => { const k = ri(2, 9), b = ri(2, 12), n1 = pick(NAMES); let n2 = pick(NAMES); while (n2 === n1) n2 = pick(NAMES); const th = pick(THINGS)[0]; return Q(`${n1} has ${k} times as many ${th} as ${n2}. ${n2} has ${b}. How many does ${n1} have? {_}`, '', k * b, null, `${k} ${X} ${b} = ${k * b}.`); };
+  const gTimesMore = () => { const k = rl([2, 5], [2, 9], [4, 9]), b = rl([2, 6], [2, 12], [7, 20]), n1 = pick(NAMES); let n2 = pick(NAMES); while (n2 === n1) n2 = pick(NAMES); const th = pick(THINGS)[0]; return Q(`${n1} has ${k} times as many ${th} as ${n2}. ${n2} has ${b}. How many does ${n1} have? {_}`, '', k * b, null, `${k} ${X} ${b} = ${k * b}.`); };
   const gFactor = () => {
-    const n = pick([12, 16, 18, 20, 24, 28, 30, 36, 40, 42, 45, 48, 56, 60, 72]), fs2 = []; for (let i = 2; i < n; i++) if (n % i === 0 && i <= 12) fs2.push(i);
+    const n = lpick([12, 16, 18, 20, 24, 28, 30, 36, 40, 42, 45, 48, 56, 60, 72]), fs2 = []; for (let i = 2; i < n; i++) if (n % i === 0 && i <= 12) fs2.push(i);
     const f = pick(fs2), non = []; for (let i = 2; i <= 12; i++) if (n % i !== 0) non.push(i);
     return Q(`Which number is a factor of ${n}?`, '', f, shuf([f, ...shuf(non).slice(0, 3)]), `${n} ${DIV} ${f} = ${n / f}, so ${f} divides ${n} evenly.`);
   };
   const gMultiple = () => {
-    const k = ri(3, 9), m = k * ri(2, 12), non = new Set(); let g = 0; while (non.size < 3 && g++ < 200) { const v = ri(k + 1, k * 12); if (v % k !== 0) non.add(v); }
+    const k = rl([3, 5], [3, 9], [5, 9]), m = k * rl([2, 7], [2, 12], [5, 15]), non = new Set(); let g = 0; while (non.size < 3 && g++ < 200) { const v = riU(k + 1, k * L(7, 12, 15)); if (v % k !== 0) non.add(v); }
     return Q(`Which number is a multiple of ${k}?`, '', m, shuf([m, ...non]), `${m} is in the count-by-${k} list.`);
   };
-  const PR = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47];
-  const gPrime = () => { const n = ri(2, 50), pr = PR.includes(n), fs3 = []; for (let i = 1; i <= n; i++) if (n % i === 0) fs3.push(i); return Q(`Is ${n} prime or composite?`, '', pr ? 'prime' : 'composite', ['prime', 'composite'], `The factors of ${n} are ${fs3.join(', ')}. ${pr ? 'Only 1 and itself, so it is prime.' : 'It has more than 2 factors, so it is composite.'}`); };
-  const gFactorPair = () => { const a = ri(2, 9), b = ri(2, 12); return Q(`${a * b} = ${a} ${X} {_}`, '', b, null, `${a * b} ${DIV} ${a} = ${b}.`); };
+  const PR = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97];
+  const gPrime = () => { const n = rl([2, 20], [2, 50], [21, 99]), pr = PR.includes(n), fs3 = []; for (let i = 1; i <= n; i++) if (n % i === 0) fs3.push(i); return Q(`Is ${n} prime or composite?`, '', pr ? 'prime' : 'composite', ['prime', 'composite'], `The factors of ${n} are ${fs3.join(', ')}. ${pr ? 'Only 1 and itself, so it is prime.' : 'It has more than 2 factors, so it is composite.'}`); };
+  const gFactorPair = () => { const a = rl([2, 5], [2, 9], [4, 9]), b = rl([2, 8], [2, 12], [5, 12]); return Q(`${a * b} = ${a} ${X} {_}`, '', b, null, `${a * b} ${DIV} ${a} = ${b}.`); };
   const gFracOrder = () => {
-    const d = pick([4, 6, 8, 10, 12]), s = new Set(); while (s.size < 3) s.add(ri(1, d - 1));
+    const d = lpick([4, 6, 8, 10, 12]), s = new Set(); while (s.size < 3) s.add(riU(1, d - 1));
     const arr = [...s], g = rnd() < .5, v = g ? Math.max(...arr) : Math.min(...arr);
     return hint(Q(`Which fraction is the <b>${g ? 'greatest' : 'least'}</b>?`, '', `${v}/${d}`, arr.map(x => `${x}/${d}`), `The denominators match, so compare the numerators.`), [
       hp(`<div class="two">${arr.map(x => fraction(d, x, 'rect')).join('')}</div>`, `Make each fraction with a strip of ${d} equal parts.`),
@@ -353,88 +357,89 @@
       hp('', `All the parts are ${ordn(d)}, so the fraction with the ${g ? 'biggest' : 'smallest'} top number is the ${g ? 'greatest' : 'least'}.`)]);
   };
   const gFracBench = () => {
-    const d = pick([3, 4, 5, 6, 8, 10]), n = ri(1, 2 * d - 1), ans = 2 * n < d ? '<' : 2 * n > d ? '>' : '=';
+    const d = lpick([3, 4, 5, 6, 8, 10]), n = rl([1, d], [1, 2 * d - 1], [Math.max(1, Math.floor(d / 2) - 1), Math.floor(d / 2) + 2]), ans = 2 * n < d ? '<' : 2 * n > d ? '>' : '=';
     return hint(Q('Which symbol goes in the circle?', `<div class="big2">${fr(n, d)} <span class="circ">○</span> ${fr(1, 2)}</div>`, ans, ['<', '>', '='], `Half of ${d} is ${d / 2}. ${n}/${d} is ${ans === '<' ? 'less than' : ans === '>' ? 'greater than' : 'equal to'} 1/2.`), [
       n <= d ? hp(`<div class="two">${fraction(d, n, 'rect')}${fraction(2, 1, 'rect')}</div>`, `Make ${n}/${d} with a strip, and 1/2 with a strip of the same size.`) : hp(`<div class="two">${fraction(d, d, 'rect')}${fraction(d, n - d, 'rect')}</div>`, `${n}/${d} is more than one whole strip of ${d} parts.`),
       n <= d ? hp(fnl(d, n), `Find ${n}/${d} on a number line. 1/2 is exactly halfway between 0 and 1.`) : null,
       hp('', `Half of ${d} parts is ${d % 2 ? `${(d - 1) / 2} and a half` : d / 2} parts. Is ${n} more than, less than or the same as that?`)]);
   };
-  const gFracAddLike = () => { const d = ri(4, 12), a = ri(1, d - 2), b = ri(1, d - a); return Q(`${fr(a, d)} + ${fr(b, d)} = ${fr('{_}', d)}`, '', a + b, null, `Add the numerators. Keep the denominator ${d}.`); };
-  const gFracSubLike = () => { const d = ri(4, 12), a = ri(2, d), b = ri(1, a - 1); return Q(`${fr(a, d)} ${MINUS} ${fr(b, d)} = ${fr('{_}', d)}`, '', a - b, null, `Subtract the numerators. Keep the denominator ${d}.`); };
-  const gFracDecomp = () => { const d = ri(4, 12), n = ri(3, d), a = ri(1, n - 1); return Q(`${fr(n, d)} = ${fr(a, d)} + ${fr('{_}', d)}`, '', n - a, null, `${a} + ${n - a} = ${n}.`); };
+  const gFracAddLike = () => { const d = rl([4, 8], [4, 12], [8, 12]), a = riU(1, d - 2), b = riU(1, d - a); return Q(`${fr(a, d)} + ${fr(b, d)} = ${fr('{_}', d)}`, '', a + b, null, `Add the numerators. Keep the denominator ${d}.`); };
+  const gFracSubLike = () => { const d = rl([4, 8], [4, 12], [8, 12]), a = riU(2, d), b = riU(1, a - 1); return Q(`${fr(a, d)} ${MINUS} ${fr(b, d)} = ${fr('{_}', d)}`, '', a - b, null, `Subtract the numerators. Keep the denominator ${d}.`); };
+  const gFracDecomp = () => { const d = rl([4, 8], [4, 12], [8, 12]), n = riU(3, d), a = riU(1, n - 1); return Q(`${fr(n, d)} = ${fr(a, d)} + ${fr('{_}', d)}`, '', n - a, null, `${a} + ${n - a} = ${n}.`); };
   const gMixedAddLike = () => {
-    const d = pick([4, 5, 6, 8, 10]), a = ri(1, d - 2), b = ri(1, d - 1 - a), w1 = ri(1, 5), w2 = ri(1, 4), add = rnd() < .65;
+    const d = lpick([4, 5, 6, 8, 10]), a = riU(1, d - 2), b = riU(1, d - 1 - a), w1 = rl([1, 3], [1, 5], [4, 9]), w2 = rl([1, 2], [1, 4], [3, 8]), add = rnd() < .65;
     if (add) { const nn = a + b + 1 <= d - 1 ? a + b + 1 : a + b - 1, ans = `${w1 + w2} ${a + b}/${d}`, pool = [ans, `${w1 + w2} ${nn}/${d}`, `${w1 + w2 + 1} ${a + b}/${d}`, `${w1 + w2 - 1} ${a + b}/${d}`]; return Q(`${w1} ${fr(a, d)} + ${w2} ${fr(b, d)} = ?`, '', ans, shuf([...new Set(pool)]), `Add the wholes: ${w1 + w2}. Add the fractions: ${a}/${d} + ${b}/${d} = ${a + b}/${d}.`); }
     const c = a + b, ans = `${w1} ${c}/${d}`; const pool = [ans, `${w1 + 1} ${c}/${d}`, `${w1} ${c + 1 > d - 1 ? c - 1 : c + 1}/${d}`, `${Math.max(1, w1 - 1)} ${c}/${d}`];
     return Q(`${w1 + w2} ${fr(c, d)} ${MINUS} ${w2} = ?`, '', ans, shuf([...new Set(pool)]), `Subtract the wholes: ${w1 + w2} ${MINUS} ${w2} = ${w1}. The fraction stays ${c}/${d}.`);
   };
   const gMixedConv = () => {
-    const d = pick([2, 3, 4, 5, 6, 8]), w = ri(1, 5), n = ri(1, d - 1);
+    const d = lpick([2, 3, 4, 5, 6, 8]), w = rl([1, 3], [1, 5], [4, 9]), n = riU(1, d - 1);
     if (rnd() < .5) return Q(`${w} ${fr(n, d)} = ${fr('{_}', d)}`, '', w * d + n, null, `${w} ${X} ${d} = ${w * d}. ${w * d} + ${n} = ${w * d + n}.`);
     const imp = w * d + n, ans = `${w} ${n}/${d}`, pool = [ans, `${w + 1} ${n}/${d}`, `${w} ${n + 1 > d - 1 ? n - 1 || 2 : n + 1}/${d}`, `${Math.max(1, w - 1)} ${n}/${d}`];
     return Q(`${fr(imp, d)} = ?`, '', ans, shuf([...new Set(pool)]), `${imp} ${DIV} ${d} = ${w} with ${n} left over: ${ans}.`);
   };
-  const gFracTimesWhole = () => { const d = MP.lv() === 3 ? pick([5, 6, 8, 10, 12]) : pick([2, 3, 4, 5, 6, 8, 10]), n = ri(1, d - 1), k = MP.lv() === 3 ? riU(6, 12) : ri(2, 9); return Q(`${k} ${X} ${fr(n, d)} = ${fr('{_}', d)}`, '', k * n, null, `${k} groups of ${n}/${d} is ${k * n}/${d}.`); };
-  const gFracWordMul = () => { const d = MP.lv() === 3 ? pick([3, 4, 6, 8]) : pick([2, 3, 4, 8]), n = ri(1, d - 1), k = MP.lv() === 3 ? riU(6, 12) : ri(3, 8), nm = pick(NAMES); return Q(`${nm} uses ${fr(n, d)} cup of flour for one batch. For ${k} batches, ${nm} needs ${fr('{_}', d)} cups.`, '', k * n, null, `${k} ${X} ${n}/${d} = ${k * n}/${d}.`); };
+  const gFracTimesWhole = () => { const d = pick(L([2, 3, 4, 5, 6], [2, 3, 4, 5, 6, 8, 10], [5, 6, 8, 10, 12])), n = riU(1, d - 1), k = rl([2, 5], [2, 9], [6, 12]); return Q(`${k} ${X} ${fr(n, d)} = ${fr('{_}', d)}`, '', k * n, null, `${k} groups of ${n}/${d} is ${k * n}/${d}.`); };
+  const gFracWordMul = () => { const d = pick(L([2, 3, 4], [2, 3, 4, 8], [3, 4, 6, 8])), n = riU(1, d - 1), k = rl([3, 5], [3, 8], [6, 12]), nm = pick(NAMES); return Q(`${nm} uses ${fr(n, d)} cup of flour for one batch. For ${k} batches, ${nm} needs ${fr('{_}', d)} cups.`, '', k * n, null, `${k} ${X} ${n}/${d} = ${k * n}/${d}.`); };
   const LPL4 = ['1/4', '1/2', '3/4', '1', '1 1/4'], LPL5 = ['1/4', '3/8', '1/2', '5/8', '3/4'];
   const gLinePlot = labels => () => {
-    let counts; do { counts = labels.map(() => ri(0, 4)); } while (counts.reduce((a, b) => a + b, 0) < 5);
+    let counts; do { counts = labels.map(() => rl([0, 3], [0, 4], [1, 6])); } while (counts.reduce((a, b) => a + b, 0) < 5);
     const v = linePlot(labels, counts), t = ri(0, 2);
-    if (t === 0) { const i = ri(0, labels.length - 1); return Q(`The line plot shows the lengths of leaves in inches. How many leaves are ${labels[i]} inch long? {_}`, v, counts[i], null, `Count the X marks above ${labels[i]}.`); }
+    if (t === 0) { const i = riU(0, labels.length - 1); return Q(`The line plot shows the lengths of leaves in inches. How many leaves are ${labels[i]} inch long? {_}`, v, counts[i], null, `Count the X marks above ${labels[i]}.`); }
     if (t === 1) return Q('How many leaves are shown in all? {_}', v, counts.reduce((a, b) => a + b, 0), null, `Add the X marks: ${counts.join(' + ')}.`);
     const i = ri(1, labels.length - 2), n = counts.slice(i + 1).reduce((a, b) => a + b, 0); return Q(`How many leaves are longer than ${labels[i]} inch? {_}`, v, n, null, `Count the X marks to the right of ${labels[i]}.`);
   };
   const gDecFrac = () => {
     if (MP.lv() === 3) { const n = riU(101, 999); return Q(`${fr(n, 100)} = {_} (as a decimal)`, '', dstr(n, 2), null, `${n}/100 is ${Math.floor(n / 100)} whole${n >= 200 ? 's' : ''} and ${n % 100} hundredths: ${dstr(n, 2)}.`, DEC); }
-    if (rnd() < .5) { const n = ri(1, 9); return Q(`${fr(n, 10)} = {_} (as a decimal)`, '', dstr(n, 1), null, `Tenths: ${n}/10 = 0.${n}.`, DEC); } const n = ri(1, 99); return Q(`${fr(n, 100)} = {_} (as a decimal)`, '', dstr(n, 2), null, `Hundredths: ${n}/100 = ${dstr(n, 2)}.`, DEC); };
-  const gDecToFrac = () => { const n = MP.lv() === 3 ? riU(101, 999) : ri(11, 99); return Q(`${dstr(n, 2)} = ${fr('{_}', 100)}`, '', n, null, `${dstr(n, 2)} means ${n} hundredths.`); };
+    if (rnd() < .5) { const n = riU(1, 9); return Q(`${fr(n, 10)} = {_} (as a decimal)`, '', dstr(n, 1), null, `Tenths: ${n}/10 = 0.${n}.`, DEC); } const n = rl([11, 99], [1, 99]); return Q(`${fr(n, 100)} = {_} (as a decimal)`, '', dstr(n, 2), null, `Hundredths: ${n}/100 = ${dstr(n, 2)}.`, DEC); };
+  const gDecToFrac = () => { const n = rl([11, 49], [11, 99], [101, 999]); return Q(`${dstr(n, 2)} = ${fr('{_}', 100)}`, '', n, null, `${dstr(n, 2)} means ${n} hundredths.`); };
   const gDecCompare = places => () => {
-    const p = pick(places), A = ri(10 ** (p - 1), 10 ** p - 1), B = rnd() < .2 ? A : ri(10 ** (p - 1), 10 ** p - 1), sa = dstr(A, p), sb = dstr(B, p), scale = 1000, a3 = A * 10 ** (3 - p), b3 = B * 10 ** (3 - p), ans = a3 < b3 ? '<' : a3 > b3 ? '>' : '=';
+    const p = pick(places), A = riU(10 ** (p - 1), 10 ** p - 1), B = rnd() < .2 ? A : MP.lv() === 3 && p > 1 ? Math.floor(A / 10 ** (p - 1)) * 10 ** (p - 1) + riU(0, 10 ** (p - 1) - 1) /* Hard: the tenths match */ : riU(10 ** (p - 1), 10 ** p - 1), sa = dstr(A, p), sb = dstr(B, p), scale = 1000, a3 = A * 10 ** (3 - p), b3 = B * 10 ** (3 - p), ans = a3 < b3 ? '<' : a3 > b3 ? '>' : '=';
     const big = ans === '<' ? sb : sa, small = ans === '<' ? sa : sb;
     const tag = ans === '=' ? [] : [[ans === '<' ? '>' : '<', small.length > big.length ? 'longer-decimal' : 'symbol-reversed', small.length > big.length ? `More digits does not mean bigger. Compare tenths first: ${big} has more tenths than ${small}.` : symWhy(big, ans)]];
     return mis(Q('Which symbol goes in the circle?', `<div class="big2">${sa} <span class="circ">○</span> ${sb}</div>`, ans, ['<', '>', '='], `Compare place by place from the left: ${sa} and ${sb}.`), tag);
   };
   const gDecPV4 = () => { const ds = distinctDigits(3, true), whole = MP.lv() === 3 ? riU(10, 999) : ds[0], t = ds[1], h = ds[2], n = `${whole}.${t}${h}`, which = ri(0, 1); return Q(`What digit is in the ${which ? 'hundredths' : 'tenths'} place of ${n}? {_}`, '', which ? h : t, null, `After the decimal point: tenths, then hundredths.`); };
-  const gDecAddFr = () => { const a = MP.lv() === 3 ? riU(11, 39) : ri(1, 9), b = MP.lv() === 3 ? riU(101, 199) : ri(1, 9); return Q(`${fr(a, 10)} + ${fr(b, 100)} = {_} (as a decimal)`, '', dstr(a * 10 + b, 2), null, `${a}/10 = ${a * 10}/100. ${a * 10}/100 + ${b}/100 = ${a * 10 + b}/100 = ${dstr(a * 10 + b, 2)}.`, DEC); };
+  const gDecAddFr = () => { const a = rl([1, 5], [1, 9], [11, 39]), b = rl([1, 9], [1, 9], [101, 199]); return Q(`${fr(a, 10)} + ${fr(b, 100)} = {_} (as a decimal)`, '', dstr(a * 10 + b, 2), null, `${a}/10 = ${a * 10}/100. ${a * 10}/100 + ${b}/100 = ${a * 10 + b}/100 = ${dstr(a * 10 + b, 2)}.`, DEC); };
   const CV = [['feet', 'inches', 12], ['yards', 'feet', 3], ['pounds', 'ounces', 16], ['gallons', 'quarts', 4], ['quarts', 'pints', 2], ['pints', 'cups', 2], ['meters', 'centimeters', 100], ['kilometers', 'meters', 1000], ['kilograms', 'grams', 1000], ['liters', 'milliliters', 1000], ['hours', 'minutes', 60], ['minutes', 'seconds', 60], ['days', 'hours', 24], ['weeks', 'days', 7], ['years', 'months', 12]];
   /* Hard (MPA-44): bigger amounts, and in Grade 4 mixed units like 3 feet 5 inches (4.MD.A.1–2) */
   const gConvert = (dec) => () => {
-    const c = pick(CV), n = MP.lv() === 3 ? (dec ? riU(12, 30) : riU(10, 20)) : ri(2, 9), one = c[0] === 'feet' ? 'foot' : c[0].replace(/s$/, '');
+    /* Hard also leaves out the conversions by 2, 3 and 4 */
+    const c = pick(L(CV, CV, CV.filter(x => x[2] > 4))), n = rl([2, 5], [2, 9], dec ? [12, 30] : [10, 20]), one = c[0] === 'feet' ? 'foot' : c[0].replace(/s$/, '');
     if (!dec) {
       if (MP.lv() === 3 && c[2] <= 60 && rnd() < .5) { const w = riU(2, 9), m = riU(1, c[2] - 1); return Q(`${w} ${c[0]} ${m} ${c[1]} = {_} ${c[1]}`, '', w * c[2] + m, null, `1 ${one} = ${c[2]} ${c[1]}, so ${w} ${X} ${c[2]} = ${w * c[2]}. Then ${w * c[2]} + ${m} = ${w * c[2] + m}.`); }
       return Q(`${n} ${c[0]} = {_} ${c[1]}`, '', n * c[2], null, `1 ${one} = ${c[2]} ${c[1]}, so ${n} ${X} ${c[2]} = ${n * c[2]}.`);
     }
     const t = ri(0, 2);
-    if (t === 0) { const A = MP.lv() === 3 ? riU(101, 999) : ri(11, 99); return Q(`${dstr(A, 1)} ${c[0]} = {_} ${c[1]}`, '', dstr(A * c[2], 1), null, `${dstr(A, 1)} ${X} ${c[2]} = ${dstr(A * c[2], 1)}.`, DEC); }
+    if (t === 0) { const A = rl([11, 49], [11, 99], [101, 999]); return Q(`${dstr(A, 1)} ${c[0]} = {_} ${c[1]}`, '', dstr(A * c[2], 1), null, `${dstr(A, 1)} ${X} ${c[2]} = ${dstr(A * c[2], 1)}.`, DEC); }
     if (t === 1) return Q(`${fmtN(n * c[2])} ${c[1]} = {_} ${c[0]}`, '', n, null, `${n * c[2]} ${DIV} ${c[2]} = ${n}.`);
     return Q(`${n} ${c[0]} = {_} ${c[1]}`, '', n * c[2], null, `${n} ${X} ${c[2]} = ${n * c[2]}.`);
   };
   const gPatNext = () => {
     const t = ri(0, 2);
-    if (t === 2) { const st = ri(1, 5), m = pick([2, 3]), seq = [st, st * m, st * m * m, st * m ** 3, st * m ** 4]; return Q(`Rule: multiply by ${m}.<div class="seq">${seq.slice(0, 4).join(', ')}, {_}</div>`, '', seq[4], null, `${seq[3]} ${X} ${m} = ${seq[4]}.`); }
-    const st = ri(2, 40), step = ri(2, 9), up = t === 0 || st < step * 4, seq = Array.from({ length: 5 }, (_, i) => up ? st + i * step : st - i * step);
+    if (t === 2) { const st = rl([1, 3], [1, 5], [3, 8]), m = pick([2, 3]), seq = [st, st * m, st * m * m, st * m ** 3, st * m ** 4]; return Q(`Rule: multiply by ${m}.<div class="seq">${seq.slice(0, 4).join(', ')}, {_}</div>`, '', seq[4], null, `${seq[3]} ${X} ${m} = ${seq[4]}.`); }
+    const st = rl([2, 20], [2, 40], [30, 120]), step = rl([2, 5], [2, 9], [6, 15]), up = t === 0 || st < step * 4, seq = Array.from({ length: 5 }, (_, i) => up ? st + i * step : st - i * step);
     return Q(`Rule: ${up ? 'add' : 'subtract'} ${step}.<div class="seq">${seq.slice(0, 4).join(', ')}, {_}</div>`, '', seq[4], null, `${seq[3]} ${up ? '+' : MINUS} ${step} = ${seq[4]}.`);
   };
-  const gPatRule = () => { const st = ri(1, 20), step = ri(2, 9), seq = [0, 1, 2, 3, 4].map(i => st + i * step), ans = `add ${step}`; const pool = new Set([ans]); [step + 1, step - 1, step + 2, step * 2].forEach(v => { if (v > 0 && v !== step) pool.add(`add ${v}`); }); return Q(`What is the rule?<div class="seq">${seq.join(', ')}, …</div>`, '', ans, shuf([...pool].slice(0, 4)), `${seq[1]} ${MINUS} ${seq[0]} = ${step}, so the rule is add ${step}.`); };
+  const gPatRule = () => { const st = rl([1, 9], [1, 20], [15, 60]), step = rl([2, 5], [2, 9], [6, 15]), seq = [0, 1, 2, 3, 4].map(i => st + i * step), ans = `add ${step}`; const pool = new Set([ans]); [step + 1, step - 1, step + 2, step * 2].forEach(v => { if (v > 0 && v !== step) pool.add(`add ${v}`); }); return Q(`What is the rule?<div class="seq">${seq.join(', ')}, …</div>`, '', ans, shuf([...pool].slice(0, 4)), `${seq[1]} ${MINUS} ${seq[0]} = ${step}, so the rule is add ${step}.`); };
   const angleType = d => d < 90 ? 'acute' : d === 90 ? 'right' : d < 180 ? 'obtuse' : 'straight';
-  const gAngleType = () => { const d = pick([20, 30, 40, 50, 60, 70, 80, 90, 90, 100, 110, 120, 130, 140, 150, 160]); return Q('Is this angle acute, right, or obtuse?', angleSvg(d), angleType(d), ['acute', 'right', 'obtuse'], `Less than 90° is acute. Exactly 90° is right. More than 90° is obtuse.`); };
-  const gProtract = () => { const d = 10 * ri(1, 17), ans = d, pool = new Set([d, 180 - d, d + 10, d - 10, d + 20]); pool.delete(0); return Q('What is the measure of the angle? (degrees)', protractor(d), ans, shuf([ans, ...shuf([...pool].filter(x => x !== ans && x > 0 && x < 180)).slice(0, 3)]), `Start at 0 on the baseline and read the number where the ray crosses the scale.`); };
-  const gAngleAdd = () => { const a = 10 * ri(2, 8), b = 10 * ri(2, 8); return Q(`Two angles side by side measure ${a}° and ${b}°. The whole angle is {_}°`, angleSplit(a, b), a + b, null, `Angle measures add: ${a} + ${b} = ${a + b}.`); };
-  const gAngleMissing = () => { const t = ri(0, 1), a = 10 * ri(2, 8); return t ? Q(`Two angles make a right angle (90°). One is ${a}°. The other is {_}°`, '', 90 - a, null, `90 ${MINUS} ${a} = ${90 - a}.`) : Q(`Two angles make a straight line (180°). One is ${a + 20}°. The other is {_}°`, '', 160 - a, null, `180 ${MINUS} ${a + 20} = ${160 - a}.`); };
+  const gAngleType = () => { const d = pick(L([20, 30, 40, 50, 60, 90, 90, 120, 130, 140, 150, 160], [20, 30, 40, 50, 60, 70, 80, 90, 90, 100, 110, 120, 130, 140, 150, 160], [60, 65, 70, 75, 80, 90, 90, 100, 105, 110, 115, 120])); return Q('Is this angle acute, right, or obtuse?', angleSvg(d), angleType(d), ['acute', 'right', 'obtuse'], `Less than 90° is acute. Exactly 90° is right. More than 90° is obtuse.`); };
+  const gProtract = () => { const d = 10 * rl([1, 11], [1, 17], [7, 17]), ans = d, pool = new Set([d, 180 - d, d + 10, d - 10, d + 20]); pool.delete(0); return Q('What is the measure of the angle? (degrees)', protractor(d), ans, shuf([ans, ...shuf([...pool].filter(x => x !== ans && x > 0 && x < 180)).slice(0, 3)]), `Start at 0 on the baseline and read the number where the ray crosses the scale.`); };
+  const gAngleAdd = () => { const a = L(10, 10, 1) * rl([2, 6], [2, 8], [21, 88]), b = L(10, 10, 1) * rl([2, 6], [2, 8], [21, 88]); return Q(`Two angles side by side measure ${a}° and ${b}°. The whole angle is {_}°`, angleSplit(a, b), a + b, null, `Angle measures add: ${a} + ${b} = ${a + b}.`); };
+  const gAngleMissing = () => { const t = ri(0, 1), a = L(10, 10, 1) * rl([2, 8], [2, 8], [21, 88]); return t ? Q(`Two angles make a right angle (90°). One is ${a}°. The other is {_}°`, '', 90 - a, null, `90 ${MINUS} ${a} = ${90 - a}.`) : Q(`Two angles make a straight line (180°). One is ${a + 20}°. The other is {_}°`, '', 160 - a, null, `180 ${MINUS} ${a + 20} = ${160 - a}.`); };
   const gLineType = () => { const k = pick(['parallel', 'perpendicular', 'intersecting']); return Q('What kind of lines are these?', linesSvg(k), k, ['parallel', 'perpendicular', 'intersecting'], { parallel: 'Parallel lines never meet.', perpendicular: 'Perpendicular lines meet at a right angle.', intersecting: 'These lines cross, but not at a right angle.' }[k]); };
   const gSegType = () => { const k = pick(['line segment', 'ray', 'line']); return Q('What is this called?', segSvg(k), k, ['line segment', 'ray', 'line'], { 'line segment': 'A line segment has two endpoints.', ray: 'A ray has one endpoint and goes on forever one way.', line: 'A line goes on forever both ways.' }[k]); };
   const gTriSides = () => {
     const k = pick(['equilateral', 'isosceles', 'scalene']); let sd;
-    if (k === 'equilateral') { const a = ri(3, 9); sd = [a, a, a]; }
-    else if (k === 'isosceles') { const a = ri(3, 9); let b = ri(2, 2 * a - 1); if (b === a) b = a + 1; sd = shuf([a, a, b]); }
+    if (k === 'equilateral') { const a = rl([3, 6], [3, 9], [6, 15]); sd = [a, a, a]; }
+    else if (k === 'isosceles') { const a = rl([3, 6], [3, 9], [6, 15]); let b = riU(2, 2 * a - 1); if (b === a) b = a + 1; sd = shuf([a, a, b]); }
     else sd = shuf(pick([[3, 4, 5], [4, 5, 6], [5, 6, 7], [5, 7, 9], [6, 8, 10], [4, 6, 7], [7, 8, 9], [3, 5, 7]]));
     return Q(`A triangle has sides ${sd.join(' cm, ')} cm. What kind of triangle is it?`, '', k, ['equilateral', 'isosceles', 'scalene'], { equilateral: '3 equal sides.', isosceles: 'Exactly 2 equal sides.', scalene: 'No equal sides.' }[k]);
   };
   const gTriAngles = () => {
     const k = pick(['acute', 'right', 'obtuse']); let a;
-    if (k === 'right') { const x = 10 * ri(2, 7); a = [90, x, 90 - x]; }
-    else if (k === 'obtuse') { const x = 10 * ri(10, 15), rest = 180 - x, y = 10 * ri(1, Math.floor((rest - 10) / 10)); a = [x, y, rest - y]; }
-    else { const x = 10 * ri(4, 7), y = 10 * ri(4, 8); a = [x, y, 180 - x - y]; if (a[2] >= 90 || a[2] <= 0) a = [60, 60, 60]; }
+    if (k === 'right') { const x = L(10, 10, 1) * rl([2, 7], [2, 7], [21, 69]); a = [90, x, 90 - x]; }
+    else if (k === 'obtuse') { const x = L(10, 10, 1) * rl([12, 15], [10, 15], [95, 125]), rest = 180 - x, y = 10 * riU(1, Math.floor((rest - 10) / 10)); a = [x, y, rest - y]; }
+    else { const x = 10 * ri(4, 7), y = 10 * riU(4, 8); a = [x, y, 180 - x - y]; if (a[2] >= 90 || a[2] <= 0) a = [60, 60, 60]; }
     return Q(`A triangle has angles ${shuf(a).join('°, ')}°. What kind of triangle is it?`, '', k, ['acute', 'right', 'obtuse'], { acute: 'All angles are less than 90°.', right: 'One angle is exactly 90°.', obtuse: 'One angle is more than 90°.' }[k]);
   };
   const gSym = () => { const m = { square: 4, rectangle: 2, rhombus: 2, triangle: 1, trapezoid: 1 }, s = pick(Object.keys(m)); return Q('How many lines of symmetry does this shape have?', shape(s), m[s], nChoices(m[s], { min: 0, max: 5, spread: 2 }), `A line of symmetry folds the shape into two matching halves. This ${s} has ${m[s]}.`); };
@@ -446,95 +451,96 @@
     return Q(`What is the value of the digit ${d} in ${n}? {_}`, '', dstr(d * 10 ** (3 - pos), 3), null, `The ${d} is in the ${nm} place, so its value is ${dstr(d * 10 ** (3 - pos), 3)}.`, DEC);
   };
   const gPow10 = () => {
-    const s = ri(0, 2), z = ri(1, 3), A = ri(11, 999), t = ri(0, 2);
+    const s = ri(0, 2), z = ri(1, 3), A = rl([11, 99], [11, 999], [101, 999]), t = ri(0, 2);
     if (t === 0) return Q(`${dstr(A, s)} ${X} ${10 ** z} = {_}`, '', dstr(A * 10 ** z, s), null, `Multiplying by ${10 ** z} moves the decimal point ${z} place${z > 1 ? 's' : ''} to the right.`, DEC);
     if (t === 1) return Q(`${dstr(A, s)} ${DIV} ${10 ** z} = {_}`, '', dstr(A, s + z), null, `Dividing by ${10 ** z} moves the decimal point ${z} place${z > 1 ? 's' : ''} to the left.`, DEC);
     return Q(`10<sup>${z}</sup> = {_}`, '', 10 ** z, null, `10<sup>${z}</sup> means 10 used as a factor ${z} time${z > 1 ? 's' : ''}.`);
   };
-  const gRoundDec = () => { const N = ri(1001, 9999), mode = pick([['tenth', 100], ['hundredth', 10], ['whole number', 1000]]), ans = Math.round(N / mode[1]) * mode[1]; return Q(`Round ${dstr(N, 3)} to the nearest ${mode[0]}. {_}`, '', dstr(ans, 3), null, `Look at the digit to the right of the ${mode[0]} place. 5 or more rounds up.`, DEC); };
-  const gOrderDec = () => { const s = new Set(); while (s.size < 3) s.add(ri(100, 999)); const arr = [...s], g = rnd() < .5, v = g ? Math.max(...arr) : Math.min(...arr); return Q(`Which number is the <b>${g ? 'greatest' : 'least'}</b>?`, '', dstr(v, 3), arr.map(x => dstr(x, 3)), `Compare tenths first, then hundredths, then thousandths.`); };
+  const gRoundDec = () => { const N = band(1001, 9999), mode = pick([['tenth', 100], ['hundredth', 10], ['whole number', 1000]]), ans = Math.round(N / mode[1]) * mode[1]; return Q(`Round ${dstr(N, 3)} to the nearest ${mode[0]}. {_}`, '', dstr(ans, 3), null, `Look at the digit to the right of the ${mode[0]} place. 5 or more rounds up.`, DEC); };
+  const gOrderDec = () => { const s = new Set(); const w = MP.lv() === 3 ? 100 * riU(1, 9) : 0; /* Easy: hundredths. Hard: the tenths match */ while (s.size < 3) s.add(w ? w + riU(0, 99) : MP.lv() === 1 ? 10 * riU(10, 99) : riU(100, 999)); const arr = [...s], g = rnd() < .5, v = g ? Math.max(...arr) : Math.min(...arr); return Q(`Which number is the <b>${g ? 'greatest' : 'least'}</b>?`, '', dstr(v, 3), arr.map(x => dstr(x, 3)), `Compare tenths first, then hundredths, then thousandths.`); };
   const gAddDec = sub => () => {
-    const pa = ri(1, 2), pb = ri(1, 2), P = Math.max(pa, pb), A = ri(11, 999), B = ri(11, 999), a = A * 10 ** (P - pa), b = B * 10 ** (P - pb);
+    const pa = ri(1, 2), pb = ri(1, 2), P = Math.max(pa, pb), A = rl([11, 199], [11, 999], [201, 999]), B = rl([11, 199], [11, 999], [201, 999]), a = A * 10 ** (P - pa), b = B * 10 ** (P - pb);
     if (sub && a <= b) return gAddDec(sub)();
     const bad = pa === pb ? null : sub ? (A > B ? dstr(A - B, P) : null) : dstr(A + B, P);
     return mis(Q(`${dstr(A, pa)} ${sub ? MINUS : '+'} ${dstr(B, pb)} = {_}`, '', dstr(sub ? a - b : a + b, P), null, `Line up the decimal points. ${dstr(a, P)} ${sub ? MINUS : '+'} ${dstr(b, P)} = ${dstr(sub ? a - b : a + b, P)}.`, DEC),
       bad ? [[bad, 'decimal-align', `Line up the decimal points, not the last digits. Write ${dstr(A, pa)} as ${dstr(a, P)} first.`]] : []);
   };
-  const gMul3x2 = () => { const a = ri(100, 999), b = ri(11, 99); return Q(`${fmtN(a)} ${X} ${b} = {_}`, '', a * b, null, `${a} ${X} ${b % 10} = ${a * (b % 10)} and ${a} ${X} ${Math.floor(b / 10) * 10} = ${a * Math.floor(b / 10) * 10}. Add: ${fmtN(a * b)}.`); };
-  const gEstMul = () => { const a = ri(21, 98), b = ri(21, 98); return Q(`Estimate ${a} ${X} ${b} by rounding each number to the nearest ten. {_}`, '', r10(a) * r10(b), null, `${r10(a)} ${X} ${r10(b)} = ${r10(a) * r10(b)}.`); };
+  const gMul3x2 = () => { const a = rl([100, 399], [100, 999], [400, 999]), b = rl([11, 39], [11, 99], [35, 99]); return Q(`${fmtN(a)} ${X} ${b} = {_}`, '', a * b, null, `${a} ${X} ${b % 10} = ${a * (b % 10)} and ${a} ${X} ${Math.floor(b / 10) * 10} = ${a * Math.floor(b / 10) * 10}. Add: ${fmtN(a * b)}.`); };
+  const gEstMul = () => { const a = rl([21, 54], [21, 98], [45, 98]), b = rl([21, 54], [21, 98], [45, 98]); return Q(`Estimate ${a} ${X} ${b} by rounding each number to the nearest ten. {_}`, '', r10(a) * r10(b), null, `${r10(a)} ${X} ${r10(b)} = ${r10(a) * r10(b)}.`); };
   const gMulDec = () => {
     const t = ri(0, 2);
-    if (t === 0) { const w = ri(2, 9), D = ri(12, 99); return Q(`${w} ${X} ${dstr(D, 1)} = {_}`, '', dstr(w * D, 1), null, `${w} ${X} ${D} = ${w * D}. One decimal place: ${dstr(w * D, 1)}.`, DEC); }
-    if (t === 1) { const A = ri(2, 9), B = ri(2, 9); return Q(`${dstr(A, 1)} ${X} ${dstr(B, 1)} = {_}`, '', dstr(A * B, 2), null, `${A} ${X} ${B} = ${A * B}. Two decimal places in all: ${dstr(A * B, 2)}.`, DEC); }
-    const A = ri(11, 99), B = ri(2, 9); return Q(`${dstr(A, 1)} ${X} ${dstr(B, 1)} = {_}`, '', dstr(A * B, 2), null, `${A} ${X} ${B} = ${A * B}. Two decimal places in all: ${dstr(A * B, 2)}.`, DEC);
+    if (t === 0) { const w = rl([2, 5], [2, 9], [4, 9]), D = rl([12, 49], [12, 99], [40, 99]); return Q(`${w} ${X} ${dstr(D, 1)} = {_}`, '', dstr(w * D, 1), null, `${w} ${X} ${D} = ${w * D}. One decimal place: ${dstr(w * D, 1)}.`, DEC); }
+    if (t === 1) { const A = rl([2, 6], [2, 9], [4, 9]), B = rl([2, 6], [2, 9], [4, 9]); return Q(`${dstr(A, 1)} ${X} ${dstr(B, 1)} = {_}`, '', dstr(A * B, 2), null, `${A} ${X} ${B} = ${A * B}. Two decimal places in all: ${dstr(A * B, 2)}.`, DEC); }
+    const A = rl([11, 49], [11, 99], [40, 99]), B = rl([2, 5], [2, 9], [4, 9]); return Q(`${dstr(A, 1)} ${X} ${dstr(B, 1)} = {_}`, '', dstr(A * B, 2), null, `${A} ${X} ${B} = ${A * B}. Two decimal places in all: ${dstr(A * B, 2)}.`, DEC);
   };
   const gDivDec = () => {
     const t = ri(0, 2);
-    if (t === 0) { const d = ri(2, 9), q = ri(11, 99); return Q(`${dstr(q * d, 1)} ${DIV} ${d} = {_}`, '', dstr(q, 1), null, `${q * d} ${DIV} ${d} = ${q}, so ${dstr(q * d, 1)} ${DIV} ${d} = ${dstr(q, 1)}.`, DEC); }
-    if (t === 1) { const opts = []; for (let w = 2; w <= 9; w++) for (const dv of [2, 4, 5, 8]) if ((w * 10) % dv === 0) opts.push([w, dv]); const [w, dv] = pick(opts); return Q(`${w} ${DIV} ${dstr(dv, 1)} = {_}`, '', w * 10 / dv, null, `${w} ${DIV} ${dstr(dv, 1)} is the same as ${w * 10} ${DIV} ${dv} = ${w * 10 / dv}.`); }
-    const b = ri(2, 6), q = ri(2, 9); return Q(`${dstr(b * q, 1)} ${DIV} ${dstr(b, 1)} = {_}`, '', q, null, `${b * q} ${DIV} ${b} = ${q}.`);
+    if (t === 0) { const d = rl([2, 5], [2, 9], [4, 9]), q = rl([11, 49], [11, 99], [40, 99]); return Q(`${dstr(q * d, 1)} ${DIV} ${d} = {_}`, '', dstr(q, 1), null, `${q * d} ${DIV} ${d} = ${q}, so ${dstr(q * d, 1)} ${DIV} ${d} = ${dstr(q, 1)}.`, DEC); }
+    if (t === 1) { const opts = []; for (let w = 2; w <= 9; w++) for (const dv of [2, 4, 5, 8]) if ((w * 10) % dv === 0) opts.push([w, dv]); const [w, dv] = lpick(opts); return Q(`${w} ${DIV} ${dstr(dv, 1)} = {_}`, '', w * 10 / dv, null, `${w} ${DIV} ${dstr(dv, 1)} is the same as ${w * 10} ${DIV} ${dv} = ${w * 10 / dv}.`); }
+    const b = rl([2, 4], [2, 6], [4, 9]), q = rl([2, 6], [2, 9], [4, 12]); return Q(`${dstr(b * q, 1)} ${DIV} ${dstr(b, 1)} = {_}`, '', q, null, `${b * q} ${DIV} ${b} = ${q}.`);
   };
   const gOrderOps = () => {
     /* Hard (MPA-44): two-digit numbers in the expression */
-    const t = ri(0, 6), hi = L(9, 9, 19); let e, a = ri(2, hi), b = ri(2, 9), c = ri(2, 9), d = ri(2, hi);
+    const t = riU(0, 6), big = () => rl([2, 6], [2, 9], [5, 19]), small = () => rl([2, 5], [2, 9], [3, 9]); let e, a = big(), b = small(), c = small(), d = big();
     if (t === 0) e = `${a} + ${b} ${X} ${c}`;
     else if (t === 1) e = `(${a} + ${b}) ${X} ${c}`;
-    else if (t === 2) { c = ri(1, Math.min(9, a * b - 1)); e = `${a} ${X} ${b} ${MINUS} ${c}`; }
+    else if (t === 2) { c = riU(1, Math.min(9, a * b - 1)); e = `${a} ${X} ${b} ${MINUS} ${c}`; }
     else if (t === 3) e = `${a} + ${b * c} ${DIV} ${c}`;
-    else if (t === 4) { c = ri(1, a + b - 1 > 9 ? 9 : a + b - 1); e = `(${a + b} ${MINUS} ${c}) ${X} ${d}`; }
+    else if (t === 4) { c = riU(1, a + b - 1 > 9 ? 9 : a + b - 1); e = `(${a + b} ${MINUS} ${c}) ${X} ${d}`; }
     else if (t === 5) e = `${a} ${X} (${b} + ${c})`;
-    else { d = ri(1, Math.min(9, a + b * c)); e = `${a} + ${b} ${X} ${c} ${MINUS} ${d}`; }
+    else { d = riU(1, Math.min(9, a + b * c)); e = `${a} + ${b} ${X} ${c} ${MINUS} ${d}`; }
     return Q(`${e} = {_}`, '', evalExpr(e), null, `Do the parentheses first, then ${X} and ${DIV}, then + and ${MINUS} from left to right.`);
   };
   const gExprMatch = () => {
-    const a = ri(3, L(9, 9, 25)), b = ri(2, 9), c = ri(2, 6), t = ri(0, 2);
+    const a = rl([3, 6], [3, 9], [8, 25]), b = rl([2, 6], [2, 9], [4, 9]), c = rl([2, 5], [2, 6], [2, 6]), t = ri(0, 2);
     if (t === 0) { const ans = `(${a} + ${b}) ${X} ${c}`; return Q(`Which expression matches: add ${a} and ${b}, then multiply by ${c}?`, '', ans, [ans, `${a} + ${b} ${X} ${c}`, `${a} ${X} ${b} + ${c}`, `(${a} ${X} ${b}) ${X} ${c}`], `Parentheses show the addition is done first.`); }
     if (t === 1) { const ans = `${a} ${X} ${b} ${MINUS} ${c}`; return Q(`Which expression matches: multiply ${a} by ${b}, then subtract ${c}?`, '', ans, [ans, `${a} ${X} (${b} ${MINUS} ${c})`, `${a} ${MINUS} ${b} ${X} ${c}`, `(${a} ${MINUS} ${b}) ${X} ${c}`], `Multiply first, then subtract.`); }
     const aa = a + c, ans = `(${aa} ${MINUS} ${c}) ${X} ${b}`; return Q(`Which expression matches: subtract ${c} from ${aa}, then multiply by ${b}?`, '', ans, [ans, `${aa} ${MINUS} ${c} ${X} ${b}`, `(${aa} + ${c}) ${X} ${b}`, `${aa} ${X} ${b} ${MINUS} ${c}`], `Parentheses show the subtraction is done first.`);
   };
   const gPatRel = () => {
     if (rnd() < .6) { const a = L(ri(2, 5), ri(2, 5), riU(4, 9)), k = L(pick([2, 3, 4]), pick([2, 3, 4]), pick([3, 4, 5, 6])), A = [0, 1, 2, 3, 4].map(i => i * a), B = A.map(x => x * k); return Q(`Pattern A: ${A.join(', ')}<br>Pattern B: ${B.join(', ')}<br>Each number in B is {_} times the matching number in A.`, '', k, null, `${B[1]} ${DIV} ${A[1]} = ${k}.`); }
-    const st = ri(1, L(9, 9, 30)), step = ri(2, L(9, 9, 15)), n = ri(5, L(8, 8, 12)); return Q(`Start at ${st}. Rule: add ${step}. What is term number ${n}? {_}`, '', st + (n - 1) * step, null, `Term 1 is ${st}. Add ${step} a total of ${n - 1} times: ${st} + ${(n - 1) * step} = ${st + (n - 1) * step}.`);
+    const st = rl([1, 5], [1, 9], [8, 30]), step = rl([2, 5], [2, 9], [6, 15]), n = rl([5, 6], [5, 8], [7, 12]); return Q(`Start at ${st}. Rule: add ${step}. What is term number ${n}? {_}`, '', st + (n - 1) * step, null, `Term 1 is ${st}. Add ${step} a total of ${n - 1} times: ${st} + ${(n - 1) * step} = ${st + (n - 1) * step}.`);
   };
   const DENW = L => `The denominators name the size of the pieces, so they are not added or subtracted. Rename both fractions as ${L}ths first, then work with the numerators.`;
   const gFracAddUnlike = sub => () => {
-    const pairs = [[2, 3], [2, 4], [3, 6], [3, 4], [4, 6], [2, 5], [3, 5], [4, 8], [2, 6], [5, 10], [4, 5], [6, 8]], [b, d] = pick(pairs), a = ri(1, b - 1), c = ri(1, d - 1), L = lcm(b, d);
+    /* Easy: one denominator is a multiple of the other. Hard: neither is, so both fractions change */
+    const pairs = [[[2, 4], [3, 6], [4, 8], [2, 6], [5, 10], [2, 8], [3, 9]], [[2, 3], [2, 4], [3, 6], [3, 4], [4, 6], [2, 5], [3, 5], [4, 8], [2, 6], [5, 10], [4, 5], [6, 8]], [[3, 4], [4, 6], [3, 5], [4, 5], [6, 8], [4, 10], [6, 9]]][MP.lv() - 1], [b, d] = pick(pairs), a = riU(1, b - 1), c = riU(1, d - 1), L = lcm(b, d);
     let n1 = a * (L / b), n2 = c * (L / d), sw = false;
     if (sub) { if (n1 === n2) return gFracAddUnlike(sub)(); if (n1 < n2) { return mis(Q(`${fr(c, d)} ${MINUS} ${fr(a, b)} = ?`, '', fs(n2 - n1, L), fracChoices(n2 - n1, L, [[c - a > 0 ? c - a : 1, Math.abs(d - b) || d]]), `Use a common denominator ${L}: ${n2}/${L} ${MINUS} ${n1}/${L} = ${n2 - n1}/${L}${fs(n2 - n1, L) !== `${n2 - n1}/${L}` ? ', which simplifies to ' + fs(n2 - n1, L) : ''}.`), c - a > 0 && d !== b ? [[fs(c - a, d - b), 'add-denominators', DENW(L)]] : []); } return mis(Q(`${fr(a, b)} ${MINUS} ${fr(c, d)} = ?`, '', fs(n1 - n2, L), fracChoices(n1 - n2, L, [[Math.max(1, a - c), Math.abs(b - d) || b]]), `Use a common denominator ${L}: ${n1}/${L} ${MINUS} ${n2}/${L} = ${n1 - n2}/${L}${fs(n1 - n2, L) !== `${n1 - n2}/${L}` ? ', which simplifies to ' + fs(n1 - n2, L) : ''}.`), a - c > 0 && b !== d ? [[fs(a - c, Math.abs(b - d)), 'add-denominators', DENW(L)]] : []); }
     return mis(Q(`${fr(a, b)} + ${fr(c, d)} = ?`, '', fs(n1 + n2, L), fracChoices(n1 + n2, L, [[a + c, b + d]]), `Use a common denominator ${L}: ${n1}/${L} + ${n2}/${L} = ${n1 + n2}/${L}${fs(n1 + n2, L) !== `${n1 + n2}/${L}` ? ', which is ' + fs(n1 + n2, L) : ''}.`), [[fs(a + c, b + d), 'add-denominators', DENW(L)]], true);
   };
   const gMixedUnlike = sub => () => {
     /* Hard (MPA-44): bigger wholes and denominators whose common denominator is not just their product (4 and 6 → 12) */
-    const hard = MP.lv() === 3, [b, d] = pick(hard ? [[4, 6], [6, 8], [4, 10], [6, 9], [8, 12], [6, 10], [3, 4]] : [[2, 4], [3, 6], [4, 8], [2, 3], [3, 4], [5, 10], [4, 6]]), L = lcm(b, d), w1 = hard ? riU(5, 12) : ri(2, 6), w2 = ri(1, w1 - 1), a = ri(1, b - 1), c = ri(1, d - 1);
+    const hard = MP.lv() === 3, [b, d] = pick(hard ? [[4, 6], [6, 8], [4, 10], [6, 9], [8, 12], [6, 10], [3, 4]] : [[2, 4], [3, 6], [4, 8], [2, 3], [3, 4], [5, 10], [4, 6]]), L = lcm(b, d), w1 = rl([2, 4], [2, 6], [5, 12]), w2 = riU(1, w1 - 1), a = riU(1, b - 1), c = riU(1, d - 1);
     const t1 = (w1 * L) + a * (L / b), t2 = (w2 * L) + c * (L / d);
     if (sub) { if (t1 <= t2) return gMixedUnlike(sub)(); return Q(`${w1} ${fr(a, b)} ${MINUS} ${w2} ${fr(c, d)} = ?`, '', fs(t1 - t2, L), fracChoices(t1 - t2, L, [[t1 - t2 + L, L]]), `Rename with denominator ${L}, subtract the wholes and the fractions (regroup if needed).`); }
     return Q(`${w1} ${fr(a, b)} + ${w2} ${fr(c, d)} = ?`, '', fs(t1 + t2, L), fracChoices(t1 + t2, L, [[t1 + t2 + L, L], [t1 + t2 - L, L]]), `Rename with denominator ${L}, add the wholes and the fractions. Simplify if you can.`);
   };
   const gFracMul = () => {
     const t = ri(0, 2);
-    if (t === 0) { const b = ri(2, 6), d = ri(2, 6), a = ri(1, b - 1), c = ri(1, d - 1); return Q(`${fr(a, b)} ${X} ${fr(c, d)} = ?`, '', fs(a * c, b * d), fracChoices(a * c, b * d, [[a + c, b + d], [a * c, b + d]]), `Multiply the numerators and the denominators: ${a * c}/${b * d}${fs(a * c, b * d) !== `${a * c}/${b * d}` ? ', which simplifies to ' + fs(a * c, b * d) : ''}.`); }
-    if (t === 1) { const w = ri(2, 8), b = ri(2, 6), a = ri(1, b - 1); return Q(`${w} ${X} ${fr(a, b)} = ?`, '', fs(w * a, b), fracChoices(w * a, b, [[a, w * b]]), `${w} ${X} ${a}/${b} = ${w * a}/${b}${fs(w * a, b) !== `${w * a}/${b}` ? ', which is ' + fs(w * a, b) : ''}.`); }
-    const b = ri(2, 6), d = ri(2, 6), a = ri(1, b - 1); return Q(`What is ${fr(1, d)} of ${fr(a, b)}?`, '', fs(a, b * d), fracChoices(a, b * d, [[a * d, b]]), `"of" means multiply: ${a}/${b} ${X} 1/${d} = ${a}/${b * d}.`);
+    if (t === 0) { const b = rl([2, 4], [2, 6], [3, 8]), d = rl([2, 4], [2, 6], [3, 8]), a = riU(1, b - 1), c = riU(1, d - 1); return Q(`${fr(a, b)} ${X} ${fr(c, d)} = ?`, '', fs(a * c, b * d), fracChoices(a * c, b * d, [[a + c, b + d], [a * c, b + d]]), `Multiply the numerators and the denominators: ${a * c}/${b * d}${fs(a * c, b * d) !== `${a * c}/${b * d}` ? ', which simplifies to ' + fs(a * c, b * d) : ''}.`); }
+    if (t === 1) { const w = rl([2, 5], [2, 8], [4, 12]), b = rl([2, 4], [2, 6], [3, 8]), a = riU(1, b - 1); return Q(`${w} ${X} ${fr(a, b)} = ?`, '', fs(w * a, b), fracChoices(w * a, b, [[a, w * b]]), `${w} ${X} ${a}/${b} = ${w * a}/${b}${fs(w * a, b) !== `${w * a}/${b}` ? ', which is ' + fs(w * a, b) : ''}.`); }
+    const b = rl([2, 4], [2, 6], [3, 8]), d = rl([2, 4], [2, 6], [3, 8]), a = riU(1, b - 1); return Q(`What is ${fr(1, d)} of ${fr(a, b)}?`, '', fs(a, b * d), fracChoices(a, b * d, [[a * d, b]]), `"of" means multiply: ${a}/${b} ${X} 1/${d} = ${a}/${b * d}.`);
   };
   const gFracDiv = () => {
-    if (rnd() < .5) { const d = ri(2, 8), w = ri(2, 6); return Q(`${fr(1, d)} ${DIV} ${w} = ?`, '', fs(1, d * w), fracChoices(1, d * w, [[w, d], [1, d + w]]), `Splitting 1/${d} into ${w} equal parts makes pieces of 1/${d * w}.`); }
-    const d = ri(2, 8), w = ri(2, 6); return Q(`${w} ${DIV} ${fr(1, d)} = {_}`, '', w * d, null, `There are ${d} pieces of size 1/${d} in each whole, so ${w} ${X} ${d} = ${w * d}.`);
+    if (rnd() < .5) { const d = rl([2, 5], [2, 8], [4, 10]), w = rl([2, 4], [2, 6], [3, 8]); return Q(`${fr(1, d)} ${DIV} ${w} = ?`, '', fs(1, d * w), fracChoices(1, d * w, [[w, d], [1, d + w]]), `Splitting 1/${d} into ${w} equal parts makes pieces of 1/${d * w}.`); }
+    const d = rl([2, 5], [2, 8], [4, 10]), w = rl([2, 4], [2, 6], [3, 9]); return Q(`${w} ${DIV} ${fr(1, d)} = {_}`, '', w * d, null, `There are ${d} pieces of size 1/${d} in each whole, so ${w} ${X} ${d} = ${w * d}.`);
   };
-  const gVolume = () => { const l = ri(2, 8), w = ri(2, 6), h = ri(2, 6); return Q('Each cube is 1 cubic unit. Find the volume. {_} cubic units', prism(l, w, h), l * w * h, null, `Volume = length ${X} width ${X} height = ${l} ${X} ${w} ${X} ${h} = ${l * w * h}.`); };
-  const gVolLayers = () => { const l = ri(2, 6), w = ri(2, 5), n = ri(2, 6); return Q(`A box has a base of ${l} by ${w} cubes and is filled with ${n} layers. How many cubes fit? {_}`, '', l * w * n, null, `One layer has ${l} ${X} ${w} = ${l * w} cubes. ${n} layers: ${l * w * n}.`); };
-  const gVolMissing = () => { const l = ri(2, 8), w = ri(2, 6), h = ri(2, 8); return Q(`A prism has volume ${l * w * h} cubic units. Its length is ${l} and its width is ${w}. What is its height? {_}`, '', h, null, `${l} ${X} ${w} = ${l * w}. ${l * w * h} ${DIV} ${l * w} = ${h}.`); };
-  const gPoints = () => { const set = new Set(), pts = []; while (pts.length < 4) { const x = ri(1, 6), y = ri(1, 6); if (!set.has(x + ',' + y) && ![...pts].some(p => p.x === x || p.y === y)) { set.add(x + ',' + y); pts.push({ x, y, n: 'ABCD'[pts.length] }); } } return pts; };
+  const gVolume = () => { const l = rl([2, 5], [2, 8], [5, 10]), w = rl([2, 4], [2, 6], [3, 8]), h = rl([2, 4], [2, 6], [3, 8]); return Q('Each cube is 1 cubic unit. Find the volume. {_} cubic units', prism(l, w, h), l * w * h, null, `Volume = length ${X} width ${X} height = ${l} ${X} ${w} ${X} ${h} = ${l * w * h}.`); };
+  const gVolLayers = () => { const l = rl([2, 4], [2, 6], [4, 9]), w = rl([2, 4], [2, 5], [3, 7]), n = rl([2, 4], [2, 6], [3, 8]); return Q(`A box has a base of ${l} by ${w} cubes and is filled with ${n} layers. How many cubes fit? {_}`, '', l * w * n, null, `One layer has ${l} ${X} ${w} = ${l * w} cubes. ${n} layers: ${l * w * n}.`); };
+  const gVolMissing = () => { const l = rl([2, 5], [2, 8], [4, 10]), w = rl([2, 4], [2, 6], [3, 8]), h = rl([2, 5], [2, 8], [4, 12]); return Q(`A prism has volume ${l * w * h} cubic units. Its length is ${l} and its width is ${w}. What is its height? {_}`, '', h, null, `${l} ${X} ${w} = ${l * w}. ${l * w * h} ${DIV} ${l * w} = ${h}.`); };
+  const gPoints = () => { const set = new Set(), pts = []; while (pts.length < 4) { const x = riU(1, 6), y = riU(1, 6); if (!set.has(x + ',' + y) && ![...pts].some(p => p.x === x || p.y === y)) { set.add(x + ',' + y); pts.push({ x, y, n: 'ABCD'[pts.length] }); } } return pts; };
   const gCoordRead = () => {
     const pts = gPoints(), p = pick(pts), ans = `(${p.x}, ${p.y})`, pool = new Set([ans, `(${p.y}, ${p.x})`, `(${p.x}, ${p.x})`, `(${p.y}, ${p.y})`, `(${p.x + 1}, ${p.y})`, `(${p.x}, ${p.y + 1})`]);
     return Q(`What ordered pair names point ${p.n}?`, coordSvg(pts, 6), ans, shuf([...pool].slice(0, 4)), `Go across to x = ${p.x}, then up to y = ${p.y}: (${p.x}, ${p.y}).`);
   };
   const gCoordPlot = () => { const pts = gPoints(), p = pick(pts); return Q(`Which point is at (${p.x}, ${p.y})?`, coordSvg(pts, 6), p.n, ['A', 'B', 'C', 'D'], `Start at 0. Move ${p.x} across and ${p.y} up.`); };
   const gCoordDist = () => {
-    const horiz = rnd() < .5, c = ri(1, 6); let a = ri(1, 5), b = ri(a + 1, 6); const pts = horiz ? [{ x: a, y: c, n: 'A' }, { x: b, y: c, n: 'B' }] : [{ x: c, y: a, n: 'A' }, { x: c, y: b, n: 'B' }];
+    const horiz = rnd() < .5, c = riU(1, 6); let a = rl([1, 5], [1, 5], [1, 3]), b = riU(a + 1, 6); const pts = horiz ? [{ x: a, y: c, n: 'A' }, { x: b, y: c, n: 'B' }] : [{ x: c, y: a, n: 'A' }, { x: c, y: b, n: 'B' }];
     return Q('How many units is it from point A to point B? {_}', coordSvg(pts, 6), b - a, null, `They are on the same ${horiz ? 'row' : 'column'}. ${b} ${MINUS} ${a} = ${b - a}.`);
   };
   const gCoordMove = () => {
-    const x = ri(1, 4), y = ri(1, 4), r = ri(1, 6 - x), u = ri(1, 6 - y), ans = `(${x + r}, ${y + u})`;
+    const x = ri(1, 4), y = ri(1, 4), r = riU(L(1, 1, 2), 6 - x), u = riU(L(1, 1, 2), 6 - y), ans = `(${x + r}, ${y + u})`;
     const pool = [ans]; [`(${x + u}, ${y + r})`, `(${x + r}, ${y})`, `(${x}, ${y + u})`, `(${x + r + 1}, ${y + u})`, `(${x + r}, ${y + u + 1})`, `(${y + u}, ${x + r})`].forEach(c => { if (!pool.includes(c) && pool.length < 4) pool.push(c); });
     return Q(`Start at (${x}, ${y}). Move ${r} right and ${u} up. Where are you now?`, '', ans, shuf(pool), `Right changes x: ${x} + ${r} = ${x + r}. Up changes y: ${y} + ${u} = ${y + u}.`);
   };
