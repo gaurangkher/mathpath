@@ -18,6 +18,8 @@
                              bridge ten in at least 60% of Hard facts and 20+ points more often than at Medium.
                              hard-same-range also passes when the topic has a cap (its standard tops out, e.g.
                              K within 10) and Hard reaches it.
+     ERROR  implicit-level   a K-5 question type still draws a number with the old lean toward one end of one shared range
+                             (ri on a wide range) instead of saying what Easy and Hard mean: use rl, band, lpick, pair or diff (MPA-44)
      ERROR  g1-bridge        Grade 1 topic with 20+ Hard facts within 20 where under 60% bridge ten (MPA-44)
      ERROR  duplicate-fact   a round contains the same fact twice (MPA-45)
      ERROR  answer-cap       a round has 3+ questions with the same answer, in a topic with 5+ possible answers (MPA-45)
@@ -31,7 +33,7 @@
      ERROR  no-activity      MPA-40 pilot topic (MP.ACT_TOPICS) with a round that has no activity-style question (q.ty:
                              match the model, spot the mistake, show it two ways)
      ERROR  no-hands-on      MPA-21 pilot topic (MP.IA_TOPICS) with a round that has no hands-on question (q.ia: drag to order or sort,
-                             number-line placement, build a number), or a hands-on question whose own answer does not score as right
+                             number-line placement, build a number, build it with counters or fraction pieces), or a hands-on question whose own answer does not score as right
      ERROR  level-split      MPA-22 topic (MP.LEVEL_TOPICS: shapes, clocks, money, fractions of shapes) whose levels are not clearly
                              apart: more than 20% of Hard questions are facts that also appear at Easy, under 50% of Hard questions
                              use a harder variant (q.x: turned or stretched shape, NOT question, near distractors, two steps…), or
@@ -153,6 +155,10 @@ for (const t of topics) {
   r.byStructure = byStructure;
   if (numeric && L[3].med <= L[2].med && !byStructure) issues.push(['ERROR', 'hard-not-harder', t, `Hard median ${L[3].med} ≤ Medium median ${L[2].med}`]);
   else if (numeric && L[3].p90 <= L[2].p90 && !byStructure && !capped) issues.push(['ERROR', 'hard-same-range', t, `Hard never goes beyond Medium's range (p90 ${L[3].p90} ≤ ${L[2].p90})`]);
+  if (MP.skews) t.gens.forEach((f, gi) => {
+    const before = MP.skews(); for (const lv of [1, 3]) for (let s = 0; s < 25; s++) MP.makeOne(t.id, gi, 4000 + s * 11, lv);
+    if (MP.skews() > before) issues.push(['ERROR', 'implicit-level', t, `question type ${gi} has no level ranges of its own`]);
+  });
   if (t.g === '1' && within20 && L[3].bridge < 60) issues.push(['ERROR', 'g1-bridge', t, `only ${L[3].bridge}% of Hard facts within 20 bridge ten (need 60%)`]);
   for (const lv of [1, 2, 3]) if (L[lv].ansCap && L[lv].distinctAns >= 5) issues.push(['ERROR', 'answer-cap', t, `${LV[lv]}: ${L[lv].ansCap}/${ROUNDS} rounds have 3+ questions with the same answer`]);
   for (const lv of [1, 2, 3]) if (L[lv].dupFact) issues.push(['ERROR', 'duplicate-fact', t, `${LV[lv]}: ${L[lv].dupFact}/${ROUNDS} rounds repeat a fact`]);

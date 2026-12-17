@@ -238,7 +238,7 @@
     if (!(q.gen >= 0) || !q.topic) return null;
     const avoid = new Set(q.fk || []);
     let ex = null;
-    for (let k = 0; k < 12; k++) {
+    for (let k = 0; k < 40; k++) {
       const x = MP.makeOne(q.topic, q.gen, (sd + k * 7919) >>> 0, q.lv || 2, avoid);
       if (!x) return null;
       ex = x;

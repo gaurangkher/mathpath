@@ -60,7 +60,9 @@ problems at Hard (MPA-48). Needs only Node.js.
 CI runs it as the `content-audit` job and fails the build on any ERROR; the report is on the workflow run's Summary page.
 
 Level profiles: generators say what Easy / Medium / Hard mean with `L(e, m, h)`, `pair()` and `diff()` in
-`curriculum.js` (see the comment there). Medium is unchanged. Practice rounds de-duplicate by `factKeys()`
+`curriculum.js` (see the comment there), or give each level its own range with `rl([lo, hi], [lo, hi], [lo, hi])`; `band(lo, hi)` and
+`lpick(list)` are for ranges and lists fixed by the topic. Every K–5 generator does this now; the old lean toward one end of a shared
+range is left only in the contest generators, and the audit fails (`implicit-level`) if a K–5 one uses it. Medium is unchanged. Practice rounds de-duplicate by `factKeys()`
 (the math, not the HTML), cap repeated answers at 2 per 10, and skip facts the learner saw in their last
 ~3 rounds of the topic (`profile.seen`).
 
@@ -190,7 +192,14 @@ to a box (G3 Topic 1), even and odd products (G3 Topic 5), ordering fractions (G
 to 1/2 (G4 Topic 8), ordering measurements in two units (G4 Topic 13, G5 Topic 13), acute or obtuse (G4 Topic 15) and multiplying as scaling
 (G5 Topic 11). New mix-ups tracked: looking at the wrong digit when rounding, ignoring units, comparing only first digits, “one odd factor
 makes an odd product”, judging the parts of an angle, and “multiplying always makes bigger”.
-First topics (all 26 are in `MP.IA_TOPICS`): K Topics 5, 9 and 10, G1 Topics 8–9, G2 Topics 4, 10 and 15, G3 Topic 9, G4 Topics 7 and 12, G5 Topics 1 and 10.
+Build it (MPA-40): the fifth kind, `make`, puts **counters** or **fraction pieces** on a mat (drag, + / − buttons or keyboard) until they
+make a target. Two colors of counters show two parts of a number (K Topic 8), counters on plates show equal groups (G3 Topic 4) and
+sharing or grouping (G3 Topic 7), and fraction pieces on one-whole strips build a fraction (G3 Topic 9), a sum with the same denominator (G4
+Topic 9) and a sum with unlike denominators using one size of piece (G5 Topic 9). Any pieces that make the target count, unless the question
+sets a rule (3 × 4 is 3 plates of 4, not 4 plates of 3). Easy shows only what is needed and a running total for counters; Hard adds a rule, gives only
+the total, or goes past 1 whole. Worksheets print empty boxes, plates or strips to draw on. New mix-ups tracked: swapping the number of
+groups and the group size, putting the whole amount in every group, and adding tops without same-size pieces.
+First topics (all 31 are in `MP.IA_TOPICS`): K Topics 5, 9 and 10, G1 Topics 8–9, G2 Topics 4, 10 and 15, G3 Topic 9, G4 Topics 7 and 12, G5 Topics 1 and 10.
 Their generators are appended to the topic and listed in `topic.i`; question 6 of each practice round (slot 5 of each 10 in worksheets)
 is a hands-on one. The audit fails (`no-hands-on`) if a pilot round has none or a hands-on answer key does not score as right; the unit
 tests generate every type at every level, and the browser test plays each kind once with real keyboard and pointer input.
