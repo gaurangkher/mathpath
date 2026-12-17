@@ -149,7 +149,7 @@ ok(/official/.test(ic) && ic.endsWith('END:VCALENDAR\r\n'), 'calendar reminds to
 globalThis.window = globalThis;
 ['curriculum.js', 'curriculum35.js', 'qtypes.js', 'variety.js', 'interact.js'].forEach(f => require(path.join(__dirname, '..', f)));
 const { IA: IAM, IA_TOPICS } = globalThis.MP;
-eq(IA_TOPICS.length, 26, '26 topics with hands-on questions (13 pilot topics, 13 from the roll-out)');
+eq(IA_TOPICS.length, 31, '31 topics with hands-on questions (13 pilot topics, 13 from the roll-out, 5 more with build-it questions)');
 eq(['K', '1', '2', '3', '4', '5'].map(g => IA_TOPICS.filter(id => MP.T.find(x => x.id === id).g === g).length >= 4), [true, true, true, true, true, true], 'every grade has at least four topics with hands-on questions');
 /* the size a card stands for, worked out from its label alone (numbers with commas, fractions, measurements in their smaller unit) */
 const UNIT = { m: 100, cm: 1, km: 1e6, kg: 1000, g: 1, L: 1000, mL: 1, ft: 12, in: 1, hr: 60, min: 1 };
@@ -184,7 +184,33 @@ IA_TOPICS.forEach(id => {
   }));
 });
 eq(iaBad.slice(0, 5), [], 'hands-on questions are well formed');
-eq([...kinds].sort(), ['build', 'group', 'nline', 'order'], 'all four kinds appear');
+eq([...kinds].sort(), ['build', 'group', 'make', 'nline', 'order'], 'all five kinds appear');
+/* MPA-40: build it with counters and fraction pieces, scored again from the question text alone */
+{
+  const G = IAM.gens, at = (id, g, s, lv) => MP.makeOne(id, MP.T.find(x => x.id === id).gens.indexOf(G[g]), 400 + s * 23 + lv, lv), tx = q => q.t.replace(/<[^>]*>/g, ''), fr = f => { const [a, b] = f.split('/'); return a / b; }, bad = [];
+  const MK = { k8: 'gMakeTwo', g3_4: 'gMakeGroups', g3_7: 'gMakeShare', g3_9: 'gMakeFrac', g4_9: 'gMakeLike', g5_9: 'gMakeUnlike' };
+  Object.entries(MK).forEach(([id, g]) => [1, 2, 3].forEach(lv => { for (let s = 0; s < 120; s++) {
+    const q = at(id, g, s, lv), ia = q.ia, t = tx(q), nums = t.match(/\d+/g).map(Number), w = `${id} L${lv} ${t}`, std = ia.std;
+    if (!std.some(Boolean) || std.some(x => x > 24)) bad.push(w + ' needs no pieces or too many');
+    if (ia.look === 'bars') {
+      const want = t.match(/\d+\/\d+/g).slice(0, / \+ /.test(t) ? 2 : 1).reduce((a, f) => a + fr(f), 0), got = std.reduce((a, n, k) => a + n / ia.cols[k].i, 0);
+      if (Math.abs(want - got) > 1e-9) bad.push(`${w}: pieces make ${got}`);
+      if (!IAM.lay(ia, std) || IAM.lay(ia, std).length !== ia.bars) bad.push(w + ': the pieces do not fit on the strips');
+    } else {
+      const tot = std.reduce((a, b) => a + b, 0), want = /×/.test(t) ? nums[0] * nums[1] : nums[0]; if (tot !== want) bad.push(`${w}: ${tot} counters`);
+      if (std.some(x => x > 12)) bad.push(w + ': more than 12 in one place');
+    }
+    if (q.m && q.m[MP.mkey(IAM.ansValue(q))]) bad.push(w + ' tags the right answer as a mistake');
+    std.forEach((x, k) => { const o = std.slice(); o[k]++; if (IAM.check(q, o.join(','))) bad.push(w + ' accepts one too many'); });
+  } }));
+  eq(bad.slice(0, 5), [], 'build-it answers match the question text and fit on the mat');
+  const two = at('k8', 'gMakeTwo', 1, 2), n = two.ia.target;
+  ok(IAM.check(two, `1,${n - 1}`) && IAM.check(two, `${n - 1},1`) && !IAM.check(two, `${n},0`), 'two colors: any pair with both colors counts, one color does not');
+  const gr = Array.from({ length: 60 }, (_, s) => at('g3_4', 'gMakeGroups', s, 2)).find(q => q.ia.rule.g !== q.ia.rule.e), { g, e } = gr.ia.rule;
+  ok(!IAM.check(gr, Array.from({ length: 5 }, (_, i) => i < e ? g : 0).join(',')), 'g × e: swapping the groups and the group size is not accepted');
+  const half = { ia: { k: 'make', look: 'bars', cols: [{ v: 2, i: 2 }, { v: 1, i: 4 }], whole: 4, bars: 1, target: 4, rule: null, std: [2, 0] } };
+  ok(IAM.check(half, '1,2') && IAM.check(half, '0,4') && !IAM.check(half, '1,1'), 'fraction pieces: any mix of sizes that makes the fraction counts');
+}
 const bq = MP.makeOne('g1_8', MP.T.find(x => x.id === 'g1_8').gens.indexOf(IAM.gens.gBuild1), 5, 2);
 const bt = bq.ia.target;
 ok(IAM.check(bq, `${Math.floor(bt / 10) - 1},${bt % 10 + 10}`) || bt < 10, 'build accepts a traded ten when no exact count is asked');

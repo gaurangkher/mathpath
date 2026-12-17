@@ -715,4 +715,31 @@
     ['Taking only part of {n} gives less.', 'Tomar solo una parte de $1 da menos.'],
     ['Half of {n} is {n}, and {n} is less than that, so {n} is less than {n}.', 'La mitad de $1 es $2, y $3 es menos que eso, así que $4 es menor que $5.'], ['Half of {n} is {n}, and {n} is more than that, so {n} is greater than {n}.', 'La mitad de $1 es $2, y $3 es más que eso, así que $4 es mayor que $5.']
   ].concat(nameRules, unitRules) });
+
+  /* ---------- MPA-40: build it with counters and fraction pieces ---------- */
+  I.add('es', { exact: {
+    'with red and yellow counters. Use both colors.': 'con fichas rojas y amarillas. Usa los dos colores.',
+    'with red and yellow counters. Use the same number of red and yellow.': 'con fichas rojas y amarillas. Usa la misma cantidad de rojas y amarillas.',
+    'Red': 'Rojo', 'Yellow': 'Amarillo', 'Other pairs work too.': 'Otras parejas también sirven.',
+    'Put some red counters on the mat. Then add yellow counters until you have enough.': 'Pon algunas fichas rojas en el tapete. Luego agrega fichas amarillas hasta tener suficientes.',
+    'Add one red and one yellow each time, like partners.': 'Agrega una roja y una amarilla cada vez, como parejas.',
+    'with plates and counters.': 'con platos y fichas.', '. Use one plate for each group.': '. Usa un plato para cada grupo.', 'as': 'como', 'Share': 'Reparte',
+    'counters equally on': 'fichas en partes iguales en', 'counters in groups of': 'fichas en grupos de', 'Put': 'Pon',
+    'The first number tells how many plates. The second number tells how many on each plate.': 'El primer número dice cuántos platos. El segundo número dice cuántas fichas en cada plato.',
+    'Put 1 counter on each plate. Then go around again.': 'Pon 1 ficha en cada plato. Luego da otra vuelta.',
+    'with fraction pieces.': 'con piezas de fracción.', 'That is more than 1 whole.': 'Eso es más de 1 entero.', '1 whole': '1 entero',
+    'Drag counters onto the mat, or use + and −.': 'Arrastra fichas al tapete o usa + y −.', 'Drag counters onto the plates, or use + and −.': 'Arrastra fichas a los platos o usa + y −.',
+    'Drag pieces onto the strip, or use + and −.': 'Arrastra piezas a la tira o usa + y −.', 'Add some counters first.': 'Primero pon algunas fichas.', 'Add some pieces first.': 'Primero pon algunas piezas.',
+    'You used': 'Usaste'
+  }, rules: [
+    ['with red and yellow counters. Use {n} more red than yellow.', 'con fichas rojas y amarillas. Usa $1 más rojas que amarillas.'],
+    ['{n} red and {n} yellow make {n}: {n} + {n} = {n}.', '$1 rojas y $2 amarillas forman $3: $4 + $5 = $6.'], ['Start with {n} red.', 'Empieza con $1 rojas.'],
+    ['Then add one red and one yellow each time.', 'Luego agrega una roja y una amarilla cada vez.'], ['Count all the counters.', 'Cuenta todas las fichas.'], ['Stop when you get to {n}.', 'Detente cuando llegues a $1.'],
+    ['. Put {n} counters on each plate.', '. Pon $1 fichas en cada plato.'], ['{n} equal groups', '$1 grupos iguales'], ['{n} plates', '$1 platos'], ['Plate {n}', 'Plato $1'],
+    ['Put {n} counters on one plate. Then fill the next plate.', 'Pon $1 fichas en un plato. Luego llena el siguiente plato.'], ['Stop when you have used {n} counters in all.', 'Detente cuando hayas usado $1 fichas en total.'],
+    ['Fill {n} plates. Put {n} counters on every plate.', 'Llena $1 platos. Pon $2 fichas en cada plato.'],
+    ['using only {n} pieces.', 'usando solo piezas de $1.'], ['One way: {n} red, {n} yellow', 'Una forma: $1 rojas, $2 amarillas'],
+    ['One way: {n} plates with {n} on each', 'Una forma: $1 platos con $2 en cada uno'], ['One way: {n} pieces of {n}', 'Una forma: $1 piezas de $2'],
+    ['The bottom number tells the size of the piece. Find the {n} pieces.', 'El número de abajo dice el tamaño de la pieza. Busca las piezas de $1.'], ['The top number tells how many pieces: {n}.', 'El número de arriba dice cuántas piezas: $1.']
+  ] });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -192,7 +192,14 @@ to a box (G3 Topic 1), even and odd products (G3 Topic 5), ordering fractions (G
 to 1/2 (G4 Topic 8), ordering measurements in two units (G4 Topic 13, G5 Topic 13), acute or obtuse (G4 Topic 15) and multiplying as scaling
 (G5 Topic 11). New mix-ups tracked: looking at the wrong digit when rounding, ignoring units, comparing only first digits, “one odd factor
 makes an odd product”, judging the parts of an angle, and “multiplying always makes bigger”.
-First topics (all 26 are in `MP.IA_TOPICS`): K Topics 5, 9 and 10, G1 Topics 8–9, G2 Topics 4, 10 and 15, G3 Topic 9, G4 Topics 7 and 12, G5 Topics 1 and 10.
+Build it (MPA-40): the fifth kind, `make`, puts **counters** or **fraction pieces** on a mat (drag, + / − buttons or keyboard) until they
+make a target. Two colors of counters show two parts of a number (K Topic 8), counters on plates show equal groups (G3 Topic 4) and
+sharing or grouping (G3 Topic 7), and fraction pieces on one-whole strips build a fraction (G3 Topic 9), a sum with the same denominator (G4
+Topic 9) and a sum with unlike denominators using one size of piece (G5 Topic 9). Any pieces that make the target count, unless the question
+sets a rule (3 × 4 is 3 plates of 4, not 4 plates of 3). Easy shows only what is needed and a running total for counters; Hard adds a rule, gives only
+the total, or goes past 1 whole. Worksheets print empty boxes, plates or strips to draw on. New mix-ups tracked: swapping the number of
+groups and the group size, putting the whole amount in every group, and adding tops without same-size pieces.
+First topics (all 31 are in `MP.IA_TOPICS`): K Topics 5, 9 and 10, G1 Topics 8–9, G2 Topics 4, 10 and 15, G3 Topic 9, G4 Topics 7 and 12, G5 Topics 1 and 10.
 Their generators are appended to the topic and listed in `topic.i`; question 6 of each practice round (slot 5 of each 10 in worksheets)
 is a hands-on one. The audit fails (`no-hands-on`) if a pilot round has none or a hands-on answer key does not score as right; the unit
 tests generate every type at every level, and the browser test plays each kind once with real keyboard and pointer input.

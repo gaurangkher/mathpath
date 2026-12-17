@@ -1,5 +1,5 @@
 /* MathPath hands-on question types (MPA-21): drag-and-drop ordering and sorting, number-line placement, and build-a-number with
-   place-value blocks. Every type works with touch, mouse and keyboard, and is scored like any other question (same levels,
+   place-value blocks, and (MPA-40) build it with counters or fraction pieces. Every type works with touch, mouse and keyboard, and is scored like any other question (same levels,
    tries, stars, review list and misconception feedback).
 
    Question format: the normal question object ({ t, v, a, e, h, m }, with c = null) plus
@@ -9,9 +9,16 @@
        k 'group'   items: cards, bins: [name A, name B], ans: 'A' or 'B' per card ('ABBA')
        k 'build'   places: ['h','t','o'] or ['t','o'], target, need: { p, n } (use exactly n blocks of place p) or null,
                    total: show the running total (Easy), std: one right set of counts
+       k 'make'    (MPA-40, "build it") put counters or fraction pieces on a mat until they make the target.
+                   look: 'colors' (counters, one column per color), 'plates' (counters, one column per plate) or 'bars' (fraction
+                   pieces on strips of one whole). cols: [{ n, v, i }] (name, worth, picture), target, whole and bars ('bars': the worth of
+                   one strip and how many strips), rule: null | { both } (use every color) | { diff } (first color has diff more)
+                   | { g, e } (g plates with e on each), total: show the running total (Easy), std: one right set of counts
    Answer values (what the widget hands to submit, and what misconception tags q.m are keyed by):
-       nline 'index' · order 'card|card|…' · group 'ABBA' · build 'h,t,o' (blocks per place). check(q, v) scores one.
-       build accepts any blocks that make the number (3 tens 13 ones is 43) unless need asks for an exact count.
+       nline 'index' · order 'card|card|…' · group 'ABBA' · build 'h,t,o' (blocks per place)
+       make 'n,n,…' (pieces per column; for plates the fullest plate first). check(q, v) scores one.
+       build accepts any blocks that make the number (3 tens 13 ones is 43) unless need asks for an exact count; make accepts
+       any pieces that make the target and follow the rule (2/4 and 1/4 and 1/4 for 1 whole).
 
    Generators are tagged IA (f.ia) and appended to each pilot topic's generator list (after the activity generators), so saved
    question-type numbers keep pointing at the same generators. topic.i lists them; makeSet keeps slot 5 of each 10 for one.
@@ -47,6 +54,9 @@
     'first-digit-only': 'Compares the first digits without checking how many digits each number has',
     'ignore-units': 'Compares the numbers in measurements and ignores the units',
     'angle-parts': 'Judges each part of an angle instead of the whole angle',
+    'swap-groups': 'Mixes up the number of groups and how many are in each group',
+    'all-in-each': 'Puts the whole amount in every group instead of sharing it',
+    'no-rename': 'Adds the top numbers without changing both fractions to the same size pieces',
     'mul-makes-bigger': 'Thinks multiplying always makes a number bigger (and dividing always makes it smaller)'
   });
 
@@ -480,7 +490,89 @@
     return q;
   });
 
+  /* ================= build it with counters and fraction pieces (MPA-40) ================= */
+  const MAKECAP = 12, PIECE = { 1: '#ffd8a8', 2: '#a5d8ff', 3: '#b2f2bb', 4: '#ffc9c9', 5: '#d0bfff', 6: '#ffec99', 8: '#99e9f2', 10: '#fcc2d7', 12: '#d8f5a2' };
+  const one = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, gcd2 = (a, b) => b ? gcd2(b, a % b) : a;
+  /* print versions: empty boxes for counters (draw them), empty strips for fraction pieces (shade them) */
+  const strips = (n, parts) => `<div class="iastrips">${Array.from({ length: n }, () => `<div class="iastrip">${Array.from({ length: parts }, () => '<span></span>').join('')}</div>`).join('')}</div>`;
+  const plates = n => `<div class="iaplates">${Array.from({ length: n }, () => '<span></span>').join('')}</div>`;
+  function makeQ(t, v, a, e, ia, h) { const q = Q(t, v, a, null, e, { ia: Object.assign({ k: 'make', rule: null, total: false }, ia) }); q.say = plain(t.replace(/<br>/g, ' ')); return hint(q, h); }
+  /* K.OA.A.3, two parts of a number: Easy 4 to 6 with the total shown; Medium 6 to 10; Hard 6 to 10 with a rule about the parts, so
+     only one pair works */
+  const gMakeTwo = IA('make', () => {
+    const lv = lvOf(), n = L(riU(4, 6), riU(6, 10), riU(6, 10)), d = lv === 3 ? (n % 2 ? 1 : pick([0, 2])) : null, rd = lv === 3 ? (n + d) / 2 : Math.ceil(n / 2), yl = n - rd;
+    const ask = d === null ? 'Use both colors.' : d === 0 ? 'Use the same number of red and yellow.' : `Use ${d} more red than yellow.`;
+    const q = makeQ(`Build <b>${n}</b> with red and yellow counters. ${ask}`, boxes(['Red', 'Yellow']), `${rd} red, ${yl} yellow`,
+      `${rd} red and ${yl} yellow make ${n}: ${rd} + ${yl} = ${n}.${d === null ? ' Other pairs work too.' : ''}`,
+      { look: 'colors', cols: [{ n: 'red counter', v: 1, i: 'r' }, { n: 'yellow counter', v: 1, i: 'y' }], target: n, rule: d === null ? { both: true } : { diff: d }, total: lv === 1, std: [rd, yl] },
+      [hp('', d === null ? 'Put some red counters on the mat. Then add yellow counters until you have enough.' : d === 0 ? 'Add one red and one yellow each time, like partners.' : `Start with ${d} red. Then add one red and one yellow each time.`), hp('', `Count all the counters. Stop when you get to ${n}.`)]);
+    return d ? mis(q, [[`${d},${n - d}`, 'added-both', `That uses ${d} red. The question asks for ${d} more red than yellow.`]].filter(x => n - d !== yl && n > d)) : q;
+  });
+  const groupsIa = (g, e, shown, total) => ({ look: 'plates', cols: Array.from({ length: shown }, (_, i) => ({ n: `counter on plate ${i + 1}`, v: 1, i: 'b' })), target: g * e, rule: { g, e }, total, std: Array.from({ length: shown }, (_, i) => i < g ? e : 0) });
+  const plateKey = (g, e) => Array(g).fill(e).join(',');
+  /* 3.OA.A.1, equal groups: Easy 2 or 3 plates, only those on the mat; Medium g × e with 5 plates to choose from; Hard the total and
+     the number of groups, so the child works out how many go in each */
+  const gMakeGroups = IA('make', () => {
+    const lv = lvOf(), g = L(riU(2, 3), riU(2, 4), riU(3, 5)), e = L(riU(2, 4), riU(2, 5), riU(3, 6)), n = g * e, shown = lv === 1 ? g : 5;
+    const q = makeQ(lv === 1 ? `Build <b>${g} × ${e}</b>. Put ${e} counters on each plate.` : lv === 2 ? `Build <b>${g} × ${e}</b> with plates and counters.` : `Build <b>${n}</b> as <b>${g} equal groups</b>. Use one plate for each group.`,
+      plates(shown), `${one(g, 'plate')} with ${e} on each`, `${g} × ${e} means ${g} groups of ${e}. ${Array(g).fill(e).join(' + ')} = ${n}.`, groupsIa(g, e, shown, lv === 1),
+      [hp('', lv === 3 ? `Use ${g} plates. Put 1 counter on each plate, then go around again until you have used ${n}.` : `The first number tells how many plates. The second number tells how many on each plate.`), hp('', lv === 3 ? `${g} × ? = ${n}` : `Fill ${g} plates. Put ${e} counters on every plate.`)]);
+    if (lv === 2 && g !== e) mis(q, [[[...Array(e).fill(g), ...Array(shown - e).fill(0)].join(','), 'swap-groups', `That is ${e} groups of ${g}. ${g} × ${e} means ${g} groups with ${e} in each.`]]);
+    if (lv === 3) mis(q, [[[...Array(g).fill(Math.min(MAKECAP, n)), ...Array(shown - g).fill(0)].join(','), 'all-in-each', `There are ${n} counters in all, not ${n} on each plate. Share them.`]].filter(() => n <= MAKECAP));
+    return q;
+  });
+  /* 3.OA.A.2, meanings of division: Easy share up to 12 on the plates shown; Medium share up to 20 with 5 plates to choose from;
+     Hard the size of each group is given and the child finds how many plates it takes */
+  const gMakeShare = IA('make', () => {
+    const lv = lvOf(), g = L(riU(2, 3), riU(2, 5), riU(2, 6)), e = L(riU(2, 4), riU(2, 4), riU(3, 5)), n = g * e, shown = L(g, 5, 6);
+    const q = makeQ(lv === 3 ? `Put <b>${n}</b> counters in groups of <b>${e}</b>. Use one plate for each group.` : `Share <b>${n}</b> counters equally on <b>${g} plates</b>.`,
+      plates(shown), `${one(g, 'plate')} with ${e} on each`, `${n} ÷ ${lv === 3 ? e : g} = ${lv === 3 ? g : e}. ${one(g, 'plate')} with ${e} on each is ${g} × ${e} = ${n}.`, groupsIa(g, e, shown, lv === 1),
+      [hp('', lv === 3 ? `Put ${e} counters on one plate. Then fill the next plate.` : 'Put 1 counter on each plate. Then go around again.'), hp('', `Stop when you have used ${n} counters in all.`)]);
+    if (lv === 3 && g !== e && e <= shown) mis(q, [[[...Array(e).fill(g), ...Array(shown - e).fill(0)].join(','), 'swap-groups', `That is ${e} plates with ${g} on each. Groups of ${e} means ${e} on every plate.`]]);
+    return q;
+  });
+  /* fraction pieces: sizes is a list of denominators, biggest piece first. The worth of a piece is counted in 1/D of a whole. */
+  function bars(t, num, den, sizes, o, e, h) {
+    const D = sizes.concat(den).reduce((a, b) => a * b / gcd2(a, b), 1), nb = Math.ceil(num / den), col = sizes.indexOf(den);
+    return makeQ(t, strips(nb, den), `${one(num, 'piece')} of 1/${den}`, e, Object.assign({ look: 'bars', cols: sizes.map(d => ({ n: `1/${d} piece`, v: D / d, i: d })), whole: D, bars: nb, target: num * D / den, std: sizes.map((_, i) => i === col ? num : 0) }, o), h);
+  }
+  const colsVal = (sizes, d, n) => sizes.map(x => x === d ? n : 0).join(',');
+  /* 3.NF.A.1 and A.3: Easy only the pieces needed; Medium two sizes to choose from; Hard more than 1 whole */
+  const gMakeFrac = IA('make', () => {
+    const lv = lvOf(), d = L(pick([3, 4, 6]), pick([3, 4, 6, 8]), pick([2, 3, 4])), n = lv === 3 ? riU(d + 1, 2 * d - 1) : riU(2, d - 1);
+    const other = lv === 1 ? null : d === 2 ? 3 : pick([2, 3, 4, 6, 8].filter(x => x !== d && (x % d && d % x))) || 5, sizes = other ? [d, other].sort((a, b) => a - b) : [d];
+    const q = bars(`Build <b>${n}/${d}</b> with fraction pieces.`, n, d, sizes, {}, `${d} equal pieces make 1 whole, so each piece is 1/${d}. ${n}/${d} is ${n} pieces of 1/${d}.${lv === 3 ? ` That is more than 1 whole.` : ''}`,
+      [hp('', `The bottom number tells the size of the piece. Find the 1/${d} pieces.`), hp('', `The top number tells how many pieces: ${n}.`)]);
+    if (lv < 3 && n !== d - n) mis(q, [[colsVal(sizes, d, d - n), 'unshaded-parts', `That is ${d - n}/${d}, the part that should be empty. Build ${n} pieces.`]]);
+    if (lv === 3) mis(q, [[colsVal(sizes, d, n - d), 'nl-whole-line', `That is ${n - d}/${d}. ${n}/${d} is more than 1 whole: fill the first strip, then keep going.`]]);
+    return q;
+  });
+  /* 4.NF.B.3, adding fractions with the same denominator: Easy to eighths; Medium to twelfths; Hard past 1 whole */
+  const gMakeLike = IA('make', () => {
+    const lv = lvOf(), d = L(pick([4, 5, 6, 8]), pick([6, 8, 10, 12]), pick([4, 5, 6, 8])), s = lv === 3 ? riU(d + 1, 2 * d - 2) : riU(3, d - 1), a = lv === 3 ? riU(s - d + 1, d - 1) : riU(1, s - 1), b = s - a;
+    return bars(`Build <b>${a}/${d} + ${b}/${d}</b> with fraction pieces.`, s, d, [d], {}, `${one(a, 'piece')} and ${one(b, 'piece')} make ${s} pieces, and each piece is still 1/${d}: ${a}/${d} + ${b}/${d} = ${s}/${d}.`,
+      [hp('', `Put down ${a} of the 1/${d} pieces. Then add ${b} more.`), hp('', `The pieces stay the same size, so only the number of pieces changes: ${a} + ${b}.`)]);
+  });
+  /* 5.NF.A.1, unlike denominators with one size of piece: Easy one fraction already has that size; Medium both change; Hard both
+     change and the sum can pass 1 whole */
+  const gMakeUnlike = IA('make', () => {
+    const lv = lvOf(), [b, d] = pick(L([[2, 4], [3, 6], [2, 6], [4, 8], [2, 8], [5, 10]], [[2, 3], [2, 5]], [[3, 4], [2, 3], [4, 6]])), D = b * d / gcd2(b, d);
+    const a = lv === 3 ? riU(1, b - 1) : 1, c = lv === 1 ? riU(1, d / b) : riU(1, d - 1), x = a * D / b, y = c * D / d, s = x + y;
+    const q = bars(`Build <b>${a}/${b} + ${c}/${d}</b> using only 1/${D} pieces.`, s, D, [D], {}, `${a}/${b} = ${x}/${D}${d === D ? '' : ` and ${c}/${d} = ${y}/${D}`}. ${x}/${D} + ${y}/${D} = ${s}/${D}, so use ${s} pieces.`,
+      [hp('', `How many 1/${D} pieces are as long as ${a}/${b}?`), hp('', `${a}/${b} = ?/${D} and ${c}/${d} = ?/${D}. Add the two numbers of pieces.`)]);
+    return s === a + c ? q : mis(q, [[String(a + c), 'no-rename', `${a} + ${c} counts pieces of different sizes. First change both fractions to ${D}ths: ${a}/${b} = ${x}/${D}.`]]);
+  });
+
   /* ---------- scoring ---------- */
+  /* put the pieces on the strips, biggest first, each on the first strip with room; null when one does not fit */
+  function lay(ia, n) {
+    const out = Array.from({ length: ia.bars }, () => []), room = out.map(() => ia.whole);
+    for (const k of ia.cols.map((_, i) => i).sort((a, b) => ia.cols[b].v - ia.cols[a].v)) for (let j = 0; j < n[k]; j++) {
+      const r = room.findIndex(x => x >= ia.cols[k].v); if (r < 0) return null;
+      room[r] -= ia.cols[k].v; out[r].push(k);
+    }
+    return out;
+  }
   function check(q, v) {
     const ia = q && q.ia; if (!ia || v == null) return false;
     v = String(v);
@@ -492,6 +584,14 @@
       const sum = ia.places.reduce((s, p, k) => s + n[k] * PV[p], 0);
       return sum === ia.target && (!ia.need || n[ia.places.indexOf(ia.need.p)] === ia.need.n);
     }
+    if (ia.k === 'make') {
+      const n = v.split(',').map(Number), R = ia.rule; if (n.length !== ia.cols.length || n.some(x => !(x >= 0 && Number.isInteger(x)))) return false;
+      if (n.reduce((s, x, k) => s + x * ia.cols[k].v, 0) !== ia.target) return false;
+      if (!R) return true;
+      if (R.both) return n.every(x => x > 0);
+      if (R.diff != null) return n[0] - n[1] === R.diff;
+      return n.filter(Boolean).length === R.g && n.every(x => !x || x === R.e);
+    }
     return false;
   }
 
@@ -499,8 +599,10 @@
   function ansValue(q) { const ia = q.ia; return ia.k === 'nline' ? String(ia.ans) : ia.k === 'order' ? ia.ans.join('|') : ia.k === 'group' ? ia.ans : ia.std.join(','); }
 
   /* ---------- topics ---------- */
-  const IAS = { k5: [gSortK], k10: [gBuildK], g1_8: [gBuild1], g1_9: [gNlWhole, gOrder100], g2_4: [gSortEO], g2_10: [gBuild2, gOrder1000], g2_15: [gNlWhole], g3_9: [gNlFrac], g4_7: [gSortMult], g4_12: [gNlDec], g5_1: [gOrderDec, gNlDec3], g5_10: [gNlMixed], k9: [gNlK],
+  const IAS = { k5: [gSortK], k10: [gBuildK], g1_8: [gBuild1], g1_9: [gNlWhole, gOrder100], g2_4: [gSortEO], g2_10: [gBuild2, gOrder1000], g2_15: [gNlWhole], g3_9: [gNlFrac, gMakeFrac], g4_7: [gSortMult], g4_12: [gNlDec], g5_1: [gOrderDec, gNlDec3], g5_10: [gNlMixed], k9: [gNlK],
     k4: [gOrderK], g1_3: [gSortTen], g1_7: [gNl120], g2_5: [gBuildForm], g3_1: [gSortRound], g3_5: [gSortProd], g3_10: [gOrderFrac3], g4_1: [gOrderBig], g4_8: [gSortHalf],
+    /* MPA-40: build it with counters and fraction pieces */
+    k8: [gMakeTwo], g3_4: [gMakeGroups], g3_7: [gMakeShare], g4_9: [gMakeLike], g5_9: [gMakeUnlike],
     g4_13: [gOrderUnits(false)], g4_15: [gSortAngle], g5_11: [gSortScale], g5_13: [gOrderUnits(true)] };
   Object.entries(IAS).forEach(([id, gs]) => { const t = T.find(x => x.id === id); if (t) { t.gens = t.gens.concat(gs); t.i = gs; } });
   MP.IA_TOPICS = Object.keys(IAS).filter(id => T.some(t => t.id === id));
@@ -517,7 +619,7 @@
     if (ia.k === 'nline') return { v: null };
     if (ia.k === 'order') return { o: ia.items.slice(), sel: null };
     if (ia.k === 'group') return { b: ia.items.map(() => '?'), sel: null };
-    return { n: ia.places.map(() => 0) };
+    return { n: (ia.places || ia.cols).map(() => 0) };
   }
   function value() {
     if (!C) return null;
@@ -525,11 +627,12 @@
     if (ia.k === 'nline') return st.v == null ? null : String(st.v);
     if (ia.k === 'order') return st.o.join('|');
     if (ia.k === 'group') return st.b.includes('?') ? null : st.b.join('');
-    return st.n.every(x => !x) ? null : st.n.join(',');
+    if (st.n.every(x => !x)) return null;
+    return (ia.look === 'plates' ? st.n.slice().sort((a, b) => b - a) : st.n).join(',');
   }
   function needMsg() {
     const k = C && C.q.ia.k;
-    return k === 'nline' ? 'Put the marker on the number line first: tap the line or drag the marker.' : k === 'group' ? 'Put every card in a box first.' : 'Add some blocks first.';
+    return k === 'nline' ? 'Put the marker on the number line first: tap the line or drag the marker.' : k === 'group' ? 'Put every card in a box first.' : k === 'make' ? (C.q.ia.look === 'bars' ? 'Add some pieces first.' : 'Add some counters first.') : 'Add some blocks first.';
   }
   const tip = s => `<p class="iatip">${s}</p>`;
   const live = () => `<p class="sr" aria-live="polite" id="iaLive">${esc(C.live || '')}</p>`;
@@ -569,7 +672,25 @@
       ${C.reveal ? `<div class="fb hint" style="margin-top:8px">One way: ${esc(C.q.a)}</div>` : ''}
       <p class="sr" aria-live="polite" id="iaLive">${esc(ia.places.map((p, k) => pw(n[k], p)).join(', '))}</p></div>`;
   }
-  const BODY = { nline: bodyNline, order: bodyOrder, group: bodyGroup, build: bodyBuild };
+  /* counters and fraction pieces (MPA-40): the same tray, mat and + / − buttons as bodyBuild */
+  const CTR = { r: ['#ef5350', '#b71c1c'], y: ['#ffd43b', '#946200'], b: ['#4dabf7', '#1864ab'] };
+  const bit = c => /^[ryb]$/.test(c.i) ? `<svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><circle cx="14" cy="14" r="12" fill="${CTR[c.i][0]}" stroke="${CTR[c.i][1]}" stroke-width="2"/></svg>` : `<span class="fpc" style="background:${PIECE[c.i]}">1/${c.i}</span>`;
+  const room = (ia, n, k) => ia.look === 'bars' ? (m => { m[k]++; return !!lay(ia, m); })(n.slice()) : n[k] < MAKECAP;
+  function bodyMake() {
+    const ia = C.q.ia, n = C.st.n, sum = n.reduce((s, x, k) => s + x * ia.cols[k].v, 0), bar = ia.look === 'bars', plate = ia.look === 'plates';
+    const pm = (c, k) => `<div class="iapm"><button type="button" data-pm="-1" data-k="${k}" data-f="m${k}" aria-label="Take away one ${c.n} (now ${n[k]})" ${C.locked || !n[k] ? 'disabled' : ''}>−</button><button type="button" data-pm="1" data-k="${k}" data-f="p${k}" aria-label="Add one ${c.n} (now ${n[k]})" ${C.locked || !room(ia, n, k) ? 'disabled' : ''}>+</button></div>`;
+    const name = (c, k) => plate ? `Plate ${k + 1}` : bar ? `1/${c.i}` : c.i === 'r' ? 'Red' : 'Yellow';
+    const blocks = k => `<div class="iablocks">${Array.from({ length: n[k] }, () => `<span class="blk" data-rm="${k}">${bit(ia.cols[k])}</span>`).join('')}</div>`;
+    const src = plate ? [0] : ia.cols.map((_, k) => k);
+    const mat = bar ? `<div class="iafmat" data-mat="1">${lay(ia, n).map(r => `<div class="iafbar">${r.map(k => `<span class="blk fp" data-rm="${k}" style="width:${100 * ia.cols[k].v / ia.whole}%;background:${PIECE[ia.cols[k].i]}">1/${ia.cols[k].i}</span>`).join('')}</div>`).join('')}<div class="iaends" aria-hidden="true"><span>0</span><span>1 whole</span></div></div>
+        <div class="iafpm">${ia.cols.map((c, k) => `<div class="iafp1"><b>${name(c, k)}</b>${pm(c, k)}</div>`).join('')}</div>`
+      : `<div class="iamat${plate ? ' iaplt' : ''}" data-mat="1">${ia.cols.map((c, k) => `<div class="iacol" data-col="${k}"><div class="iahd">${name(c, k)}</div>${blocks(k)}<div class="iacnt" aria-hidden="true">${n[k]}</div>${pm(c, k)}</div>`).join('')}</div>`;
+    return `<div class="iabuild">${C.locked ? '' : `<div class="iatray">${src.map(k => `<span class="blk src" data-add="${k}" aria-hidden="true">${bit(ia.cols[k])}</span>`).join('')}<span class="muted">${plate ? 'Drag counters onto the plates, or use + and −.' : bar ? 'Drag pieces onto the strip, or use + and −.' : 'Drag counters onto the mat, or use + and −.'}</span></div>`}
+      ${mat}${ia.total ? `<div class="iatot">You used <b>${sum}</b></div>` : ''}
+      ${C.reveal ? `<div class="fb hint" style="margin-top:8px">One way: ${esc(C.q.a)}</div>` : ''}
+      <p class="sr" aria-live="polite" id="iaLive">${esc(ia.cols.map((c, k) => plate ? `${name(c, k)}: ${n[k]}` : one(n[k], c.n)).join(', '))}</p></div>`;
+  }
+  const BODY = { nline: bodyNline, order: bodyOrder, group: bodyGroup, build: bodyBuild, make: bodyMake };
   function html(q) {
     if (!C || C.q !== q) C = { q, el: null, st: init(q), locked: false, reveal: false, live: '' };
     return `<div class="iaw ia-${q.ia.k}">${BODY[q.ia.k]()}</div>`;
@@ -588,7 +709,7 @@
   function nlFromX(svg, x) { const r = svg.getBoundingClientRect(), vx = (x - r.left) * NW / r.width, n = C.q.ia.ticks.length; return Math.round((vx - NP) / ((NW - 2 * NP) / (n - 1))); }
   function moveCard(from, to) { const o = C.st.o, [x] = o.splice(from, 1); o.splice(to, 0, x); C.live = `${x} moved to place ${to + 1}. Order: ${o.join(', ')}.`; }
   function putCard(i, k) { C.st.b[i] = k; C.st.sel = null; const ia = C.q.ia; C.live = `${ia.items[i]} ${k === '?' ? 'is back with the cards to sort' : 'is in ' + ia.bins[k === 'A' ? 0 : 1]}.`; }
-  function addBlock(k, d) { const n = C.st.n; n[k] = Math.max(0, Math.min(CAP, n[k] + d)); }
+  function addBlock(k, d) { const n = C.st.n, ia = C.q.ia; if (ia.k === 'make') { if (d < 0 ? n[k] : room(ia, n, k)) n[k] += d; return; } n[k] = Math.max(0, Math.min(CAP, n[k] + d)); }
   const nextUnsorted = () => { const i = C.st.b.indexOf('?'); return i >= 0 ? 'c' + i : null; };
 
   function onClick(e) {
@@ -607,9 +728,11 @@
       if (bin && C.st.sel != null) { putCard(C.st.sel, bin.dataset.bin); return draw(nextUnsorted() || 'bin' + bin.dataset.bin); }
       return;
     }
-    if (ia.k === 'build') {
+    if (ia.k === 'build' || ia.k === 'make') {
       const pm = e.target.closest('[data-pm]'), src = e.target.closest('[data-add]');
       if (pm) { addBlock(+pm.dataset.k, +pm.dataset.pm); return draw(pm.dataset.f); }
+      /* tapping a plate puts a counter on it; a tap on the tray cannot say which plate */
+      if (ia.look === 'plates') { const p = e.target.closest('[data-col]'); if (p) { addBlock(+p.dataset.col, 1); draw(); } return; }
       if (src) { addBlock(+src.dataset.add, 1); return draw(); }
     }
   }
@@ -644,7 +767,7 @@
       window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
       return;
     }
-    const el = e.target.closest(ia.k === 'build' ? '[data-add],[data-rm]' : '.iac'); if (!el) return;
+    const el = e.target.closest(ia.k === 'build' || ia.k === 'make' ? '[data-add],[data-rm]' : '.iac'); if (!el) return;
     const x0 = e.clientX, y0 = e.clientY; let ghost = null;
     const mv = ev => {
       const dx = ev.clientX - x0, dy = ev.clientY - y0;
@@ -661,10 +784,16 @@
       if (!ghost || !C) return;
       ghost.remove(); el.classList.remove('lift'); C.dragged = true; setTimeout(() => { if (C) C.dragged = false; }, 0);
       const at = ev.type === 'pointercancel' ? null : document.elementFromPoint(ev.clientX, ev.clientY);
-      if (!at || !C.el.contains(at)) { if (ia.k === 'build' && el.dataset.rm != null) { addBlock(+el.dataset.rm, -1); draw(); } return; }
+      if (!at || !C.el.contains(at)) { if ((ia.k === 'build' || ia.k === 'make') && el.dataset.rm != null) { addBlock(+el.dataset.rm, -1); draw(); } return; }
       if (ia.k === 'order') { const t = at.closest('.iac'); if (t) { moveCard(+el.dataset.i, +t.dataset.i); C.st.sel = null; draw('c' + t.dataset.i); } return; }
       if (ia.k === 'group') { const b = at.closest('[data-bin]'); if (b) { putCard(+el.dataset.i, b.dataset.bin); draw(nextUnsorted()); } return; }
       const onMat = at.closest('[data-mat]');
+      if (ia.look === 'plates') {   /* onto a plate, or from one plate to another */
+        const p = at.closest('[data-col]'), from = el.dataset.rm, n = C.st.n;
+        if (p && +p.dataset.col !== +from && room(ia, n, +p.dataset.col)) { if (from != null) addBlock(+from, -1); addBlock(+p.dataset.col, 1); draw(); }
+        else if (!onMat && from != null) { addBlock(+from, -1); draw(); }
+        return;
+      }
       if (el.dataset.add != null && onMat) { addBlock(+el.dataset.add, 1); draw(); }
       else if (el.dataset.rm != null && !onMat) { addBlock(+el.dataset.rm, -1); draw(); }
     };
@@ -683,8 +812,9 @@
     if (ia.k === 'nline') st.v = wrong ? (ia.ans + 1) % ia.ticks.length : ia.ans;
     else if (ia.k === 'order') st.o = wrong ? ia.ans.slice().reverse() : ia.ans.slice();
     else if (ia.k === 'group') st.b = (wrong ? ia.ans.replace(/./g, c => c === 'A' ? 'B' : 'A') : ia.ans).split('');
+    else if (ia.k === 'make') { st.n = ia.std.slice(); if (wrong) { const k = st.n.findIndex(Boolean), tot = st.n.reduce((a, b) => a + b, 0); st.n[k] += tot > 1 ? -1 : 1; } }
     else st.n = wrong ? ia.std.map((x, k) => k === ia.std.length - 1 ? (x + 1) % (CAP + 1) : x) : ia.std.slice();
     draw(); return true;
   }
-  MP.IA = { check, ansValue, html, mount, value, needMsg, lock, solve, isPrime, CAP, gens: { gNlWhole, gNlFrac, gNlDec, gOrder100, gOrder1000, gOrderDec, gSortK, gSortEO, gSortMult, gBuildK, gBuild1, gBuild2 } };
+  MP.IA = { check, lay, ansValue, html, mount, value, needMsg, lock, solve, isPrime, CAP, gens: { gNlWhole, gNlFrac, gNlDec, gOrder100, gOrder1000, gOrderDec, gSortK, gSortEO, gSortMult, gBuildK, gBuild1, gBuild2, gMakeTwo, gMakeGroups, gMakeShare, gMakeFrac, gMakeLike, gMakeUnlike } };
 })(typeof window !== 'undefined' ? window : globalThis);

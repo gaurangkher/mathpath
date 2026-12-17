@@ -33,7 +33,7 @@
      ERROR  no-activity      MPA-40 pilot topic (MP.ACT_TOPICS) with a round that has no activity-style question (q.ty:
                              match the model, spot the mistake, show it two ways)
      ERROR  no-hands-on      MPA-21 pilot topic (MP.IA_TOPICS) with a round that has no hands-on question (q.ia: drag to order or sort,
-                             number-line placement, build a number), or a hands-on question whose own answer does not score as right
+                             number-line placement, build a number, build it with counters or fraction pieces), or a hands-on question whose own answer does not score as right
      ERROR  level-split      MPA-22 topic (MP.LEVEL_TOPICS: shapes, clocks, money, fractions of shapes) whose levels are not clearly
                              apart: more than 20% of Hard questions are facts that also appear at Easy, under 50% of Hard questions
                              use a harder variant (q.x: turned or stretched shape, NOT question, near distractors, two steps…), or

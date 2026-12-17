@@ -286,6 +286,38 @@ const plain = s => String(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(
       await page.click('#iaCheck'); await page.waitForTimeout(20);
       if (!(await okNow())) fail(ctx, 'right blocks were not accepted');
     }
+    /* MPA-40: counters on plates and fraction pieces on a strip */
+    const dragTo = async (from, to, dy) => {
+      const a = await (await page.$(from)).boundingBox(), b = await (await page.$(to)).boundingBox();
+      await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await page.mouse.down(); await page.mouse.move(b.x + b.width / 2, b.y + (dy || b.height / 2), { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(20);
+    };
+    ctx = 'hands-on counters on plates';
+    q = await toIa('g3_4', 'make');
+    if (!q) fail(ctx, 'no build-it question in a round'); else {
+      await page.click('#iaCheck'); if (!/counters first/i.test(await page.$eval('#fb', e => e.innerText))) fail(ctx, 'checking with empty plates did not ask for counters');
+      await dragTo('.iatray [data-add]', '.iacol[data-col="1"]', 40);
+      if ((await iaVal()) !== '1,0,0,0,0') fail(ctx, `dragging a counter onto a plate did not add it (${await iaVal()})`);
+      await dragTo('.iacol[data-col="1"] [data-rm]', '.iacol[data-col="0"]', 40);
+      if (!(await page.$('.iacol[data-col="0"] [data-rm]')) || (await page.$('.iacol[data-col="1"] [data-rm]'))) fail(ctx, 'dragging a counter to another plate did not move it');
+      await page.click('[data-pm="-1"][data-k="0"]');
+      for (let k = 0; k < q.ia.std.length; k++) for (let i = 0; i < q.ia.std[k]; i++) { if (i % 2) await page.click(`.iacol[data-col="${k}"] .iahd`); else { await page.focus(`[data-pm="1"][data-k="${k}"]`); await page.keyboard.press('Enter'); } }
+      if ((await iaVal()) !== q.ia.std.join(',')) fail(ctx, `tapping plates and + did not build ${q.ia.std} (${await iaVal()})`);
+      await page.click('#iaCheck'); await page.waitForTimeout(20);
+      if (!(await okNow())) fail(ctx, 'right groups were not accepted');
+    }
+    ctx = 'hands-on fraction pieces';
+    q = await toIa('g4_9', 'make');
+    if (!q) fail(ctx, 'no fraction-piece question in a round'); else {
+      await dragTo('.iatray [data-add]', '.iafbar');
+      if ((await iaVal()) !== '1') fail(ctx, `dragging a piece onto the strip did not add it (${await iaVal()})`);
+      await dragTo('.iafbar [data-rm]', '.qprompt');
+      if ((await iaVal()) !== null) fail(ctx, 'dragging a piece off the strip did not take it away');
+      const most = q.ia.whole * q.ia.bars; for (let i = 0; i < most; i++) await page.click('[data-pm="1"]');
+      if (!(await page.$('[data-pm="1"][disabled]'))) fail(ctx, 'a full strip still takes pieces');
+      for (let i = most; i > q.ia.std[0]; i--) await page.click('[data-pm="-1"]');
+      await page.click('#iaCheck'); await page.waitForTimeout(20);
+      if (!(await okNow())) fail(ctx, 'right pieces were not accepted');
+    }
   }
 
   /* MPA-12: "Show me how" after a missed question, at every level, in one topic per grade. Easy: objects picture and every step;
